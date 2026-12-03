@@ -67,7 +67,7 @@ La mappa è un campo di altezze: il punto (x, z) cade nella cella `ix = floor((x
 f32 time
 u16 buildingCount
   per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera, 4 torre, 5 castello, 6 muro),
-                i16 x, i16 z, u8 hp (0–255 = 0–massimo), u8 flags (bit0 = in costruzione)
+                i16 x, i16 z, u8 hp (0–255 = 0–massimo), u8 flags (bit0 = in costruzione, bit1–2 = livello dell'estrattore meno 1, bit3 = miglioramento in corso)
 u8  teamCount
   per squadra:  f32 food, f32 wood, f32 gold,
                 u8 flags (bit0 = eliminata, bit1–3 = tier del municipio 1–4, bit4 = evoluzione in corso)
@@ -115,6 +115,7 @@ per evento: f32 time, u8 kind, u8 payloadLength, payload
 | 8 | Messaggio | testo UTF-8 |
 | 9 | Municipio evoluto | `u8 team`, `u8 tier` |
 | 10 | *riservato* (era «fattoria completata») | — |
+| 12 | Estrattore migliorato | `u16 building`, `u8 team`, `u8 level` |
 | 11 | Edificio distrutto | `u16 building`, `u8 team`, `u8 kind`, `u8 destroyerTeam` |
 
 `unitClass` (record e evento 2) vale 0–7: il 4 è l'unità speciale della civiltà della squadra; 5 ariete, 6 mangano, 7 balista. I valori 5–7 di `unitClass` e 4–6 di edificio sono estensioni compatibili: la versione del formato resta 3.

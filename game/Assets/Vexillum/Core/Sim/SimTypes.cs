@@ -79,6 +79,10 @@ namespace Vexillum.Core.Sim
         public bool Destroyed;
         /// <summary>Secondi alla prossima raffica (torri e castelli).</summary>
         public float FireTimer;
+        /// <summary>Livello dell'estrattore (1–3) e miglioramento in corso (secondi rimasti e livello di arrivo, 0 = nessuno).</summary>
+        public int Level = 1;
+        public float UpgradeLeft, UpgradeTotal;
+        public int UpgradeTo;
     }
 
     public sealed class SimRegiment

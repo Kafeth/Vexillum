@@ -124,6 +124,16 @@ namespace VexillumTool
                 sb.AppendLine($"| {GameRules.BuildingName(k)} | {F(GameRules.BuildingMaxHp(k), "0")} | {cost} | {time} | {prod} |");
             }
             sb.AppendLine();
+            sb.AppendLine("## Miglioramenti degli estrattori");
+            sb.AppendLine();
+            sb.AppendLine("| Livello | Municipio | Costo | Durata | Resa |");
+            sb.AppendLine("|---|---|---|---|---|");
+            for (int lv = 2; lv <= GameRules.MaxExtractorLevel; lv++)
+            {
+                GameRules.ExtractorUpgrade(lv, out float uw, out float ug, out float us);
+                sb.AppendLine($"| {lv} | tier {lv} | {F(uw, "0")} legno + {F(ug, "0")} oro | {F(us, "0")} s | ×{F(GameRules.ExtractorYield(lv))} (segheria {F(GameRules.SawmillWood * GameRules.ExtractorYield(lv))} legno/s, miniera {F(GameRules.MineGold * GameRules.ExtractorYield(lv))} oro/s) |");
+            }
+            sb.AppendLine();
             File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
             Console.WriteLine("Scritto " + path);
             return 0;

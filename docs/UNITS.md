@@ -147,9 +147,16 @@ Sblocchi: tier 1 fanteria e arcieri; tier 2 picchieri e arieti; tier 3 cavalleri
 |---|---|---|---|---|
 | municipio | 20000 | — | — | base 2 cibo, 1.5 legno, 1 oro al secondo; addestra e evolve |
 | fattoria | 800 | 60 legno | 15 s | 1.5 cibo/s |
-| segheria | 1500 | 80 legno | 20 s | 3 legno/s (su un giacimento di legno) |
-| miniera | 1500 | 100 legno | 20 s | 2 oro/s (su un giacimento d'oro) |
+| segheria | 1500 | 80 legno | 20 s | 1 legno/s (su un giacimento di legno) |
+| miniera | 1500 | 100 legno | 20 s | 0.7 oro/s (su un giacimento d'oro) |
 | torre | 1800 | 120 legno + 40 oro | 25 s | tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m |
 | muro | 3000 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
+
+## Miglioramenti degli estrattori
+
+| Livello | Municipio | Costo | Durata | Resa |
+|---|---|---|---|---|
+| 2 | tier 2 | 200 legno + 120 oro | 30 s | ×2.2 (segheria 2.2 legno/s, miniera 1.54 oro/s) |
+| 3 | tier 3 | 500 legno + 400 oro | 60 s | ×4 (segheria 4 legno/s, miniera 2.8 oro/s) |
 

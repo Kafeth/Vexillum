@@ -369,6 +369,14 @@
       ctx.fillStyle = '#1a1712';
       ctx.font = `600 ${Math.round(r * 1.0)}px ${UI_FONT}`;
       ctx.fillText(BUILDING_GLYPH[b.kind] || '?', sx, sy + 1);
+      if ((b.kind === 2 || b.kind === 3) && !(b.flags & 1)) {
+        const lv = ((b.flags >> 1) & 3) + 1;
+        if (lv > 1 || (b.flags & 8)) {
+          ctx.fillStyle = (b.flags & 8) ? '#e4bd4c' : '#ffffff';
+          ctx.font = `700 ${Math.round(r * 0.85)}px ${UI_FONT}`;
+          ctx.fillText(lv === 3 ? 'III' : lv === 2 ? 'II' : 'I', sx, sy - r - 5);
+        }
+      }
       if (b.hp < 255) {
         const w = r * 2.2, y = sy + r + 4;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -600,6 +608,7 @@
   function describe(e) {
     switch (e.kind) {
       case EV.BuildingCompleted: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${BUILDING_NAME[e.bkind] || 'edificio'} completato`;
+      case EV.ExtractorUpgraded: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: estrattore migliorato al livello ${e.level}`;
       case EV.BuildingDestroyed: return `${BUILDING_NAME[e.bkind] || 'Edificio'} di <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b> distrutto`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;
       case EV.RegimentDestroyed: return `${esc(regimentLabel(e.regiment))} annientati`;

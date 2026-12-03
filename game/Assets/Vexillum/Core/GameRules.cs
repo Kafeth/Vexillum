@@ -45,8 +45,8 @@ namespace Vexillum.Core
         public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
         public const float FarmCostWood = 60f, FarmBuildTime = 15f, FarmFood = 1.5f;
-        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 3f;
-        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 2f;
+        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 1f;
+        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.7f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
         public const int MaxFarms = 24;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
@@ -124,6 +124,26 @@ namespace Vexillum.Core
                 case 2: return "Castello";
                 case 3: return "Città murata";
                 default: return "Capitale";
+            }
+        }
+
+        // ── Miglioramenti degli estrattori (livelli 2 e 3, in stile Planetary Annihilation) ──
+        public const int MaxExtractorLevel = 3;
+
+        /// <summary>Moltiplicatore di resa di un segheria o miniera al livello indicato (1–3).</summary>
+        public static float ExtractorYield(int level)
+        {
+            return level >= 3 ? 4.0f : level == 2 ? 2.2f : 1f;
+        }
+
+        /// <summary>Costo (legno, oro) e durata del miglioramento al livello indicato (2–3). Richiede un Municipio di tier almeno pari al livello.</summary>
+        public static bool ExtractorUpgrade(int toLevel, out float wood, out float gold, out float seconds)
+        {
+            switch (toLevel)
+            {
+                case 2: wood = 200f; gold = 120f; seconds = 30f; return true;
+                case 3: wood = 500f; gold = 400f; seconds = 60f; return true;
+                default: wood = gold = seconds = 0f; return false;
             }
         }
 

@@ -196,7 +196,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
 
   const EVENT = {
     BuildingCompleted: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
-    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11,
+    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11, ExtractorUpgraded: 12,
   };
 
   class Cursor {
@@ -328,6 +328,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     const i16 = (o) => (u16(o) << 16) >> 16;
     switch (kind) {
       case EVENT.BuildingCompleted: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; break;
+      case EVENT.ExtractorUpgraded: e.building = u16(0); e.team = pl[2]; e.level = pl[3]; break;
       case EVENT.BuildingDestroyed: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; e.destroyer = pl[4]; break;
       case EVENT.RegimentRaised: e.regiment = u16(0); e.team = pl[2]; e.unitClass = pl[3]; e.soldiers = u16(4); break;
       case EVENT.RegimentDestroyed: e.regiment = u16(0); e.team = pl[2]; break;
@@ -742,6 +743,14 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
       ctx.fillStyle = '#1a1712';
       ctx.font = `600 ${Math.round(r * 1.0)}px ${UI_FONT}`;
       ctx.fillText(BUILDING_GLYPH[b.kind] || '?', sx, sy + 1);
+      if ((b.kind === 2 || b.kind === 3) && !(b.flags & 1)) {
+        const lv = ((b.flags >> 1) & 3) + 1;
+        if (lv > 1 || (b.flags & 8)) {
+          ctx.fillStyle = (b.flags & 8) ? '#e4bd4c' : '#ffffff';
+          ctx.font = `700 ${Math.round(r * 0.85)}px ${UI_FONT}`;
+          ctx.fillText(lv === 3 ? 'III' : lv === 2 ? 'II' : 'I', sx, sy - r - 5);
+        }
+      }
       if (b.hp < 255) {
         const w = r * 2.2, y = sy + r + 4;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -973,6 +982,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   function describe(e) {
     switch (e.kind) {
       case EV.BuildingCompleted: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${BUILDING_NAME[e.bkind] || 'edificio'} completato`;
+      case EV.ExtractorUpgraded: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: estrattore migliorato al livello ${e.level}`;
       case EV.BuildingDestroyed: return `${BUILDING_NAME[e.bkind] || 'Edificio'} di <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b> distrutto`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;
       case EV.RegimentDestroyed: return `${esc(regimentLabel(e.regiment))} annientati`;

@@ -51,7 +51,9 @@ Tre risorse, con il modello di *Planetary Annihilation*: una risorsa si **costru
 | **Legno** | segherie sui giacimenti di legno (come il metallo di PA), più poco dal Municipio | fattorie, estrattori, arcieri, picchieri, evoluzioni |
 | **Oro** | miniere sui giacimenti d'oro, più poco dal Municipio | fanteria pesante, cavalleria, unità speciali, evoluzioni |
 
-- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +3 legno/s), miniera (1.500 pv, 100 legno, 20 s, +2 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
+- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +1 legno/s), miniera (1.500 pv, 100 legno, 20 s, +0,7 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
+- **Molti punti, poca resa.** Ogni mappa ha 14–15 giacimenti per lato (22–30 in tutto): ciascuno rende poco, quindi conta controllare molti punti, non tenerne pochi fermi.
+- **Miglioramenti degli estrattori** (stile Planetary Annihilation): livello 2 (Municipio tier 2, 200 legno + 120 oro, 30 s, resa ×2,2) e livello 3 (Municipio tier 3, 500 legno + 400 oro, 60 s, resa ×4). I punti vita crescono del 50% per livello. Durante il miglioramento l'estrattore produce al livello vecchio e il lavoro avanza solo se il cantiere è servito. Perdere un estrattore migliorato è un danno economico pesante.
 - **Cantiere.** L'edificio parte con il 35% dei punti vita e cresce fino al massimo. Avanza solo se un proprio reggimento (almeno 20 soldati) è entro 45 m; le fattorie entro 110 m dal proprio Municipio avanzano da sole. Distanza minima tra edifici: somma dei raggi + 1 m.
 - **Conquistare e tenere.** Un estrattore ha punti vita: il nemico lo distrugge e ci costruisce il proprio. Non esistono zone né cattura.
 - **Mantenimento.** Ogni soldato vivo consuma cibo al secondo: il numero di fattorie è il tetto naturale dell'esercito. Con il cibo a zero non si può reclutare né evolvere.
@@ -202,7 +204,7 @@ Allo zoom strategico i soldati spariscono e restano gli stendardi dei reggimenti
 
 ## 9. IA
 
-- **Prototipo**: a regole. Economia: fattorie dietro al Municipio quando il cibo netto scende sotto una soglia, estrattori sui giacimenti dove un proprio reggimento (≥ 20 soldati) è vicino, evoluzione del Municipio con almeno 3 + 2 × tier reggimenti, altrimenti reclutamento secondo la composizione preferita della civiltà (tetto di 80 reggimenti).
+- **Prototipo**: a regole. Economia: fattorie dietro al Municipio quando il cibo netto scende sotto una soglia, estrattori sui giacimenti dove un proprio reggimento (≥ 20 soldati) è vicino, evoluzione del Municipio con almeno 3 + 2 × tier reggimenti, altrimenti reclutamento secondo la composizione preferita della civiltà (tetto di 80 reggimenti). Dal prototipo 2: composizione adattiva (le classi che contrastano l'esercito e le fortificazioni nemiche pesano di più; il fattore di adattamento cresce da Facile a Difficile), forze distaccate su più giacimenti (gruppi da 3 reggimenti) e ondate d'assalto coordinate (raduno e partenza insieme), miglioramento degli estrattori.
 - **Strategia**: l'obiettivo è il giacimento libero o nemico più conveniente (valore meno distanza meno forze nemiche vicine); con superiorità di almeno 1,3 volte e 400 soldati marcia sul Municipio nemico. Difende il Municipio se minacciato. Limite noto: l'IA è troppo passiva e molte partite finiscono per tempo (vedi 11.1).
 - **Battaglia campale**: l'IA non costruisce né recluta; marcia sul Municipio nemico e attacca ogni reggimento con forze locali adeguate (almeno l'80% di quelle avversarie entro 250 m).
 - **Obiettivo**: IA a due livelli. Livello operativo (fronti, priorità dei giacimenti, alture da tenere) e livello tattico (posizionamento, aggiramenti).

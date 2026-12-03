@@ -108,6 +108,23 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>Avvia il miglioramento di un estrattore al livello successivo (costo pagato subito). Richiede Municipio di tier pari al livello di arrivo.</summary>
+        public bool TryUpgradeExtractor(int team, SimBuilding b)
+        {
+            if (b == null || b.Team != team || b.Destroyed || !b.Complete || b.UpgradeTo > 0) return false;
+            if (b.Kind != BuildingKind.Segheria && b.Kind != BuildingKind.Miniera) return false;
+            int to = b.Level + 1;
+            if (to > GameRules.MaxExtractorLevel) return false;
+            var td = Teams[team];
+            if (td.Tier < to) return false;
+            if (!GameRules.ExtractorUpgrade(to, out float wood, out float gold, out float seconds)) return false;
+            if (td.Wood < wood || td.Gold < gold) return false;
+            td.Wood -= wood; td.Gold -= gold;
+            b.UpgradeTo = to;
+            b.UpgradeLeft = b.UpgradeTotal = seconds;
+            return true;
+        }
+
         /// <summary>Avvia l'evoluzione del municipio al tier successivo (costo pagato subito).</summary>
         public bool TryUpgradeTier(int team)
         {
@@ -142,6 +159,22 @@ namespace Vexillum.Core.Sim
                     b.Complete = true;
                     if (Settings.RecordEvents) Events.Add(ReplayEvent.BuildingCompleted(Time, b.Id, (byte)b.Team, (byte)b.Kind));
                 }
+            }
+
+            // Miglioramenti degli estrattori: avanzano se l'edificio è servito
+            foreach (var b in Buildings)
+            {
+                if (b.Destroyed || b.UpgradeTo == 0) continue;
+                if (!IsSupported(b)) continue;
+                b.UpgradeLeft -= step;
+                if (b.UpgradeLeft > 0f) continue;
+                b.Level = b.UpgradeTo;
+                b.UpgradeTo = 0;
+                b.UpgradeLeft = 0f;
+                float frac = b.Hp / b.MaxHp;
+                b.MaxHp = GameRules.BuildingMaxHp(b.Kind) * (1f + 0.5f * (b.Level - 1));
+                b.Hp = b.MaxHp * frac;
+                if (Settings.RecordEvents) Events.Add(ReplayEvent.ExtractorUpgraded(Time, b.Id, (byte)b.Team, (byte)b.Level));
             }
 
             // Distruzioni
@@ -185,8 +218,8 @@ namespace Vexillum.Core.Sim
                     switch (b.Kind)
                     {
                         case BuildingKind.Fattoria: pf += GameRules.FarmFood; break;
-                        case BuildingKind.Segheria: pw += GameRules.SawmillWood; break;
-                        case BuildingKind.Miniera: pg += GameRules.MineGold; break;
+                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level); break;
+                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level); break;
                     }
                 }
                 pf *= civ.FoodProduction; pw *= civ.WoodProduction; pg *= civ.GoldProduction;

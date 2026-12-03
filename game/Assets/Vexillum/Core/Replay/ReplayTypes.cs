@@ -66,6 +66,9 @@ namespace Vexillum.Core.Replay
         public byte Flags;
 
         public bool UnderConstruction { get { return (Flags & 1) != 0; } }
+        /// <summary>Livello dell'estrattore (1–3), bit 1–2 dei flag.</summary>
+        public int Level { get { return ((Flags >> 1) & 3) + 1; } }
+        public bool Upgrading { get { return (Flags & 8) != 0; } }
     }
 
     public struct TeamSample
@@ -138,6 +141,8 @@ namespace Vexillum.Core.Replay
         TierReached = 9,
         // 10 era "fattoria completata" (sostituito da 1 nella versione 3): riservato.
         BuildingDestroyed = 11,
+        /// <summary>Estrattore migliorato (payload: id, squadra, nuovo livello).</summary>
+        ExtractorUpgraded = 12,
     }
 
     /// <summary>Evento puntuale. Il payload ha una struttura per tipo (vedi REPLAY_FORMAT.md).</summary>
@@ -164,6 +169,11 @@ namespace Vexillum.Core.Replay
         public static ReplayEvent BuildingDestroyed(float time, int building, byte team, byte kind, byte destroyer)
         {
             return Make(time, ReplayEventKind.BuildingDestroyed, Lo(building), Hi(building), team, kind, destroyer);
+        }
+
+        public static ReplayEvent ExtractorUpgraded(float time, int building, byte team, byte level)
+        {
+            return Make(time, ReplayEventKind.ExtractorUpgraded, Lo(building), Hi(building), team, level);
         }
 
         public static ReplayEvent RegimentRaised(float time, ushort regiment, byte team, byte unitClass, ushort soldiers)

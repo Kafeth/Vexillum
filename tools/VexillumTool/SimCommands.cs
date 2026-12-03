@@ -424,6 +424,28 @@ namespace VexillumTool
                 else { lostWithout = lost; check(lost == 0, "senza torre nessuna perdita"); }
             }
 
+            // Estrattori: miglioramento a livelli, richiede il tier, aumenta la resa
+            {
+                var m = Fresh();
+                m.Teams[0].Wood = m.Teams[0].Gold = 5000f;
+                m.Teams[0].Tier = 1;
+                int di = -1;
+                for (int i = 0; i < m.Map.Deposits.Length; i++)
+                    if (m.Map.Deposits[i].Kind == DepositKind.Legno && m.Map.Deposits[i].X < 0f) { di = i; break; }
+                var dp = new Vec2(m.Map.Deposits[di].X, m.Map.Deposits[di].Z);
+                var ex = m.TryPlace(0, BuildingKind.Segheria, dp);
+                Complete(ex);
+                m.SpawnRegiment(0, UnitClass.Fanteria, dp + new Vec2(5f, 0f), new Vec2(1f, 0f));
+                check(!m.TryUpgradeExtractor(0, ex), "estrattore: il livello 2 richiede il tier 2");
+                m.Teams[0].Tier = 2;
+                float woodBefore = m.Teams[0].Wood;
+                check(m.TryUpgradeExtractor(0, ex) && Math.Abs(woodBefore - m.Teams[0].Wood - 200f) < 1e-3f, "estrattore: il miglioramento costa legno e oro");
+                for (int i = 0; i < 350; i++) m.Step();
+                check(ex.Level == 2 && ex.MaxHp > GameRules.BuildingMaxHp(BuildingKind.Segheria), "estrattore: livello 2 raggiunto con più punti vita");
+                check(!m.TryUpgradeExtractor(0, ex), "estrattore: il livello 3 richiede il tier 3");
+                check(Math.Abs(GameRules.ExtractorYield(3) / GameRules.ExtractorYield(1) - 4f) < 1e-3f, "estrattore: resa ×4 al livello 3");
+            }
+
             // Mangano contro balista su una massa di fanteria ferma: l'area vince
             int lostMang = 0, lostBal = 0;
             foreach (var cls in new[] { UnitClass.Mangano, UnitClass.Balista })

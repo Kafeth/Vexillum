@@ -52,6 +52,13 @@ namespace Vexillum.Core
             b.Deposit(DepositKind.Legno, -240f, -190f);          // legno sulle alture di guardia
             b.Deposit(DepositKind.Legno, -240f, 190f);
             b.Deposit(DepositKind.Oro, 0f, 0f);                  // oro centrale sulla collina, conteso
+            b.Deposit(DepositKind.Legno, -520f, -260f);          // punti di rete: più giacimenti, ciascuno con resa bassa
+            b.Deposit(DepositKind.Legno, -520f, 260f);
+            b.Deposit(DepositKind.Legno, -60f, -170f);
+            b.Deposit(DepositKind.Legno, -60f, 170f);
+            b.Deposit(DepositKind.Oro, -130f, -70f);
+            b.Deposit(DepositKind.Oro, -130f, 70f);
+            b.Deposit(DepositKind.Oro, -380f, 0f);
             return b.Build(ValleDelFalco, "Valle del Falco",
                 "Due terrazze, una valle ampia e due creste a V. Il centro dà oro a chi tiene la collina.",
                 1400f, 140, -540f, 0f);
@@ -78,6 +85,13 @@ namespace Vexillum.Core
             b.Deposit(DepositKind.Legno, -150f, -290f);
             b.Deposit(DepositKind.Legno, -150f, 290f);
             b.Deposit(DepositKind.Oro, -90f, 0f);                // oro davanti al valico, due copie speculari
+            b.Deposit(DepositKind.Oro, -250f, -120f);
+            b.Deposit(DepositKind.Oro, -250f, 120f);
+            b.Deposit(DepositKind.Legno, -420f, -300f);
+            b.Deposit(DepositKind.Legno, -420f, 300f);
+            b.Deposit(DepositKind.Legno, -150f, -520f);
+            b.Deposit(DepositKind.Legno, -150f, 520f);
+            b.Deposit(DepositKind.Legno, -300f, 0f);
             return b.Build(PassoDelCorvo, "Passo del Corvo",
                 "Un massiccio al centro con un valico stretto e due sentieri esterni. Chi tiene le alture comanda il passo.",
                 1400f, 140, -540f, 0f);
@@ -103,6 +117,13 @@ namespace Vexillum.Core
             b.Deposit(DepositKind.Legno, -250f, 60f);
             b.Deposit(DepositKind.Oro, -90f, -110f);             // oro sull'altopiano
             b.Deposit(DepositKind.Oro, -90f, 110f);
+            b.Deposit(DepositKind.Legno, -330f, -150f);
+            b.Deposit(DepositKind.Legno, -330f, 150f);
+            b.Deposit(DepositKind.Legno, -100f, -200f);
+            b.Deposit(DepositKind.Legno, -100f, 200f);
+            b.Deposit(DepositKind.Oro, -200f, 0f);
+            b.Deposit(DepositKind.Oro, -30f, -40f);
+            b.Deposit(DepositKind.Oro, -30f, 40f);
             return b.Build(Altopiano, "Altopiano",
                 "Basi in conca e un altopiano centrale con l'oro migliore, raggiungibile da rampe ripide.",
                 1400f, 140, -540f, 0f);

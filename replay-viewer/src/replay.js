@@ -14,7 +14,7 @@
 
   const EVENT = {
     BuildingCompleted: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
-    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11,
+    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11, ExtractorUpgraded: 12,
   };
 
   class Cursor {
@@ -146,6 +146,7 @@
     const i16 = (o) => (u16(o) << 16) >> 16;
     switch (kind) {
       case EVENT.BuildingCompleted: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; break;
+      case EVENT.ExtractorUpgraded: e.building = u16(0); e.team = pl[2]; e.level = pl[3]; break;
       case EVENT.BuildingDestroyed: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; e.destroyer = pl[4]; break;
       case EVENT.RegimentRaised: e.regiment = u16(0); e.team = pl[2]; e.unitClass = pl[3]; e.soldiers = u16(4); break;
       case EVENT.RegimentDestroyed: e.regiment = u16(0); e.team = pl[2]; break;
