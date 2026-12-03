@@ -242,7 +242,7 @@ namespace Vexillum.Runtime
                 Keys[index] = -1;
                 return;
             }
-            bool cav = soldier.Archetype == UnitClass.Cavalleria;
+            bool cav = soldier.Archetype == UnitClass.CavalleriaPesante;
             float speed = math.length(motion.Velocity);
             float bob = speed > 0.3f ? math.abs(math.sin(Time * (cav ? 9f : 7f) + soldier.Id * 0.37f)) * (cav ? 0.12f : 0.07f) : 0f;
             float2 fwd = new float2(math.sin(motion.Heading), math.cos(motion.Heading));

@@ -54,7 +54,8 @@ namespace VexillumTool
             for (int t = 0; t < 2; t++)
             {
                 var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");
-                for (int k = 1; k < 7; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                for (int k = 1; k < 8; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                sb.Append(" | potenz."); for (int u = 0; u < GameRules.UpgradeLines; u++) sb.Append(" " + res.Upgrades[t, u]);
                 sb.Append(" | reggimenti");
                 for (int c = 0; c < UnitClasses.Count; c++) sb.Append($" {GameRules.ClassName((UnitClass)c)} {res.RegimentsRaised[t, c]}");
                 Console.WriteLine(sb.ToString());
@@ -395,6 +396,70 @@ namespace VexillumTool
             return n;
         }
 
+        static void RosterTests(Action<bool, string> check)
+        {
+            var civ = Civilizations.Get(Civilizations.Aldria);
+            var fl = civ.Stats(UnitClass.FanteriaLeggera);
+            var fp = civ.Stats(UnitClass.FanteriaPesante);
+            check(fl.Speed > fp.Speed && fl.CostFood + fl.CostGold < 0.6f * (fp.CostFood + fp.CostGold), "fanteria leggera: più veloce e molto più economica della pesante");
+            check(fl.MeleeDamage / fl.MeleeInterval * fl.BuildingFactor > fp.MeleeDamage / fp.MeleeInterval * fp.BuildingFactor, "fanteria leggera: più efficace contro gli edifici per soldato");
+            check(civ.Stats(UnitClass.CavalleriaLeggera).Speed > civ.Stats(UnitClass.CavalleriaPesante).Speed && civ.Stats(UnitClass.CavalleriaLeggera).Armor < civ.Stats(UnitClass.CavalleriaPesante).Armor, "cavalleria leggera: più veloce e meno corazzata");
+            var ac = civ.Stats(UnitClass.ArcieriACavallo);
+            check(ac.IsCavalry && ac.IsRanged && ac.Speed > civ.Stats(UnitClass.Arcieri).Speed, "arcieri a cavallo: tiratori montati e veloci");
+            check(civ.Stats(UnitClass.Balestrieri).Pierce > 0.2f, "balestrieri: colpi perforanti");
+
+            // Balestrieri contro arcieri su fanteria pesante: per soldato i balestrieri fanno molto di più (la corazza conta)
+            double perSoldier(UnitClass shooter, UnitClass target)
+            {
+                var m = Fresh();
+                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var e = m.SpawnRegiment(1, target, pos + new Vec2(60f, 0f), new Vec2(-1f, 0f));
+                var s = m.SpawnRegiment(0, shooter, pos, new Vec2(1f, 0f));
+                for (int i = 0; i < 120; i++) m.Step();
+                return s.DamageDealt / Math.Max(1, s.MaxSoldiers);
+            }
+            double cbHeavy = perSoldier(UnitClass.Balestrieri, UnitClass.FanteriaPesante), arHeavy = perSoldier(UnitClass.Arcieri, UnitClass.FanteriaPesante);
+            double cbLight = perSoldier(UnitClass.Balestrieri, UnitClass.FanteriaLeggera), arLight = perSoldier(UnitClass.Arcieri, UnitClass.FanteriaLeggera);
+            check(cbHeavy > 1.4 * arHeavy, $"balestrieri contro fanteria pesante: {cbHeavy:F1} contro {arHeavy:F1} danni per soldato degli arcieri");
+            check(cbHeavy / arHeavy > cbLight / arLight, $"la corazza favorisce i balestrieri più contro la pesante che contro la leggera (×{cbHeavy / arHeavy:F2} contro ×{cbLight / arLight:F2})");
+
+            // Fabbro: uno solo, ricerca solo con fabbro completo e tier adatto, effetto sui livelli
+            var m2 = Fresh();
+            var t0 = m2.Teams[0];
+            t0.Tier = 1;
+            var sp = new Vec2(m2.Map.StartX[0] + 60f, m2.Map.StartZ[0] + 40f);
+            check(m2.TryPlace(0, BuildingKind.Fabbro, sp) == null, "fabbro: richiede il tier 2");
+            t0.Tier = 2;
+            var sm = m2.TryPlace(0, BuildingKind.Fabbro, sp);
+            check(sm != null, "fabbro: costruibile al tier 2");
+            check(m2.TryPlace(0, BuildingKind.Fabbro, sp + new Vec2(30f, 0f)) == null, "fabbro: uno solo per giocatore");
+            check(!m2.TryResearch(0, 0), "ricerca: serve un fabbro completo");
+            Complete(sm);
+            float gold0 = t0.Gold;
+            check(m2.TryResearch(0, 0) && Math.Abs(gold0 - t0.Gold - 100f) < 1e-3f, "ricerca: il livello 1 costa 100 legno e 100 oro");
+            check(!m2.TryResearch(0, 1), "ricerca: una alla volta");
+            for (int i = 0; i < 430; i++) m2.Step();
+            check(t0.Upgrade[0] == 1 && t0.ResearchLine < 0, "ricerca: livello 1 completato dopo 40 s");
+            check(m2.TryResearch(0, 0) == false, "ricerca: il livello 2 richiede il tier 3");
+            t0.Tier = 3;
+            check(m2.TryResearch(0, 0), "ricerca: il livello 2 al tier 3");
+
+            // Effetto del potenziamento di armatura: stesso colpo, meno danno
+            double dmgPlain = ArmorProbe(0), dmgArmored = ArmorProbe(2);
+            check(dmgArmored < dmgPlain * 0.9, $"armatura potenziata: danno subito {dmgArmored:F0} contro {dmgPlain:F0}");
+        }
+
+        static double ArmorProbe(int armorLevel)
+        {
+            var m = Fresh();
+            m.Teams[1].Upgrade[2] = armorLevel;
+            var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+            var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(60f, 0f), new Vec2(-1f, 0f));
+            var s = m.SpawnRegiment(0, UnitClass.Arcieri, pos, new Vec2(1f, 0f));
+            for (int i = 0; i < 120; i++) m.Step();
+            return s.DamageDealt;
+        }
+
         static void SiegeTests(Action<bool, string> check)
         {
             // Tier di costruzione e costi
@@ -416,7 +481,7 @@ namespace VexillumTool
                 var m = Fresh();
                 var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
                 if (withTower) Complete(m.TryPlace(0, BuildingKind.Torre, pos));
-                var e = m.SpawnRegiment(1, UnitClass.Fanteria, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
+                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
                 int before = e.Alive;
                 for (int i = 0; i < 100; i++) m.Step();
                 int lost = before - AliveOf(m, 1);
@@ -435,7 +500,7 @@ namespace VexillumTool
                 var dp = new Vec2(m.Map.Deposits[di].X, m.Map.Deposits[di].Z);
                 var ex = m.TryPlace(0, BuildingKind.Segheria, dp);
                 Complete(ex);
-                m.SpawnRegiment(0, UnitClass.Fanteria, dp + new Vec2(5f, 0f), new Vec2(1f, 0f));
+                m.SpawnRegiment(0, UnitClass.FanteriaPesante, dp + new Vec2(5f, 0f), new Vec2(1f, 0f));
                 check(!m.TryUpgradeExtractor(0, ex), "estrattore: il livello 2 richiede il tier 2");
                 m.Teams[0].Tier = 2;
                 float woodBefore = m.Teams[0].Wood;
@@ -452,7 +517,7 @@ namespace VexillumTool
             {
                 var m = Fresh();
                 var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
-                var e = m.SpawnRegiment(1, UnitClass.Fanteria, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
+                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
                 e.Order = new SimOrder { Active = false };
                 var a = m.SpawnRegiment(0, cls, pos, new Vec2(1f, 0f));
                 int before = e.Alive;
@@ -464,7 +529,7 @@ namespace VexillumTool
 
             // Balista: devastante contro le armi d'assedio, normale contro i soldati
             int lostRam = 0, lostInf = 0;
-            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.Fanteria })
+            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.FanteriaPesante })
             {
                 var m = Fresh();
                 var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
@@ -479,7 +544,7 @@ namespace VexillumTool
 
             // Arieti contro fanteria sullo stesso edificio: l'ariete è molto più efficiente per soldato e per costo, ma debole contro i soldati
             float dmgRam = 0f, dmgInf = 0f;
-            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.Fanteria })
+            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.FanteriaPesante })
             {
                 var m = Fresh();
                 var target = m.Teams[1].Municipio;
@@ -494,7 +559,7 @@ namespace VexillumTool
             check(dmgRam > 0f && dmgRam * 1f > dmgInf * 0.6f, $"ariete: abbatte gli edifici (danno {dmgRam:F0} contro {dmgInf:F0} di una fanteria in 30 s)");
             {
                 var m = Fresh();
-                var e = m.SpawnRegiment(1, UnitClass.Fanteria, new Vec2(0f, 300f), new Vec2(0f, -1f));
+                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, new Vec2(0f, 300f), new Vec2(0f, -1f));
                 var r = m.SpawnRegiment(0, UnitClass.Ariete, new Vec2(0f, 280f), new Vec2(0f, 1f));
                 for (int i = 0; i < 100; i++) m.Step();
                 check(r.DamageDealt < 0.05f * e.Lost * 100f + 1f || r.Alive < r.MaxSoldiers, $"ariete: debole contro i soldati (inflitto {r.DamageDealt:F0}, perso {r.Lost})");
@@ -511,9 +576,9 @@ namespace VexillumTool
                     if (w != null) { Complete(w); walls.Add(w); }
                 }
                 check(walls.Count > 20, "muro: la linea di segmenti si piazza (" + walls.Count + ")");
-                var e = m.SpawnRegiment(1, UnitClass.Fanteria, new Vec2(-200f, 0f), new Vec2(-1f, 0f));
+                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, new Vec2(-200f, 0f), new Vec2(-1f, 0f));
                 e.Order = new SimOrder { Active = true, Destination = new Vec2(-400f, 0f) };
-                var own = m.SpawnRegiment(0, UnitClass.Fanteria, new Vec2(-250f, 0f), new Vec2(-1f, 0f));
+                var own = m.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(-250f, 0f), new Vec2(-1f, 0f));
                 own.Order = new SimOrder { Active = true, Destination = new Vec2(-380f, 0f) };
                 int wallsAtEnd = 0;
                 bool intruder = false;
@@ -573,6 +638,7 @@ namespace VexillumTool
             check(raised > 10, "partita sul territorio: le squadre reclutano oltre l'esercito iniziale");
 
             SiegeTests(check);
+            RosterTests(check);
 
             // Replay del simulatore: scrittura e rilettura
             var settings = new SimSettings { Seed = 2, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, BattleMode = true, BattleRegiments = 6, RecordEvents = true };

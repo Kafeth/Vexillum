@@ -19,8 +19,9 @@
     selected: -1, lastFrames: null, territoryKey: '', territory: null, regionOfPixel: null,
     loading: false,
   };
-  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★', 'R', 'M', 'B'];
-  const CLASS_NAME = ['fanteria', 'picchieri', 'arcieri', 'cavalleria', 'speciale', 'ariete', 'mangano', 'balista'];
+  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★', 'R', 'M', 'B', 'f', 'X', 'c', 'a'];
+  const CLASS_NAME = ['fanteria pesante', 'picchieri', 'arcieri', 'cavalleria pesante', 'speciale', 'ariete', 'mangano', 'balista', 'fanteria leggera', 'balestrieri', 'cavalleria leggera', 'arcieri a cavallo'];
+  const UPGRADE_NAME = ['Armi da mischia', 'Armi da tiro', 'Armatura della fanteria', 'Armatura della cavalleria', 'Armatura dei tiratori'];
   const MODE_NAME = ['fermo', 'in marcia', 'in combattimento'];
   const KIND_LABEL = { villaggio: 'Villaggio', segheria: 'Segheria', miniera: "Miniera d'oro", rocca: 'Rocca' };
   const TIER_NAME = ['', 'Borgo', 'Castello', 'Città murata', 'Capitale'];
@@ -61,8 +62,8 @@
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro'];
-  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', ''];
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H'];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);
@@ -361,7 +362,8 @@
       else if (b.kind === 3) { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.1); ctx.lineTo(sx - r, sy); ctx.closePath(); }
       else if (b.kind === 4) ctx.rect(sx - r * 0.8, sy - r * 1.2, r * 1.6, r * 2.4);
       else if (b.kind === 5) ctx.rect(sx - r, sy - r, r * 2, r * 2);
-      else ctx.rect(sx - r, sy - r * 0.45, r * 2, r * 0.9);
+      else if (b.kind === 6) ctx.rect(sx - r, sy - r * 0.45, r * 2, r * 0.9);
+      else { ctx.moveTo(sx - r, sy + r * 0.8); ctx.lineTo(sx - r, sy - r * 0.3); ctx.lineTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy - r * 0.3); ctx.lineTo(sx + r, sy + r * 0.8); ctx.closePath(); }
       ctx.fill();
       if (b.flags & 1) ctx.setLineDash([3, 3]);
       ctx.stroke();
@@ -608,6 +610,7 @@
   function describe(e) {
     switch (e.kind) {
       case EV.BuildingCompleted: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${BUILDING_NAME[e.bkind] || 'edificio'} completato`;
+      case EV.UpgradeResearched: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${UPGRADE_NAME[e.line] || 'potenziamento'}, livello ${e.level}`;
       case EV.ExtractorUpgraded: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: estrattore migliorato al livello ${e.level}`;
       case EV.BuildingDestroyed: return `${BUILDING_NAME[e.bkind] || 'Edificio'} di <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b> distrutto`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;

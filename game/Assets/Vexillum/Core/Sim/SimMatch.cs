@@ -153,6 +153,7 @@ namespace Vexillum.Core.Sim
                 res.SoldiersLeft[t] = Teams[t].Soldiers;
                 res.FinalTier[t] = Teams[t].Tier;
             }
+            for (int tt = 0; tt < 2; tt++) for (int u = 0; u < GameRules.UpgradeLines; u++) res.Upgrades[tt, u] = Teams[tt].Upgrade[u];
             foreach (var eb in _everBuilt)
                 if (eb.Complete && eb.Kind != BuildingKind.Municipio) res.BuildingsBuilt[eb.Team, (int)eb.Kind]++;
             foreach (var b in Buildings)
@@ -222,11 +223,11 @@ namespace Vexillum.Core.Sim
                 for (int k = 0; k < count; k++) classes.Add((UnitClass)c);
             }
             var specialArch = civ.Stats(UnitClass.Speciale).Archetype;
-            bool specialInLine = specialArch == UnitClass.Fanteria || specialArch == UnitClass.Picchieri;
-            var front = classes.FindAll(c => c == UnitClass.Fanteria || c == UnitClass.Picchieri);
+            bool specialInLine = specialArch == UnitClass.FanteriaPesante || specialArch == UnitClass.Picchieri;
+            var front = classes.FindAll(c => c == UnitClass.FanteriaPesante || c == UnitClass.Picchieri);
             var specials = classes.FindAll(c => c == UnitClass.Speciale);
             var back = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.Arcieri);
-            var flank = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.Cavalleria);
+            var flank = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.CavalleriaPesante);
             front.Sort((a, b) => a.CompareTo(b));
             var mixed = new List<UnitClass>();
             int fi = 0, pi = front.FindIndex(c => c == UnitClass.Picchieri);

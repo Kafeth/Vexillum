@@ -62,6 +62,10 @@ namespace Vexillum.Core.Sim
         public float TierTimeLeft;
         public float TierTotalTime;
         public int Soldiers, Regiments;
+        /// <summary>Livelli dei potenziamenti del fabbro (vedi <see cref="GameRules.UpgradeName"/>) e ricerca in corso (-1 = nessuna).</summary>
+        public readonly int[] Upgrade = new int[GameRules.UpgradeLines];
+        public int ResearchLine = -1;
+        public float ResearchLeft, ResearchTotal;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
     }
 
@@ -136,6 +140,8 @@ namespace Vexillum.Core.Sim
         public int[] ExtractorsHeld = new int[2];
         public int[] FarmsHeld = new int[2];
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
+        /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
+        public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
         public int[,] Buildings = new int[2, 8];
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
         public int[,] BuildingsBuilt = new int[2, 8];

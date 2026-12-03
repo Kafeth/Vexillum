@@ -128,9 +128,9 @@ namespace Vexillum.Core.Sim
                         if (_cd[i] <= 0f)
                         {
                             float dmg = st.MeleeDamage * HeightMul(new Vec2(px, py), new Vec2(_px[enemy], _py[enemy]));
-                            if (_reg[enemy].Archetype == UnitClass.Cavalleria) dmg *= st.BonusVsCavalry;
+                            if (_reg[enemy].Archetype == UnitClass.CavalleriaPesante) dmg *= st.BonusVsCavalry;
                             if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus;
-                            dmg *= st.UnitFactor;
+                            dmg *= st.UnitFactor * AttackMul(reg.Team, 0);
                             _hits.Add(new Hit { Target = enemy, Amount = dmg, Src = reg });
                             _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
@@ -155,7 +155,7 @@ namespace Vexillum.Core.Sim
                         face = new Vec2(bx / bl, by / bl);
                         if (_cd[i] <= 0f)
                         {
-                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor;
+                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * AttackMul(reg.Team, 0);
                             DamageBuilding(bd, dmg, reg);
                             _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
@@ -180,7 +180,7 @@ namespace Vexillum.Core.Sim
                         {
                             From = new Vec2(px, py),
                             To = reg.VolleyTarget + new Vec2((float)Math.Sin(ang), (float)Math.Cos(ang)) * rad,
-                            Damage = st.RangedDamage * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, SMul = st.SiegeFactor,
+                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, SMul = st.SiegeFactor,
                         });
                     }
                 }
@@ -364,10 +364,24 @@ namespace Vexillum.Core.Sim
             }
         }
 
+        /// <summary>Moltiplicatore di danno del potenziamento della squadra (0 mischia, 1 tiro).</summary>
+        float AttackMul(int team, int line) { return 1f + GameRules.UpgradeAttackStep * Teams[team].Upgrade[line]; }
+
+        /// <summary>Corazza effettiva del reggimento (base + potenziamenti del fabbro).</summary>
+        float ArmorOf(SimRegiment r)
+        {
+            float armor = r.St.Armor;
+            int line = GameRules.ArmorLineOf(r.Class, r.Archetype);
+            if (line >= 0) armor += GameRules.UpgradeArmorStep * Teams[r.Team].Upgrade[line];
+            return armor;
+        }
+
         void ApplyHit(int target, float amount, SimRegiment src)
         {
             float hp = _hp[target];
             if (hp <= 0f) return;
+            float pierce = src != null ? src.St.Pierce : 0f;
+            amount *= 1f - Math.Min(GameRules.MaxArmor, Math.Max(0f, ArmorOf(_reg[target]) - pierce));
             float dealt = Math.Min(hp, amount);
             _hp[target] = hp - amount;
             if (src != null) src.DamageDealt += dealt;

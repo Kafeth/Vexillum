@@ -246,17 +246,19 @@ namespace VexillumTool
                 Check(Math.Abs(sp.CostFood + sp.CostWood + sp.CostGold - 420f) < 0.01f, "unità speciale: costo totale 420 " + civ.Id);
                 Check(sp.Tier == 4, "unità speciale al tier 4 " + civ.Id);
             }
-            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Fanteria).RegimentSize == 240, "Comuni: fanteria +20% soldati");
+            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.FanteriaPesante).RegimentSize == 240, "Comuni: fanteria +20% soldati");
             Check(Math.Abs(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Arcieri).RangedRange - 112.5f) < 0.01f, "Selvascura: gittata +25%");
-            Check(Math.Abs(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.Cavalleria).ChargeBonus - 1.25f) < 0.001f, "Grifone: carica +25%");
-            Check(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.Fanteria).Health == 100f, "Aldria: nessun modificatore di classe");
+            Check(Math.Abs(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.CavalleriaPesante).ChargeBonus - 1.25f) < 0.001f, "Grifone: carica +25%");
+            Check(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).Health == 100f, "Aldria: nessun modificatore di classe");
             Check(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.Speciale).IsCavalry, "Grifone: speciale = cavalleria");
             Check(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Speciale).IsRanged, "Selvascura: speciale = tiratori");
             Check(Math.Abs(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Speciale).RecruitTime - 32f) < 0.01f, "Comuni: reclutamento -20% anche sulla speciale");
 
             // Tier: sblocchi e costi di evoluzione crescenti, uguali per tutti
-            Check(GameRules.TierOf(UnitClass.Fanteria) == 1 && GameRules.TierOf(UnitClass.Arcieri) == 1, "tier 1: fanteria e arcieri");
-            Check(GameRules.TierOf(UnitClass.Picchieri) == 2 && GameRules.TierOf(UnitClass.Cavalleria) == 3 && GameRules.TierOf(UnitClass.Speciale) == 4, "tier 2/3/4");
+            Check(GameRules.TierOf(UnitClass.FanteriaLeggera) == 1 && GameRules.TierOf(UnitClass.Arcieri) == 1, "tier 1: fanteria leggera e arcieri");
+            Check(GameRules.TierOf(UnitClass.FanteriaPesante) == 2 && GameRules.TierOf(UnitClass.Balestrieri) == 2 && GameRules.TierOf(UnitClass.CavalleriaLeggera) == 2, "tier 2: fanteria pesante, balestrieri, cavalleria leggera");
+            Check(GameRules.TierOf(UnitClass.ArcieriACavallo) == 3, "tier 3: arcieri a cavallo");
+            Check(GameRules.TierOf(UnitClass.Picchieri) == 2 && GameRules.TierOf(UnitClass.CavalleriaPesante) == 3 && GameRules.TierOf(UnitClass.Speciale) == 4, "tier 2/3/4");
             Check(!GameRules.TierUpgrade(1, out _, out _, out _, out _) && !GameRules.TierUpgrade(5, out _, out _, out _, out _), "nessuna evoluzione fuori da 2–4");
             float prev = 0f;
             for (int t = 2; t <= GameRules.MaxTier; t++)

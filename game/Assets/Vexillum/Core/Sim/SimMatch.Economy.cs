@@ -32,6 +32,11 @@ namespace Vexillum.Core.Sim
                 if (deposit < 0) return false;
                 pos = new Vec2(Map.Deposits[deposit].X, Map.Deposits[deposit].Z);
             }
+            else if (kind == BuildingKind.Fabbro)
+            {
+                foreach (var b in Buildings)
+                    if (b.Team == team && b.Kind == BuildingKind.Fabbro && !b.Destroyed) return false;
+            }
             else if (kind == BuildingKind.Fattoria)
             {
                 int farms = 0;
@@ -125,6 +130,30 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>true se la squadra ha un Fabbro completo.</summary>
+        public bool HasSmith(int team)
+        {
+            foreach (var b in Buildings)
+                if (b.Team == team && b.Kind == BuildingKind.Fabbro && b.Complete && !b.Destroyed) return true;
+            return false;
+        }
+
+        /// <summary>Avvia un potenziamento del fabbro (linea 0–4, livello successivo). Richiede Fabbro completo, Municipio di tier pari al livello + 1 e nessuna ricerca in corso.</summary>
+        public bool TryResearch(int team, int line)
+        {
+            var td = Teams[team];
+            if (line < 0 || line >= GameRules.UpgradeLines || td.ResearchLine >= 0) return false;
+            int to = td.Upgrade[line] + 1;
+            if (to > GameRules.MaxUpgradeLevel || td.Tier < to + 1) return false;
+            if (!HasSmith(team)) return false;
+            if (!GameRules.UpgradeCost(to, out float wood, out float gold, out float seconds)) return false;
+            if (td.Wood < wood || td.Gold < gold) return false;
+            td.Wood -= wood; td.Gold -= gold;
+            td.ResearchLine = line;
+            td.ResearchLeft = td.ResearchTotal = seconds;
+            return true;
+        }
+
         /// <summary>Avvia l'evoluzione del municipio al tier successivo (costo pagato subito).</summary>
         public bool TryUpgradeTier(int team)
         {
@@ -175,6 +204,19 @@ namespace Vexillum.Core.Sim
                 b.MaxHp = GameRules.BuildingMaxHp(b.Kind) * (1f + 0.5f * (b.Level - 1));
                 b.Hp = b.MaxHp * frac;
                 if (Settings.RecordEvents) Events.Add(ReplayEvent.ExtractorUpgraded(Time, b.Id, (byte)b.Team, (byte)b.Level));
+            }
+
+            // Ricerca del fabbro: avanza finché esiste un Fabbro completo
+            for (int t = 0; t < 2; t++)
+            {
+                var td = Teams[t];
+                if (td.ResearchLine < 0 || !HasSmith(t)) continue;
+                td.ResearchLeft -= step;
+                if (td.ResearchLeft > 0f) continue;
+                td.Upgrade[td.ResearchLine]++;
+                if (Settings.RecordEvents) Events.Add(ReplayEvent.UpgradeResearched(Time, (byte)t, (byte)td.ResearchLine, (byte)td.Upgrade[td.ResearchLine]));
+                td.ResearchLine = -1;
+                td.ResearchLeft = 0f;
             }
 
             // Distruzioni

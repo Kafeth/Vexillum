@@ -8,13 +8,13 @@ namespace Vexillum.Core.Sim
         /// <summary>Colonne della formazione in linea: fanteria e picchieri 4:1, arcieri 3:1, cavalleria 2:1.</summary>
         public static int ColumnsFor(int soldiers, UnitClass archetype)
         {
-            float aspect = archetype == UnitClass.Cavalleria ? 2f : (archetype == UnitClass.Arcieri ? 3f : 4f);
+            float aspect = archetype == UnitClass.CavalleriaPesante ? 2f : (archetype == UnitClass.Arcieri ? 3f : 4f);
             return Math.Max(4, (int)Math.Round(Math.Sqrt(Math.Max(1, soldiers) * aspect)));
         }
 
         public static float SpacingFor(UnitClass archetype)
         {
-            return archetype == UnitClass.Cavalleria ? GameRules.CavalrySpacing : GameRules.SoldierSpacing;
+            return archetype == UnitClass.CavalleriaPesante ? GameRules.CavalrySpacing : GameRules.SoldierSpacing;
         }
 
         /// <summary>Vettore "destra" della formazione dato il fronte (rotazione oraria di 90°).</summary>

@@ -67,10 +67,10 @@ namespace Vexillum.Runtime
             a.Rock = MakeMaterial(new Color(0.30f, 0.30f, 0.32f));
             a.Ground = MakeMaterial(Color.white);
 
-            a.Soldiers[(int)UnitClass.Fanteria] = BuildInfantry(false);
+            a.Soldiers[(int)UnitClass.FanteriaPesante] = BuildInfantry(false);
             a.Soldiers[(int)UnitClass.Picchieri] = BuildInfantry(true);
             a.Soldiers[(int)UnitClass.Arcieri] = BuildArcher();
-            a.Soldiers[(int)UnitClass.Cavalleria] = BuildCavalry();
+            a.Soldiers[(int)UnitClass.CavalleriaPesante] = BuildCavalry();
             for (int c = 0; c < UnitClasses.Count; c++) a.Banners[c] = BuildBanner((UnitClass)c);
             a.Ring = BuildRing(0.92f, 1f, 64);
             var ab = new MeshBuilder();
@@ -173,10 +173,10 @@ namespace Vexillum.Runtime
             Vector2 size;
             switch (c)
             {
-                case UnitClass.Fanteria: size = new Vector2(2.4f, 1.6f); break;
+                case UnitClass.FanteriaPesante: size = new Vector2(2.4f, 1.6f); break;
                 case UnitClass.Picchieri: size = new Vector2(1.6f, 2.4f); break;
                 case UnitClass.Arcieri: size = new Vector2(2.0f, 2.0f); break;
-                case UnitClass.Cavalleria: size = new Vector2(3.2f, 1.0f); break;
+                case UnitClass.CavalleriaPesante: size = new Vector2(3.2f, 1.0f); break;
                 default: size = new Vector2(2.8f, 2.4f); break;
             }
             var center = new Vector3(size.x * 0.5f + 0.07f, 8f - size.y * 0.5f - 0.1f, 0f);
@@ -184,7 +184,7 @@ namespace Vexillum.Runtime
             // Emblema di classe
             switch (c)
             {
-                case UnitClass.Fanteria:
+                case UnitClass.FanteriaPesante:
                     b.Box(SubLight, center, new Vector3(size.x * 0.6f, 0.28f, 0.09f));
                     break;
                 case UnitClass.Picchieri:
@@ -194,7 +194,7 @@ namespace Vexillum.Runtime
                     b.Box(SubLight, center, new Vector3(size.x * 0.6f, 0.24f, 0.09f), Quaternion.Euler(0f, 0f, 45f));
                     b.Box(SubLight, center, new Vector3(size.x * 0.6f, 0.24f, 0.09f), Quaternion.Euler(0f, 0f, -45f));
                     break;
-                case UnitClass.Cavalleria:
+                case UnitClass.CavalleriaPesante:
                     b.Box(SubLight, center + new Vector3(-0.5f, 0f, 0f), new Vector3(0.22f, size.y * 0.7f, 0.09f));
                     b.Box(SubLight, center + new Vector3(0.3f, 0f, 0f), new Vector3(0.22f, size.y * 0.7f, 0.09f));
                     break;

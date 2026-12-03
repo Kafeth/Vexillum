@@ -229,7 +229,7 @@ namespace Vexillum.Runtime
                     if (combat.Cooldown <= 0f)
                     {
                         float dmg = st.MeleeDamage;
-                        if (enemy.Class == UnitClass.Cavalleria) dmg *= st.BonusVsCavalry;
+                        if (enemy.Class == UnitClass.CavalleriaPesante) dmg *= st.BonusVsCavalry;
                         if (st.ChargeBonus > 0f && motion.RunDistance > 20f) dmg *= 1f + st.ChargeBonus;
                         Damage.Enqueue(new DamageEvent { Target = enemy.Entity, Amount = dmg });
                         var rnd = Random.CreateFromIndex(soldier.Id * 7919u + (uint)(int)(motion.Position.x * 13f) * 31u + (uint)(int)(motion.Position.y * 7f));

@@ -66,27 +66,82 @@ namespace Vexillum.Core
         public static UnitStats BaseStats(UnitClass c)
         {
             var s = RawBaseStats(c);
-            s.Archetype = c;
+            s.Archetype = ArchetypeOf(c);
             s.Tier = GameRules.TierOf(c);
             return s;
+        }
+
+        /// <summary>Classe base di cui un'unità usa comportamento, formazione e aspetto.</summary>
+        public static UnitClass ArchetypeOf(UnitClass c)
+        {
+            switch (c)
+            {
+                case UnitClass.FanteriaLeggera: return UnitClass.FanteriaPesante;
+                case UnitClass.Balestrieri: return UnitClass.Arcieri;
+                case UnitClass.CavalleriaLeggera:
+                case UnitClass.ArcieriACavallo: return UnitClass.CavalleriaPesante;
+                default: return c;
+            }
+        }
+
+        /// <summary>Corazza di base per archetipo (unità speciali comprese).</summary>
+        static float ArmorOfArchetype(UnitClass a)
+        {
+            switch (a)
+            {
+                case UnitClass.FanteriaPesante: return 0.30f;
+                case UnitClass.Picchieri: return 0.15f;
+                case UnitClass.Arcieri: return 0.05f;
+                default: return 0.30f;
+            }
         }
 
         static UnitStats RawBaseStats(UnitClass c)
         {
             switch (c)
             {
-                case UnitClass.Fanteria:
+                case UnitClass.FanteriaPesante:
                     return new UnitStats
                     {
                         RegimentSize = 200, Health = 100f, MeleeDamage = 12f, MeleeInterval = 1.2f, MeleeRange = 1.6f,
-                        Speed = 3.2f, ChargeBonus = 0f, BonusVsCavalry = 1f, RecruitTime = 20f,
+                        Speed = 3.2f, ChargeBonus = 0f, BonusVsCavalry = 1f, RecruitTime = 20f, Armor = 0.30f,
                         CostFood = 120f, CostWood = 0f, CostGold = 60f, UpkeepFood = 0.0015f,
+                    };
+                case UnitClass.FanteriaLeggera:
+                    return new UnitStats
+                    {
+                        RegimentSize = 180, Health = 70f, MeleeDamage = 9f, MeleeInterval = 1.0f, MeleeRange = 1.5f,
+                        Speed = 4.0f, BonusVsCavalry = 1f, RecruitTime = 16f, Armor = 0.05f, BuildingMul = 1.25f,
+                        CostFood = 80f, CostWood = 0f, CostGold = 25f, UpkeepFood = 0.0012f,
+                    };
+                case UnitClass.Balestrieri:
+                    return new UnitStats
+                    {
+                        RegimentSize = 120, Health = 80f, MeleeDamage = 5f, MeleeInterval = 1.4f, MeleeRange = 1.4f,
+                        Speed = 3.0f, BonusVsCavalry = 1f, RecruitTime = 24f, Armor = 0.10f, Pierce = 0.35f,
+                        RangedDamage = 16f, RangedRange = 75f, RangedInterval = 4.5f, Spread = 0.05f,
+                        CostFood = 100f, CostWood = 80f, CostGold = 50f, UpkeepFood = 0.0015f,
+                    };
+                case UnitClass.CavalleriaLeggera:
+                    return new UnitStats
+                    {
+                        RegimentSize = 100, Health = 100f, MeleeDamage = 12f, MeleeInterval = 1.3f, MeleeRange = 1.8f,
+                        Speed = 9.5f, ChargeBonus = 0.6f, BonusVsCavalry = 1f, RecruitTime = 22f, Armor = 0.10f,
+                        CostFood = 120f, CostWood = 0f, CostGold = 60f, UpkeepFood = 0.003f,
+                    };
+                case UnitClass.ArcieriACavallo:
+                    return new UnitStats
+                    {
+                        RegimentSize = 90, Health = 80f, MeleeDamage = 6f, MeleeInterval = 1.4f, MeleeRange = 1.6f,
+                        Speed = 8.5f, BonusVsCavalry = 1f, RecruitTime = 28f, Armor = 0.05f,
+                        RangedDamage = 8f, RangedRange = 70f, RangedInterval = 3.0f, Spread = 0.09f,
+                        CostFood = 110f, CostWood = 100f, CostGold = 80f, UpkeepFood = 0.003f,
                     };
                 case UnitClass.Picchieri:
                     return new UnitStats
                     {
                         RegimentSize = 200, Health = 90f, MeleeDamage = 10f, MeleeInterval = 1.4f, MeleeRange = 2.6f,
-                        Speed = 2.8f, ChargeBonus = 0f, BonusVsCavalry = 2f, RecruitTime = 20f,
+                        Speed = 2.8f, ChargeBonus = 0f, BonusVsCavalry = 2f, RecruitTime = 20f, Armor = 0.15f,
                         CostFood = 110f, CostWood = 40f, CostGold = 30f, UpkeepFood = 0.0015f,
                     };
                 case UnitClass.Arcieri:
@@ -101,7 +156,7 @@ namespace Vexillum.Core
                     return new UnitStats
                     {
                         RegimentSize = 80, Health = 160f, MeleeDamage = 18f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
-                        Speed = 8f, ChargeBonus = 1f, BonusVsCavalry = 1f, RecruitTime = 30f,
+                        Speed = 8f, ChargeBonus = 1f, BonusVsCavalry = 1f, RecruitTime = 30f, Armor = 0.30f,
                         CostFood = 160f, CostWood = 0f, CostGold = 120f, UpkeepFood = 0.004f,
                     };
             }
@@ -126,7 +181,7 @@ namespace Vexillum.Core
                 s = new UnitStats
                 {
                     RegimentSize = 12, Health = 220f, MeleeDamage = 22f, MeleeInterval = 2.2f, MeleeRange = 3.0f,
-                    Speed = 2.4f, BonusVsCavalry = 1f, BuildingMul = 8f, UnitMul = 0.3f, RecruitTime = 28f,
+                    Speed = 2.4f, BonusVsCavalry = 1f, BuildingMul = 8f, UnitMul = 0.3f, RecruitTime = 28f, Armor = 0.30f,
                     CostFood = 100f, CostWood = 180f, CostGold = 60f, UpkeepFood = 0.004f,
                 };
             else if (c == UnitClass.Balista)
@@ -134,7 +189,7 @@ namespace Vexillum.Core
                 {
                     RegimentSize = 10, Health = 90f, MeleeDamage = 4f, MeleeInterval = 1.5f, MeleeRange = 1.4f,
                     Speed = 2.2f, BonusVsCavalry = 1f, RangedDamage = 40f, RangedRange = 130f, RangedInterval = 4f, Spread = 0.03f,
-                    SiegeMul = 5f, RecruitTime = 30f,
+                    SiegeMul = 5f, RecruitTime = 30f, Pierce = 0.5f,
                     CostFood = 80f, CostWood = 200f, CostGold = 100f, UpkeepFood = 0.004f,
                 };
             else
@@ -142,10 +197,10 @@ namespace Vexillum.Core
                 {
                     RegimentSize = 20, Health = 80f, MeleeDamage = 4f, MeleeInterval = 1.5f, MeleeRange = 1.4f,
                     Speed = 1.9f, BonusVsCavalry = 1f, RangedDamage = 60f, RangedRange = 150f, RangedInterval = 9f, Spread = 0.08f,
-                    Splash = 7f, BuildingMul = 5f, RecruitTime = 34f,
+                    Splash = 7f, BuildingMul = 5f, RecruitTime = 34f, Pierce = 0.4f,
                     CostFood = 120f, CostWood = 220f, CostGold = 140f, UpkeepFood = 0.004f,
                 };
-            s.Archetype = UnitClass.Fanteria;
+            s.Archetype = UnitClass.FanteriaPesante;
             s.Tier = GameRules.TierOf(c);
             return s;
         }
@@ -155,6 +210,9 @@ namespace Vexillum.Core
             var civ = new CivDefinition { Id = id, Name = name, Specialty = specialty, Description = description, UnitNames = unitNames };
             for (int i = 0; i < UnitClasses.BaseCount; i++) civ.Units[i] = BaseStats((UnitClass)i);
             // Armi d'assedio: uguali per tutte le civiltà, con nomi propri
+            // Varianti leggere e balestrieri: statistiche base comuni, nomi propri
+            foreach (var nc in new[] { UnitClass.FanteriaLeggera, UnitClass.Balestrieri, UnitClass.CavalleriaLeggera, UnitClass.ArcieriACavallo })
+                civ.Units[(int)nc] = BaseStats(nc);
             civ.Units[(int)UnitClass.Ariete] = SiegeStats(UnitClass.Ariete);
             civ.Units[(int)UnitClass.Mangano] = SiegeStats(UnitClass.Mangano);
             civ.Units[(int)UnitClass.Balista] = SiegeStats(UnitClass.Balista);
@@ -165,6 +223,10 @@ namespace Vexillum.Core
                 full[(int)UnitClass.Ariete] = "Arieti " + SiegeSuffix(id);
                 full[(int)UnitClass.Mangano] = "Mangani " + SiegeSuffix(id);
                 full[(int)UnitClass.Balista] = "Baliste " + SiegeSuffix(id);
+                full[(int)UnitClass.FanteriaLeggera] = "Fanteria leggera";
+                full[(int)UnitClass.Balestrieri] = "Balestrieri";
+                full[(int)UnitClass.CavalleriaLeggera] = "Cavalleria leggera";
+                full[(int)UnitClass.ArcieriACavallo] = "Arcieri a cavallo";
                 civ.UnitNames = full;
             }
             return civ;
@@ -174,10 +236,19 @@ namespace Vexillum.Core
         static UnitStats Special(UnitClass archetype, UnitStats s)
         {
             s.Archetype = archetype;
+            if (s.Armor <= 0f) s.Armor = ArmorOfArchetype(archetype);
             s.Tier = GameRules.TierOf(UnitClass.Speciale);
             if (s.MeleeRange <= 0f) s.MeleeRange = 1.6f;
             if (s.BonusVsCavalry <= 0f) s.BonusVsCavalry = 1f;
             return s;
+        }
+
+        static void Names(CivDefinition civ, string fl, string bal, string cl, string ma)
+        {
+            civ.UnitNames[(int)UnitClass.FanteriaLeggera] = fl;
+            civ.UnitNames[(int)UnitClass.Balestrieri] = bal;
+            civ.UnitNames[(int)UnitClass.CavalleriaLeggera] = cl;
+            civ.UnitNames[(int)UnitClass.ArcieriACavallo] = ma;
         }
 
         static void ScaleCosts(ref UnitStats s, float k)
@@ -189,19 +260,24 @@ namespace Vexillum.Core
 
         static CivDefinition[] Build()
         {
-            const int F = (int)UnitClass.Fanteria, P = (int)UnitClass.Picchieri, A = (int)UnitClass.Arcieri, C = (int)UnitClass.Cavalleria, S = (int)UnitClass.Speciale;
+            const int F = (int)UnitClass.FanteriaPesante, P = (int)UnitClass.Picchieri, A = (int)UnitClass.Arcieri, C = (int)UnitClass.CavalleriaPesante, S = (int)UnitClass.Speciale;
+            const int FL = (int)UnitClass.FanteriaLeggera, BA = (int)UnitClass.Balestrieri, CL = (int)UnitClass.CavalleriaLeggera, MA = (int)UnitClass.ArcieriACavallo;
             // Le unità speciali costano tutte 420 risorse in totale e richiedono il tier 4.
 
             // Ordine del Grifone: cavalleria.
             var grifone = NewCiv(Grifone, "Ordine del Grifone", "Cavalleria",
                 "Ordine cavalleresco feudale: pochi, costosi, decisivi.",
-                new[] { "Scudieri", "Lancieri feudali", "Balestrieri", "Cavalieri del Grifone", "Cavalieri corazzati" });
-            grifone.Units[C].ChargeBonus *= 1.25f;
-            grifone.Units[C].Speed *= 1.10f;
-            grifone.Units[C].CostGold *= 0.85f;
-            grifone.Units[C].UpkeepFood *= 1.30f;
+                new[] { "Scudieri", "Lancieri feudali", "Arcieri feudali", "Cavalieri del Grifone", "Cavalieri corazzati" });
+            Names(grifone, "Fanti di scorta", "Balestrieri del Grifone", "Cavalleggeri dell'Ordine", "Arcieri a cavallo dell'Ordine");
+            foreach (int i in new[] { C, CL, MA })
+            {
+                grifone.Units[i].ChargeBonus *= 1.25f;
+                grifone.Units[i].Speed *= 1.10f;
+                grifone.Units[i].CostGold *= 0.85f;
+                grifone.Units[i].UpkeepFood *= 1.30f;
+            }
             grifone.Units[F].Health *= 0.85f;
-            grifone.Units[S] = Special(UnitClass.Cavalleria, new UnitStats
+            grifone.Units[S] = Special(UnitClass.CavalleriaPesante, new UnitStats
             {
                 RegimentSize = 60, Health = 260f, MeleeDamage = 26f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
                 Speed = 7.6f, ChargeBonus = 1.6f, RecruitTime = 40f,
@@ -213,15 +289,19 @@ namespace Vexillum.Core
             // Lega dei Liberi Comuni: fanteria.
             var comuni = NewCiv(Comuni, "Lega dei Liberi Comuni", "Fanteria",
                 "Città libere che armano le proprie milizie.",
-                new[] { "Fanti della Lega", "Picchieri comunali", "Balestrieri comunali", "Cavalieri cittadini", "Guardia del Carroccio" });
-            foreach (int i in new[] { F, P })
+                new[] { "Fanti della Lega", "Picchieri comunali", "Arcieri comunali", "Cavalieri cittadini", "Guardia del Carroccio" });
+            Names(comuni, "Milizia cittadina", "Balestrieri comunali", "Cavalleggeri cittadini", "Arcieri a cavallo comunali");
+            foreach (int i in new[] { F, P, FL })
             {
                 comuni.Units[i].Health *= 1.20f;
                 comuni.Units[i].RegimentSize = (int)Math.Round(comuni.Units[i].RegimentSize * 1.2f);
             }
-            comuni.Units[C].MeleeDamage *= 0.8f;
-            ScaleCosts(ref comuni.Units[C], 1.2f);
-            comuni.Units[S] = Special(UnitClass.Fanteria, new UnitStats
+            foreach (int i in new[] { C, CL, MA })
+            {
+                comuni.Units[i].MeleeDamage *= 0.8f;
+                ScaleCosts(ref comuni.Units[i], 1.2f);
+            }
+            comuni.Units[S] = Special(UnitClass.FanteriaPesante, new UnitStats
             {
                 RegimentSize = 240, Health = 140f, MeleeDamage = 15f, MeleeInterval = 1.2f, MeleeRange = 1.7f,
                 Speed = 3.0f, BonusVsCavalry = 1.3f, RecruitTime = 40f,
@@ -235,13 +315,18 @@ namespace Vexillum.Core
             var selva = NewCiv(Selvascura, "Clan di Selvascura", "Arcieri",
                 "Clan delle foreste, cacciatori e arcieri.",
                 new[] { "Guerrieri del clan", "Lance di frassino", "Arcieri lunghi", "Cacciatori a cavallo", "Veterani dell'arco" });
-            selva.Units[A].RangedRange *= 1.25f;
-            selva.Units[A].RangedInterval /= 1.15f;
-            selva.Units[A].Spread *= 0.7f;
-            selva.Units[A].RegimentSize = (int)Math.Round(selva.Units[A].RegimentSize * 1.25f);
+            Names(selva, "Esploratori del clan", "Balestrieri del clan", "Cavalleggeri del clan", "Arcieri a cavallo del clan");
+            foreach (int i in new[] { A, MA })
+            {
+                selva.Units[i].RangedRange *= 1.25f;
+                selva.Units[i].RangedInterval /= 1.15f;
+                selva.Units[i].Spread *= 0.7f;
+                selva.Units[i].RegimentSize = (int)Math.Round(selva.Units[i].RegimentSize * 1.25f);
+            }
             selva.Units[F].MeleeDamage *= 0.9f;
             selva.Units[P].MeleeDamage *= 0.9f;
-            selva.Units[C].Health *= 0.8f;
+            foreach (int i in new[] { C, CL })
+                selva.Units[i].Health *= 0.8f;
             selva.Units[S] = Special(UnitClass.Arcieri, new UnitStats
             {
                 RegimentSize = 180, Health = 85f, MeleeDamage = 8f, MeleeInterval = 1.4f, MeleeRange = 1.5f,
@@ -256,6 +341,7 @@ namespace Vexillum.Core
             var aldria = NewCiv(Aldria, "Corona di Aldria", "Polivalente",
                 "Regno centralizzato, nessuna punta ma nessun buco.",
                 new[] { "Fanteria regia", "Picchieri regi", "Arcieri regi", "Cavalleria regia", "Compagnia d'arme" });
+            Names(aldria, "Fanteria leggera regia", "Balestrieri regi", "Cavalleria leggera regia", "Arcieri a cavallo regi");
             aldria.Units[S] = Special(UnitClass.Picchieri, new UnitStats
             {
                 RegimentSize = 200, Health = 135f, MeleeDamage = 15f, MeleeInterval = 1.3f, MeleeRange = 2.4f,
@@ -270,8 +356,14 @@ namespace Vexillum.Core
             // Composizione dell'IA: l'assedio pesa il 14% (5% arieti, 5% mangani, 4% baliste), il resto si rinormalizza
             foreach (var cv in new[] { grifone, comuni, selva, aldria })
             {
+                var b5 = cv.AiComposition;
                 var w = new float[UnitClasses.Count];
-                for (int i = 0; i < 5; i++) w[i] = cv.AiComposition[i] * 0.86f;
+                // Le 5 voci storiche si dividono fra le varianti: fanteria 50/50, arcieri 50 arcieri/30 balestrieri/20 a cavallo, cavalleria 40 leggera/60 pesante
+                w[F] = b5[0] * 0.5f * 0.86f; w[FL] = b5[0] * 0.5f * 0.86f;
+                w[P] = b5[1] * 0.86f;
+                w[A] = b5[2] * 0.5f * 0.86f; w[BA] = b5[2] * 0.3f * 0.86f; w[MA] = b5[2] * 0.2f * 0.86f;
+                w[C] = b5[3] * 0.6f * 0.86f; w[CL] = b5[3] * 0.4f * 0.86f;
+                w[S] = b5[4] * 0.86f;
                 w[(int)UnitClass.Ariete] = 0.05f;
                 w[(int)UnitClass.Mangano] = 0.05f;
                 w[(int)UnitClass.Balista] = 0.04f;

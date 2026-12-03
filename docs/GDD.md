@@ -51,7 +51,7 @@ Tre risorse, con il modello di *Planetary Annihilation*: una risorsa si **costru
 | **Legno** | segherie sui giacimenti di legno (come il metallo di PA), più poco dal Municipio | fattorie, estrattori, arcieri, picchieri, evoluzioni |
 | **Oro** | miniere sui giacimenti d'oro, più poco dal Municipio | fanteria pesante, cavalleria, unità speciali, evoluzioni |
 
-- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +1 legno/s), miniera (1.500 pv, 100 legno, 20 s, +0,7 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
+- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +1,2 legno/s), miniera (1.500 pv, 100 legno, 20 s, +1 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
 - **Molti punti, poca resa.** Ogni mappa ha 14–15 giacimenti per lato (22–30 in tutto): ciascuno rende poco, quindi conta controllare molti punti, non tenerne pochi fermi.
 - **Miglioramenti degli estrattori** (stile Planetary Annihilation): livello 2 (Municipio tier 2, 200 legno + 120 oro, 30 s, resa ×2,2) e livello 3 (Municipio tier 3, 500 legno + 400 oro, 60 s, resa ×4). I punti vita crescono del 50% per livello. Durante il miglioramento l'estrattore produce al livello vecchio e il lavoro avanza solo se il cantiere è servito. Perdere un estrattore migliorato è un danno economico pesante.
 - **Cantiere.** L'edificio parte con il 35% dei punti vita e cresce fino al massimo. Avanza solo se un proprio reggimento (almeno 20 soldati) è entro 45 m; le fattorie entro 110 m dal proprio Municipio avanzano da sole. Distanza minima tra edifici: somma dei raggi + 1 m.
@@ -85,14 +85,24 @@ Il costo si paga all'avvio; l'evoluzione procede finché il Municipio esiste. In
 
 ### 6.2 Classi e tier
 
-Quattro classi base, comuni a tutte le civiltà, più un'**unità speciale** per civiltà al tier 4 (sezione 7). L'unità speciale si comporta come una delle classi base (il suo *archetipo*) ma con statistiche proprie; tutte le unità speciali costano 420 risorse in totale.
+Otto classi di soldati, comuni a tutte le civiltà, più un'**unità speciale** per civiltà al tier 4 (sezione 7). L'unità speciale si comporta come una delle classi base (il suo *archetipo*) ma con statistiche proprie; tutte le unità speciali costano 420 risorse in totale. Le varianti leggere e i balestrieri usano comportamento e formazione di una classe base (fanteria pesante, arcieri, cavalleria pesante).
 
-| Classe | Ruolo | Forte contro | Debole contro |
-|---|---|---|---|
-| Fanteria | linea di mischia, tiene il terreno | picchieri in mischia stretta | arcieri (se ferma), cariche ai fianchi |
-| Picchieri | muro anti-cavalleria | cavalleria (danno ×2) | fanteria, arcieri |
-| Arcieri | logoramento a distanza | tutto ciò che sta fermo | cavalleria |
-| Cavalleria | velocità, carica, aggiramento | arcieri | picchieri |
+| Classe | Tier | Ruolo | Forte contro | Debole contro |
+|---|---|---|---|---|
+| Fanteria leggera | 1 | veloce, economica; combatte e abbatte edifici (×1,25) | arcieri a contatto, edifici | cavalleria, tiratori, corazzati |
+| Arcieri | 1 | logoramento a distanza (gittata 90 m) | tutto ciò che sta fermo, fanteria leggera | cavalleria |
+| Fanteria pesante | 2 | linea corazzata (corazza 30%) | tiratori semplici, fanteria leggera | balestrieri, pietre, cariche ai fianchi |
+| Picchieri | 2 | muro anti-cavalleria (danno ×2), corazza 15% | cavalleria | tiratori, pietre |
+| Balestrieri | 2 | tiro lento e perforante (ignora il 35% di corazza, 75 m) | fanteria e cavalleria pesanti | cavalleria leggera, mischia |
+| Cavalleria leggera | 2 | velocità 9,5 m/s; caccia arcieri e balestrieri, distrugge le armi d'assedio | tiratori, arieti, mangani | picchieri, fanteria corazzata |
+| Cavalleria pesante | 3 | carica devastante, corazza 30% | fanteria, arcieri | picchieri, balestrieri |
+| Arcieri a cavallo | 3 | tiratori mobili (70 m, 8,5 m/s), fragili e costosi | fanteria lenta | cavalleria leggera, picchieri |
+
+**Corazza e perforazione.** Ogni unità ha una corazza (0–80%) che riduce il danno di frecce, mischia e pietre. Un colpo perforante ignora una quota della corazza: i balestrieri (35%), le baliste (50%), i mangani (40%). Gli arcieri non perforano, quindi contro la fanteria pesante fanno pochissimo.
+
+**Fabbro e potenziamenti.** Il Fabbro (tier 2, 150 legno + 50 oro, uno per giocatore) sblocca cinque linee di ricerca da tre livelli ciascuna: armi da mischia (+10% danno per livello), armi da tiro (+10%), armatura della fanteria, della cavalleria e dei tiratori (+5% di corazza per livello; le armi d'assedio non ne beneficiano). Costo livello 1: 100 legno + 100 oro, 40 s; livello 2: 250 + 250, 70 s (Municipio tier 3); livello 3: 500 + 500, 100 s (tier 4). Una ricerca alla volta per giocatore; i potenziamenti valgono per tutti i reggimenti, anche quelli già in campo.
+
+**Abilità uniche.** Da progettare: ogni civiltà avrà abilità proprie legate alle sue unità (non ancora presenti nel prototipo).
 
 ### 6.2.1 Assedio e fortificazioni
 

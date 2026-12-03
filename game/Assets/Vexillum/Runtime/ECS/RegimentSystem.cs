@@ -228,7 +228,7 @@ namespace Vexillum.Runtime
                 // Fronte
                 if (r.Mode == RegimentMode.Fermo) wantFacing = r.DesiredFacing;
                 else r.DesiredFacing = wantFacing;
-                float turnRate = r.Archetype == UnitClass.Cavalleria ? 1.6f : 0.9f;
+                float turnRate = r.Archetype == UnitClass.CavalleriaPesante ? 1.6f : 0.9f;
                 r.Facing = Formation.RotateTowards(r.Facing, math.normalizesafe(wantFacing, r.Facing), turnRate * dt);
 
                 // Ricompattamento dopo le perdite, fuori dalla mischia

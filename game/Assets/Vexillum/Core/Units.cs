@@ -6,10 +6,12 @@ namespace Vexillum.Core
     /// </summary>
     public enum UnitClass : byte
     {
-        Fanteria = 0,
+        /// <summary>Fanteria pesante: corazzata, regge la linea.</summary>
+        FanteriaPesante = 0,
         Picchieri = 1,
         Arcieri = 2,
-        Cavalleria = 3,
+        /// <summary>Cavalleria pesante: carica devastante, corazzata.</summary>
+        CavalleriaPesante = 3,
         /// <summary>Unità propria della civiltà; si comporta come la classe base indicata da <see cref="UnitStats.Archetype"/>.</summary>
         Speciale = 4,
         /// <summary>Arma d'assedio: abbatte gli edifici (tier 2). Per comportamento e formazione si comporta come la fanteria.</summary>
@@ -18,12 +20,20 @@ namespace Vexillum.Core
         Mangano = 6,
         /// <summary>Arma d'assedio anti-assedio: tiro singolo preciso, devastante contro arieti e mangani (tier 3).</summary>
         Balista = 7,
+        /// <summary>Fanteria leggera: veloce, economica, ottima contro gli edifici.</summary>
+        FanteriaLeggera = 8,
+        /// <summary>Balestrieri: tiro lento e perforante, per abbattere la fanteria e la cavalleria pesanti.</summary>
+        Balestrieri = 9,
+        /// <summary>Cavalleria leggera: velocissima, per inseguire arcieri e distruggere le armi d'assedio.</summary>
+        CavalleriaLeggera = 10,
+        /// <summary>Arcieri a cavallo: tiratori mobili, fragili e costosi.</summary>
+        ArcieriACavallo = 11,
     }
 
     public static class UnitClasses
     {
-        /// <summary>Classi reclutabili per civiltà (4 base + speciale).</summary>
-        public const int Count = 8;
+        /// <summary>Classi reclutabili per civiltà (base, assedio, varianti leggere e speciale).</summary>
+        public const int Count = 12;
         /// <summary>Classi base, che determinano comportamento e aspetto.</summary>
         public const int BaseCount = 4;
     }
@@ -82,6 +92,10 @@ namespace Vexillum.Core
         public float UnitMul;
         /// <summary>Moltiplicatore del danno contro le armi d'assedio nemiche, a colpo singolo (0 = neutro, come 1).</summary>
         public float SiegeMul;
+        /// <summary>Riduzione del danno subito da frecce, mischia e pietre (0–0,8); le armi d'assedio e i potenziamenti del fabbro la modificano.</summary>
+        public float Armor;
+        /// <summary>Quota di corazza nemica ignorata dai colpi di questa unità (0–1).</summary>
+        public float Pierce;
 
         public float BuildingFactor { get { return BuildingMul > 0f ? BuildingMul : 1f; } }
         public float UnitFactor { get { return UnitMul > 0f ? UnitMul : 1f; } }
@@ -89,6 +103,6 @@ namespace Vexillum.Core
         public bool IsSiege { get { return BuildingMul > 1f; } }
 
         public bool IsRanged { get { return RangedDamage > 0f; } }
-        public bool IsCavalry { get { return Archetype == UnitClass.Cavalleria; } }
+        public bool IsCavalry { get { return Archetype == UnitClass.CavalleriaPesante; } }
     }
 }

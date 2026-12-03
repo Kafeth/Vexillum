@@ -17,7 +17,7 @@ namespace Vexillum.Core.Sim
                     Id = b.Id, Team = (byte)b.Team, Kind = (byte)b.Kind,
                     X = ReplayFormat.ToCoord(b.Pos.X), Z = ReplayFormat.ToCoord(b.Pos.Y),
                     Hp = ReplayFormat.ToUnit(Math.Max(0f, b.Hp), b.MaxHp),
-                    Flags = (byte)((b.Complete ? 0 : 1) | ((b.Level - 1) << 1) | (b.UpgradeTo > 0 ? 8 : 0)),
+                    Flags = (byte)((b.Complete ? 0 : 1) | ((b.Level - 1) << 1) | ((b.UpgradeTo > 0 || (b.Kind == BuildingKind.Fabbro && Teams[b.Team].ResearchLine >= 0)) ? 8 : 0)),
                 });
             }
             foreach (var t in Teams)

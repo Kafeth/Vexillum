@@ -9,13 +9,13 @@ namespace Vexillum.Runtime
         /// <summary>Colonne della formazione in linea: fanteria e picchieri 4:1, arcieri 3:1, cavalleria 2:1.</summary>
         public static int ColumnsFor(int soldiers, UnitClass cls)
         {
-            float aspect = cls == UnitClass.Cavalleria ? 2f : (cls == UnitClass.Arcieri ? 3f : 4f);
+            float aspect = cls == UnitClass.CavalleriaPesante ? 2f : (cls == UnitClass.Arcieri ? 3f : 4f);
             return math.max(4, (int)math.round(math.sqrt(math.max(1, soldiers) * aspect)));
         }
 
         public static float SpacingFor(UnitClass cls)
         {
-            return cls == UnitClass.Cavalleria ? GameRules.CavalrySpacing : GameRules.SoldierSpacing;
+            return cls == UnitClass.CavalleriaPesante ? GameRules.CavalrySpacing : GameRules.SoldierSpacing;
         }
 
         /// <summary>Vettore "destra" della formazione dato il fronte (rotazione oraria di 90°).</summary>

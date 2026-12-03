@@ -19,6 +19,8 @@ namespace Vexillum.Core
         Castello = 5,
         /// <summary>Segmento di muro: i nemici non lo attraversano, i propri soldati sì (cancello).</summary>
         Muro = 6,
+        /// <summary>Fabbro: sblocca i potenziamenti di attacco e armatura.</summary>
+        Fabbro = 7,
     }
 
     /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
@@ -39,14 +41,14 @@ namespace Vexillum.Core
         public const float StartGold = 300f;
 
         // Produzione di base del Municipio (al secondo)
-        public const float TownFood = 2f, TownWood = 1.5f, TownGold = 1f;
+        public const float TownFood = 2f, TownWood = 1.5f, TownGold = 1.5f;
 
         // ───────── Edifici ─────────
         public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
         public const float FarmCostWood = 60f, FarmBuildTime = 15f, FarmFood = 1.5f;
-        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 1f;
-        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.7f;
+        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 1.2f;
+        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 1.0f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
         public const int MaxFarms = 24;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
@@ -87,17 +89,21 @@ namespace Vexillum.Core
 
         /// <summary>
         /// Tier del municipio che sblocca una classe. Uguale per tutte le civiltà:
-        /// 1 fanteria e arcieri, 2 picchieri e arieti, 3 cavalleria, mangani e baliste, 4 unità speciale.
+        /// 1 fanteria leggera e arcieri, 2 fanteria pesante, picchieri, balestrieri, cavalleria leggera e arieti, 3 cavalleria pesante, arcieri a cavallo, mangani e baliste, 4 unità speciale.
         /// </summary>
         public static int TierOf(UnitClass c)
         {
             switch (c)
             {
-                case UnitClass.Fanteria:
+                case UnitClass.FanteriaLeggera:
                 case UnitClass.Arcieri: return 1;
+                case UnitClass.FanteriaPesante:
                 case UnitClass.Picchieri:
+                case UnitClass.Balestrieri:
+                case UnitClass.CavalleriaLeggera:
                 case UnitClass.Ariete: return 2;
-                case UnitClass.Cavalleria:
+                case UnitClass.CavalleriaPesante:
+                case UnitClass.ArcieriACavallo:
                 case UnitClass.Mangano:
                 case UnitClass.Balista: return 3;
                 default: return 4;
@@ -147,9 +153,45 @@ namespace Vexillum.Core
             }
         }
 
+        // ── Fabbro: potenziamenti di squadra ──
+        public const int UpgradeLines = 5;
+        public const int MaxUpgradeLevel = 3;
+        /// <summary>0 danno in mischia, 1 danno a distanza, 2 armatura fanteria, 3 armatura cavalleria, 4 armatura tiratori.</summary>
+        public static string UpgradeName(int line)
+        {
+            switch (line)
+            {
+                case 0: return "Armi da mischia";
+                case 1: return "Armi da tiro";
+                case 2: return "Armatura della fanteria";
+                case 3: return "Armatura della cavalleria";
+                default: return "Armatura dei tiratori";
+            }
+        }
+        /// <summary>Costo (legno, oro) e durata del livello indicato (1–3). Il livello L richiede un Municipio di tier L+1 e un Fabbro completo.</summary>
+        public static bool UpgradeCost(int level, out float wood, out float gold, out float seconds)
+        {
+            switch (level)
+            {
+                case 1: wood = 100f; gold = 100f; seconds = 40f; return true;
+                case 2: wood = 250f; gold = 250f; seconds = 70f; return true;
+                case 3: wood = 500f; gold = 500f; seconds = 100f; return true;
+                default: wood = gold = seconds = 0f; return false;
+            }
+        }
+        public const float UpgradeAttackStep = 0.10f, UpgradeArmorStep = 0.05f, MaxArmor = 0.8f;
+        /// <summary>Linea di armatura di una classe (2 fanteria, 3 cavalleria, 4 tiratori); -1 per le armi d'assedio.</summary>
+        public static int ArmorLineOf(UnitClass cls, UnitClass archetype)
+        {
+            if (IsSiegeClass(cls)) return -1;
+            if (archetype == UnitClass.CavalleriaPesante) return 3;
+            if (archetype == UnitClass.Arcieri) return 4;
+            return 2;
+        }
+
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f;
-        public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f;
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f;
+        public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;
         /// <summary>Distanza minima (m) tra i centri di due segmenti di muro.</summary>
@@ -162,7 +204,8 @@ namespace Vexillum.Core
         {
             switch (k)
             {
-                case BuildingKind.Muro: return 2;
+                case BuildingKind.Muro:
+                case BuildingKind.Fabbro: return 2;
                 case BuildingKind.Castello: return 3;
                 default: return 1;
             }
@@ -189,6 +232,7 @@ namespace Vexillum.Core
                 case BuildingKind.Torre: wood = 120f; gold = 40f; seconds = 25f; break;
                 case BuildingKind.Castello: wood = 500f; gold = 400f; seconds = 90f; break;
                 case BuildingKind.Muro: wood = 30f; seconds = 6f; break;
+                case BuildingKind.Fabbro: wood = 150f; gold = 50f; seconds = 30f; break;
                 default: BuildingCost(k, out wood, out seconds); break;
             }
         }
@@ -200,6 +244,7 @@ namespace Vexillum.Core
                 case BuildingKind.Torre: return TorreHp;
                 case BuildingKind.Castello: return CastelloHp;
                 case BuildingKind.Muro: return MuroHp;
+                case BuildingKind.Fabbro: return FabbroHp;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;
@@ -215,6 +260,7 @@ namespace Vexillum.Core
                 case BuildingKind.Torre: return TorreRadius;
                 case BuildingKind.Castello: return CastelloRadius;
                 case BuildingKind.Muro: return MuroRadius;
+                case BuildingKind.Fabbro: return FabbroRadius;
                 default: return BuildingRadius;
             }
         }
@@ -241,6 +287,7 @@ namespace Vexillum.Core
                 case BuildingKind.Torre: return "torre";
                 case BuildingKind.Castello: return "castello";
                 case BuildingKind.Muro: return "muro";
+                case BuildingKind.Fabbro: return "fabbro";
                 default: return "miniera";
             }
         }
@@ -254,10 +301,14 @@ namespace Vexillum.Core
         {
             switch (c)
             {
-                case UnitClass.Fanteria: return "fanteria";
+                case UnitClass.FanteriaPesante: return "fanteria pesante";
+                case UnitClass.FanteriaLeggera: return "fanteria leggera";
+                case UnitClass.Balestrieri: return "balestrieri";
+                case UnitClass.CavalleriaLeggera: return "cavalleria leggera";
+                case UnitClass.ArcieriACavallo: return "arcieri a cavallo";
                 case UnitClass.Picchieri: return "picchieri";
                 case UnitClass.Arcieri: return "arcieri";
-                case UnitClass.Cavalleria: return "cavalleria";
+                case UnitClass.CavalleriaPesante: return "cavalleria pesante";
                 case UnitClass.Ariete: return "ariete";
                 case UnitClass.Mangano: return "mangano";
                 case UnitClass.Balista: return "balista";

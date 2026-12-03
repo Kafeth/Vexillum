@@ -260,7 +260,7 @@ namespace Vexillum.Core.Sim
 
                 if (r.Mode == RegimentMode.Fermo) wantFacing = r.DesiredFacing;
                 else r.DesiredFacing = wantFacing;
-                float turnRate = r.Archetype == UnitClass.Cavalleria ? 1.6f : 0.9f;
+                float turnRate = r.Archetype == UnitClass.CavalleriaPesante ? 1.6f : 0.9f;
                 r.Facing = Formation.RotateTowards(r.Facing, Vec2.NormalizeSafe(wantFacing, r.Facing), turnRate * dt);
 
                 if (r.Alive > 0 && r.Alive < r.FormationSize && r.Mode != RegimentMode.Combattimento)

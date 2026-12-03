@@ -128,11 +128,11 @@ namespace Vexillum.Runtime
                 for (int k = 0; k < count; k++) classes.Add((UnitClass)c);
             }
             var specialArch = civ.Stats(UnitClass.Speciale).Archetype;
-            bool specialInLine = specialArch == UnitClass.Fanteria || specialArch == UnitClass.Picchieri;
-            var front = classes.FindAll(c => c == UnitClass.Fanteria || c == UnitClass.Picchieri);
+            bool specialInLine = specialArch == UnitClass.FanteriaPesante || specialArch == UnitClass.Picchieri;
+            var front = classes.FindAll(c => c == UnitClass.FanteriaPesante || c == UnitClass.Picchieri);
             var specials = classes.FindAll(c => c == UnitClass.Speciale);
             var back = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.Arcieri);
-            var flank = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.Cavalleria);
+            var flank = classes.FindAll(c => civ.Stats(c).Archetype == UnitClass.CavalleriaPesante);
             // Alterna fanteria e picchieri nella linea
             front.Sort((a, b) => a.CompareTo(b));
             var mixed = new List<UnitClass>();

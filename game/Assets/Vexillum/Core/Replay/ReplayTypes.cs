@@ -143,6 +143,8 @@ namespace Vexillum.Core.Replay
         BuildingDestroyed = 11,
         /// <summary>Estrattore migliorato (payload: id, squadra, nuovo livello).</summary>
         ExtractorUpgraded = 12,
+        /// <summary>Potenziamento del fabbro completato (payload: squadra, linea, livello).</summary>
+        UpgradeResearched = 13,
     }
 
     /// <summary>Evento puntuale. Il payload ha una struttura per tipo (vedi REPLAY_FORMAT.md).</summary>
@@ -174,6 +176,11 @@ namespace Vexillum.Core.Replay
         public static ReplayEvent ExtractorUpgraded(float time, int building, byte team, byte level)
         {
             return Make(time, ReplayEventKind.ExtractorUpgraded, Lo(building), Hi(building), team, level);
+        }
+
+        public static ReplayEvent UpgradeResearched(float time, byte team, byte line, byte level)
+        {
+            return Make(time, ReplayEventKind.UpgradeResearched, team, line, level);
         }
 
         public static ReplayEvent RegimentRaised(float time, ushort regiment, byte team, byte unitClass, ushort soldiers)

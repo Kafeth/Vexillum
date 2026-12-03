@@ -178,7 +178,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   <span id="file-name" hidden></span>
 </footer>
 
-<script>window.VEXILLUM_AUTOLOAD = "sample"; window.VEXILLUM_SAMPLES = /home/user/vexillum/samples;</script>
+<script>window.VEXILLUM_AUTOLOAD = "sample"; window.VEXILLUM_SAMPLES = [{"base":"ia/difficile-contro-media","label":"Difficile contro Media · Valle del Falco · Comuni–Grifone"},{"base":"ia/difficile-contro-facile","label":"Difficile contro Facile · Valle del Falco · Aldria–Selvascura"},{"base":"ia/difficile-contro-difficile","label":"Difficile contro Difficile · Altopiano · Comuni–Selvascura"},{"base":"ia/media-contro-media","label":"Media contro Media · Valle del Falco · Comuni–Aldria"}];</script>
 <script>
 /*
  * Lettore del formato replay Vexillum (.vxr), versione 3 — docs/REPLAY_FORMAT.md.
@@ -196,7 +196,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
 
   const EVENT = {
     BuildingCompleted: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
-    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11, ExtractorUpgraded: 12,
+    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11, ExtractorUpgraded: 12, UpgradeResearched: 13,
   };
 
   class Cursor {
@@ -328,6 +328,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     const i16 = (o) => (u16(o) << 16) >> 16;
     switch (kind) {
       case EVENT.BuildingCompleted: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; break;
+      case EVENT.UpgradeResearched: e.team = pl[0]; e.line = pl[1]; e.level = pl[2]; break;
       case EVENT.ExtractorUpgraded: e.building = u16(0); e.team = pl[2]; e.level = pl[3]; break;
       case EVENT.BuildingDestroyed: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; e.destroyer = pl[4]; break;
       case EVENT.RegimentRaised: e.regiment = u16(0); e.team = pl[2]; e.unitClass = pl[3]; e.soldiers = u16(4); break;
@@ -393,8 +394,9 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     selected: -1, lastFrames: null, territoryKey: '', territory: null, regionOfPixel: null,
     loading: false,
   };
-  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★', 'R', 'M', 'B'];
-  const CLASS_NAME = ['fanteria', 'picchieri', 'arcieri', 'cavalleria', 'speciale', 'ariete', 'mangano', 'balista'];
+  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★', 'R', 'M', 'B', 'f', 'X', 'c', 'a'];
+  const CLASS_NAME = ['fanteria pesante', 'picchieri', 'arcieri', 'cavalleria pesante', 'speciale', 'ariete', 'mangano', 'balista', 'fanteria leggera', 'balestrieri', 'cavalleria leggera', 'arcieri a cavallo'];
+  const UPGRADE_NAME = ['Armi da mischia', 'Armi da tiro', 'Armatura della fanteria', 'Armatura della cavalleria', 'Armatura dei tiratori'];
   const MODE_NAME = ['fermo', 'in marcia', 'in combattimento'];
   const KIND_LABEL = { villaggio: 'Villaggio', segheria: 'Segheria', miniera: "Miniera d'oro", rocca: 'Rocca' };
   const TIER_NAME = ['', 'Borgo', 'Castello', 'Città murata', 'Capitale'];
@@ -435,8 +437,8 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro'];
-  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', ''];
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H'];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);
@@ -735,7 +737,8 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
       else if (b.kind === 3) { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.1); ctx.lineTo(sx - r, sy); ctx.closePath(); }
       else if (b.kind === 4) ctx.rect(sx - r * 0.8, sy - r * 1.2, r * 1.6, r * 2.4);
       else if (b.kind === 5) ctx.rect(sx - r, sy - r, r * 2, r * 2);
-      else ctx.rect(sx - r, sy - r * 0.45, r * 2, r * 0.9);
+      else if (b.kind === 6) ctx.rect(sx - r, sy - r * 0.45, r * 2, r * 0.9);
+      else { ctx.moveTo(sx - r, sy + r * 0.8); ctx.lineTo(sx - r, sy - r * 0.3); ctx.lineTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy - r * 0.3); ctx.lineTo(sx + r, sy + r * 0.8); ctx.closePath(); }
       ctx.fill();
       if (b.flags & 1) ctx.setLineDash([3, 3]);
       ctx.stroke();
@@ -982,6 +985,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   function describe(e) {
     switch (e.kind) {
       case EV.BuildingCompleted: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${BUILDING_NAME[e.bkind] || 'edificio'} completato`;
+      case EV.UpgradeResearched: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${UPGRADE_NAME[e.line] || 'potenziamento'}, livello ${e.level}`;
       case EV.ExtractorUpgraded: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: estrattore migliorato al livello ${e.level}`;
       case EV.BuildingDestroyed: return `${BUILDING_NAME[e.bkind] || 'Edificio'} di <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b> distrutto`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;

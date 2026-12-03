@@ -38,12 +38,19 @@ Il Municipio sale di tier pagando risorse e tempo (valori in UNITS.md): Borgo �
 
 | Tier | Sblocca |
 |---|---|
-| 1 | Fanteria, arcieri |
-| 2 | Picchieri (muro anticavalleria), arieti, muri |
-| 3 | Cavalleria, mangani, baliste, castelli |
+| 1 | Fanteria leggera, arcieri |
+| 2 | Fanteria pesante, picchieri, balestrieri, cavalleria leggera, arieti, muri, fabbro |
+| 3 | Cavalleria pesante, arcieri a cavallo, mangani, baliste, castelli |
 | 4 | L'unità speciale della civiltà |
 
 Mentre evolve, il Municipio continua a funzionare. Se viene distrutto la partita finisce, quindi non lasciarlo scoperto.
+
+## 5a. Corazza, balestrieri e fabbro
+
+- Le unità pesanti hanno una **corazza** che riduce il danno. Gli arcieri semplici la scalfiscono appena: contro fanteria e cavalleria pesanti servono i **balestrieri**, i cui colpi ignorano parte della corazza.
+- La **fanteria leggera** è economica e veloce: ottima per abbattere edifici e per le prime fasi, fragile contro cavalleria e frecce.
+- La **cavalleria leggera** è la risposta alle armi d'assedio e ai tiratori; i **picchieri** fermano ogni cavalleria.
+- Il **Fabbro** (tier 2) migliora tutto l'esercito: armi da mischia e da tiro, armatura di fanteria, cavalleria e tiratori. Si ricerca un livello alla volta.
 
 ## 5b. Assedio e fortificazioni
 

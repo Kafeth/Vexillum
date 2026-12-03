@@ -78,6 +78,8 @@ namespace VexillumTool
                     if (st.ChargeBonus > 0f) notes.Append("; carica +" + F(st.ChargeBonus * 100f, "0") + "% al primo colpo dopo una corsa");
                     float dps = st.MeleeDamage / st.MeleeInterval * st.RegimentSize;
                     notes.Append("; potenza di mischia teorica del reggimento " + F(dps, "0") + " danni/s");
+                    if (st.Armor > 0f) notes.Append("; corazza " + F(st.Armor * 100f, "0") + "%");
+                    if (st.Pierce > 0f) notes.Append("; perforante (ignora " + F(st.Pierce * 100f, "0") + "% di corazza)");
                     if (st.BuildingMul > 1f) notes.Append("; ×" + F(st.BuildingMul, "0") + " contro gli edifici");
                     if (st.UnitMul > 0f && st.UnitMul < 1f) notes.Append("; solo ×" + F(st.UnitMul) + " contro i soldati");
                     if (st.Splash > 0f) notes.Append("; danno ad area (raggio " + F(st.Splash, "0") + " m)");
@@ -100,14 +102,14 @@ namespace VexillumTool
                 sb.AppendLine($"| Tier {t} | {GameRules.TierName(t)} | {F(f, "0")} | {F(w, "0")} | {F(g, "0")} | {F(secs, "0")} s |");
             }
             sb.AppendLine();
-            sb.AppendLine("Sblocchi: tier 1 fanteria e arcieri; tier 2 picchieri e arieti; tier 3 cavalleria, mangani e baliste; tier 4 l'unità speciale della civiltà.");
+            sb.AppendLine("Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri, balestrieri, cavalleria leggera e arieti; tier 3 cavalleria pesante, arcieri a cavallo, mangani e baliste; tier 4 l'unità speciale della civiltà.");
             sb.AppendLine();
 
             sb.AppendLine("## Edifici");
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
             sb.AppendLine("|---|---|---|---|---|");
-            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello })
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro })
             {
                 string cost = "—", time = "—", prod;
                 if (k != BuildingKind.Municipio) { GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs); cost = F(wood, "0") + " legno" + (gold > 0f ? " + " + F(gold, "0") + " oro" : "") + (GameRules.BuildingTier(k) > 1 ? " (tier " + GameRules.BuildingTier(k) + ")" : ""); time = F(secs, "0") + " s"; }
@@ -118,11 +120,26 @@ namespace VexillumTool
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
                     case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
                     case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
+                    case BuildingKind.Fabbro: prod = "sblocca i potenziamenti di attacco e armatura (uno per giocatore)"; break;
                     case BuildingKind.Muro: prod = "sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti"; break;
                     default: prod = F(GameRules.MineGold) + " oro/s (su un giacimento d'oro)"; break;
                 }
                 sb.AppendLine($"| {GameRules.BuildingName(k)} | {F(GameRules.BuildingMaxHp(k), "0")} | {cost} | {time} | {prod} |");
             }
+            sb.AppendLine();
+            sb.AppendLine("## Potenziamenti del fabbro");
+            sb.AppendLine();
+            sb.AppendLine("Cinque linee, tre livelli ciascuna, una ricerca alla volta per giocatore. Il livello L richiede un Fabbro completo e un Municipio di tier L + 1. Armi: +" + F(GameRules.UpgradeAttackStep * 100f, "0") + "% di danno per livello; armature: +" + F(GameRules.UpgradeArmorStep * 100f, "0") + "% di corazza per livello (massimo " + F(GameRules.MaxArmor * 100f, "0") + "% in totale).");
+            sb.AppendLine();
+            sb.AppendLine("| Livello | Costo | Durata |");
+            sb.AppendLine("|---|---|---|");
+            for (int lv = 1; lv <= GameRules.MaxUpgradeLevel; lv++)
+            {
+                GameRules.UpgradeCost(lv, out float uw0, out float ug0, out float us0);
+                sb.AppendLine($"| {lv} | {F(uw0, "0")} legno + {F(ug0, "0")} oro | {F(us0, "0")} s |");
+            }
+            sb.AppendLine();
+            sb.AppendLine("Linee: " + string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, GameRules.UpgradeLines), l => GameRules.UpgradeName(l))) + ".");
             sb.AppendLine();
             sb.AppendLine("## Miglioramenti degli estrattori");
             sb.AppendLine();
