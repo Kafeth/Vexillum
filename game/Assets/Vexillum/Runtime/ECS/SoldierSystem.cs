@@ -180,8 +180,7 @@ namespace Vexillum.Runtime
             combat.InMelee = false;
 
             float2 pos = motion.Position;
-            bool routing = reg.Mode == RegimentMode.Rotta;
-            float speed = st.Speed * (routing ? 1.15f : 1f);
+            float speed = st.Speed;
             float2 slot = Formation.SlotPosition(reg.Anchor, reg.Facing, reg.Columns, reg.FormationSize, reg.Spacing, soldier.Slot);
             float2 desired = slot;
             float2 face = reg.Facing;
@@ -218,7 +217,7 @@ namespace Vexillum.Runtime
                     }
             }
 
-            if (found && !routing)
+            if (found)
             {
                 float2 d = enemy.Position - pos;
                 float dist = math.max(math.length(d), 1e-4f);

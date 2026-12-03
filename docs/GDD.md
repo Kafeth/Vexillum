@@ -4,14 +4,14 @@ Versione 0.1 (bozza di lavoro). *Vexillum* è un titolo provvisorio.
 
 ## 1. Visione
 
-RTS medievale su scala di teatro operativo: decine di migliaia di soldati simulati uno per uno, comandati a livello di reggimento e di armata. Il giocatore pensa da generale, non da caporale: sceglie dove combattere, taglia i rifornimenti nemici, rompe il morale con cariche e aggiramenti. Il riferimento di genere sono gli RTS "macro" come *Ashes of the Singularity* (territorio diviso in regioni, eserciti come meta-unità, zoom strategico continuo), trasposti in un medioevo dove contano formazioni, morale e logistica.
+RTS medievale su scala di teatro operativo: decine di migliaia di soldati simulati uno per uno, comandati a livello di reggimento e di armata. Il giocatore pensa da generale, non da caporale: sceglie dove combattere, quali giacimenti tenere e quando evolvere il municipio, e rompe le linee nemiche con cariche e aggiramenti. Il riferimento di genere sono gli RTS "macro" come *Ashes of the Singularity* (territorio diviso in regioni, eserciti come meta-unità, zoom strategico continuo), trasposti in un medioevo dove contano formazioni, composizione dell'esercito ed economia.
 
 ## 2. Pilastri
 
 1. **Scala reale.** Ogni soldato ha posizione, vita e bersaglio propri. Battaglie da 10.000–50.000 soldati.
 2. **Comando, non micro.** Si ordinano reggimenti e armate; i soldati eseguono da soli (formazione, ingaggio, inseguimento, ripiegamento).
-3. **Territorio e logistica.** Una regione produce solo se è collegata alla capitale da una catena di regioni proprie. Un esercito fuori rifornimento si logora.
-4. **Il morale decide.** Le battaglie si vincono facendo crollare il morale (perdite rapide, fianchi, cariche), non sterminando l'ultimo soldato.
+3. **Territorio ed economia.** Ogni regione posseduta produce: il territorio è reddito. Conquistare e tenere i giacimenti decide quanto esercito ci si può permettere.
+4. **Niente morale, niente rifornimenti.** Nessun sistema di morale e nessuna rete di rifornimento (scelta di design): un reggimento combatte finché non è annientato. Le battaglie si decidono con composizione, terreno, tempi di carica e numeri.
 
 ## 3. Numeri di riferimento
 
@@ -31,9 +31,8 @@ RTS medievale su scala di teatro operativo: decine di migliaia di soldati simula
   - **Villaggio**: terra fertile, 6 posti per fattorie (le altre regioni ne hanno 2, la capitale 4).
   - **Segheria**: giacimento di legno, infinito.
   - **Miniera**: giacimento d'oro, infinito.
-  - **Rocca**: poco legno e oro, dà morale ai reggimenti vicini.
+  - **Rocca**: poco legno e poco oro.
 - **Cattura.** Un nodo passa al giocatore che lo presidia senza nemici entro il raggio di cattura per un tempo dato. Se il nodo è conteso la cattura si ferma. Catturare un nodo nemico richiede più tempo che uno neutrale.
-- **Rete di rifornimento.** Una regione è *collegata* se esiste una catena di regioni proprie adiacenti fino alla capitale. Le regioni scollegate non producono e non permettono il reclutamento. Prendere una regione-cerniera isola un'intera provincia nemica: è la principale leva strategica.
 - **Capitale.** Una Rocca speciale per giocatore. Perderla significa sconfitta (condizione base; in seguito punti vittoria opzionali).
 
 ## 5. Economia
@@ -46,9 +45,9 @@ Tre risorse, con il modello di *Planetary Annihilation*: una risorsa si **costru
 | **Legno** | segherie: giacimenti fissi e infiniti sulla mappa (come il metallo di PA), più poco dalle Rocche e dalla capitale | fattorie, arcieri, picchieri, evoluzioni del municipio |
 | **Oro** | miniere d'oro: giacimenti fissi e infiniti, più poco dalle Rocche e dalla capitale | fanteria pesante, cavalleria, unità speciali, evoluzioni del municipio |
 
-- **Fattorie.** Costo 60 legno, 15 s di costruzione, +1,5 cibo/s ciascuna. Una costruzione alla volta per regione; posti limitati per regione (villaggio 6, capitale 4, altre 2). Producono solo se la regione è collegata. Se la regione cade in mano nemica le fattorie vengono distrutte. La capitale parte con 2 fattorie.
-- **Giacimenti.** Non si esauriscono: il valore sta nel prenderli e tenerli. Producono solo se collegati alla capitale.
-- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo. Con il cibo a zero il morale di tutti gli eserciti scende: il numero di fattorie è il tetto naturale dell'esercito, come l'energia in PA.
+- **Fattorie.** Costo 60 legno, 15 s di costruzione, +1,5 cibo/s ciascuna. Una costruzione alla volta per regione; posti limitati per regione (villaggio 6, capitale 4, altre 2). Se la regione cade in mano nemica le fattorie vengono distrutte. La capitale parte con 2 fattorie.
+- **Giacimenti.** Non si esauriscono: il valore sta nel prenderli e tenerli. Ogni regione posseduta produce, anche se isolata dal resto del territorio.
+- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo, che si sottrae alla produzione: il numero di fattorie è il tetto naturale dell'esercito, come l'energia in PA. Con il cibo a zero non si può reclutare né evolvere, ma gli eserciti già in campo non ne risentono.
 - **Risorse iniziali**: 600 cibo, 400 legno, 300 oro.
 - **Reclutamento**: nella capitale, con coda e tempo di addestramento. Un reggimento appena reclutato compare davanti alla capitale.
 - **Prestigio** (M2): risorsa globale da Rocche e vittorie, per dottrine e abilità del comandante.
@@ -71,7 +70,7 @@ Il costo si paga all'avvio; l'evoluzione si può annullare con rimborso e si fer
 ### 6.1 Gerarchia
 
 - **Soldato**: entità simulata singolarmente.
-- **Reggimento**: 60–300 soldati dello stesso tipo, con stendardo, morale e formazione propri. È l'unità minima di comando.
+- **Reggimento**: 60–300 soldati dello stesso tipo, con stendardo e formazione propri. È l'unità minima di comando.
 - **Armata**: gruppo di reggimenti che si muove alla velocità del più lento mantenendo la disposizione relativa. Si comanda come una sola unità.
 
 ### 6.2 Classi e tier
@@ -83,7 +82,7 @@ Quattro classi base, comuni a tutte le civiltà, più un'**unità speciale** per
 | Fanteria | linea di mischia, tiene il terreno | picchieri in mischia stretta | arcieri (se ferma), cariche ai fianchi |
 | Picchieri | muro anti-cavalleria | cavalleria (danno ×2) | fanteria, arcieri |
 | Arcieri | logoramento a distanza | tutto ciò che sta fermo | cavalleria |
-| Cavalleria | velocità, carica, inseguimento | arcieri, reggimenti in rotta | picchieri |
+| Cavalleria | velocità, carica, aggiramento | arcieri | picchieri |
 
 Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con dispersione e colpiscono chi c'è. Un reggimento compatto e fermo subisce più colpi di uno in movimento.
 
@@ -98,12 +97,9 @@ Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con
 
 Esercito iniziale in partita, uguale per tutti: 3 reggimenti di fanteria e 2 di arcieri.
 
-### 6.4 Morale
+### 6.4 Nessun morale
 
-Morale 0–100 per reggimento.
-- Scende con le perdite (peso maggiore se rapide), con il nemico sui fianchi o alle spalle, con la superiorità numerica nemica vicina, fuori rifornimento e con il cibo a zero.
-- Risale fuori dal combattimento e vicino alle proprie Rocche.
-- Sotto 25 il reggimento va **in rotta**: fugge verso la Rocca collegata più vicina e non accetta ordini finché il morale non risale sopra 50.
+Non esiste morale né rotta: i soldati combattono fino alla morte e un reggimento esce di scena solo quando l'ultimo soldato cade. Conseguenze di design: le cariche contano per il danno del primo impatto e non per spezzare le linee; i fianchi contano perché espongono più soldati al combattimento; le perdite pesano sul reddito (il mantenimento scende) e sul tempo di reclutamento, non su un valore nascosto.
 
 ### 6.5 Formazioni
 
@@ -123,7 +119,7 @@ Ogni civiltà ha le quattro classi base con nomi e modificatori propri e un'unit
 | Cavalleria | Cavalieri del Grifone | Cavalieri cittadini | Cacciatori a cavallo | Cavalleria regia |
 | **Tier 4 (speciale)** | **Cavalieri corazzati** | **Guardia del Carroccio** | **Veterani dell'arco** | **Compagnia d'arme** |
 | Archetipo della speciale | cavalleria | fanteria | arcieri | picchieri |
-| Abilità (M2) | Carica a cuneo | Muro di scudi | Pioggia di frecce | Requisizione (rifornimento esteso) |
+| Abilità (M2) | Carica a cuneo | Muro di scudi | Pioggia di frecce | Requisizione (reddito extra dalle regioni conquistate) |
 
 ### 7.1 Ordine del Grifone (cavalleria)
 
@@ -132,15 +128,15 @@ Ordine cavalleresco feudale: pochi, costosi, decisivi.
 - Fanteria: vita −15%.
 - I cavalli pesano sul cibo: mantenimento della cavalleria +30%.
 - **Cavalieri corazzati** (tier 4): 60 cavalieri, vita 260, danno 26, carica +160%, velocità 7,6. Costo 220 cibo / 200 oro.
-- Gioco tipico: schermo leggero di fanteria, colpi di maglio con la cavalleria sui fianchi e sulle linee di rifornimento. La specialità arriva al tier 3: fase iniziale più debole, da tenere d'occhio nel bilanciamento.
+- Gioco tipico: schermo leggero di fanteria, colpi di maglio con la cavalleria sui fianchi e sulle retrovie. La specialità arriva al tier 3: fase iniziale più debole, da tenere d'occhio nel bilanciamento.
 
 ### 7.2 Lega dei Liberi Comuni (fanteria)
 
 Città libere che armano le proprie milizie.
-- Fanteria e picchieri: vita +20%, morale +15, reggimenti +20% soldati.
+- Fanteria e picchieri: vita +20%, reggimenti +20% soldati.
 - Tempo di reclutamento −20%.
 - Cavalleria: danno −20%, costo +20%.
-- **Guardia del Carroccio** (tier 4): 240 fanti scelti, vita 140, danno 15, morale 100, +30% contro cavalleria. Costo 220 cibo / 40 legno / 160 oro.
+- **Guardia del Carroccio** (tier 4): 240 fanti scelti, vita 140, danno 15, +30% contro cavalleria. Costo 220 cibo / 40 legno / 160 oro.
 - Gioco tipico: linee profonde e compatte che avanzano regione per regione e non si rompono.
 
 ### 7.3 Clan di Selvascura (arcieri)
@@ -157,7 +153,6 @@ Clan delle foreste, cacciatori e arcieri.
 Regno centralizzato, nessuna punta ma nessun buco.
 - Nessun modificatore di classe.
 - Produzione di tutte le risorse +15%, mantenimento −15%.
-- Il morale risale il 30% più in fretta.
 - **Compagnia d'arme** (tier 4): 200 uomini d'arme con alabarda, vita 135, danno 15, +80% contro cavalleria. Costo 210 cibo / 50 legno / 160 oro.
 - Gioco tipico: economia più ampia, eserciti misti, adattamento all'avversario.
 
@@ -180,7 +175,8 @@ Allo zoom strategico i soldati spariscono e restano gli stendardi dei reggimenti
 ## 9. IA
 
 - **Prototipo**: a regole. Ogni pochi secondi valuta le regioni vicine non possedute, i reggimenti nemici più deboli entro una distanza e la minaccia alla capitale. Economia: costruisce fattorie quando il cibo netto scende sotto una soglia, evolve il municipio quando l'esercito ha almeno 3 + 2 × tier reggimenti, altrimenti recluta seguendo la composizione preferita della civiltà tra le classi sbloccate.
-- **Obiettivo**: IA a due livelli. Livello operativo (fronti, regioni-cerniera, rifornimento) e livello tattico (posizionamento, aggiramenti, ritirate).
+- **Battaglia campale**: l'IA non costruisce né recluta; marcia verso la capitale nemica e attacca ogni reggimento nemico con forze locali adeguate (almeno l'80% di quelle avversarie entro 250 m).
+- **Obiettivo**: IA a due livelli. Livello operativo (fronti, regioni di confine, priorità dei giacimenti) e livello tattico (posizionamento, aggiramenti).
 
 ## 10. Replay
 
@@ -198,14 +194,27 @@ Ogni partita registra automaticamente un replay leggibile **senza il gioco insta
 - **Determinismo e multiplayer**: il multiplayer lockstep richiederebbe aritmetica a virgola fissa. Decisione da prendere entro M3; il replay a istantanee ne è indipendente.
 - **Budget**: frame da 16 ms; simulazione di 20k soldati entro 4 ms, rendering entro 4 ms su PC di fascia media (obiettivi da misurare con il Profiler).
 
+### 11.1 Simulatore e bilanciamento
+
+Le regole vivono due volte con lo stesso contenuto: nei sistemi ECS del gioco (`game/Assets/Vexillum/Runtime/ECS`, in tempo reale dentro Unity) e nel simulatore headless `game/Assets/Vexillum/Core/Sim` (C# puro, senza Unity, a passo fisso di 0,1 s). Il simulatore usa le stesse costanti e le stesse formule e produce replay `.vxr` identici nel formato; serve a giocare migliaia di partite IA contro IA da riga di comando:
+
+```sh
+dotnet VexillumTool.dll balance --mode both --games 30 --save-dir anomalie
+```
+
+- Ogni coppia di civiltà (compresi gli specchi) si gioca su ogni seme a lati scambiati, per eliminare il vantaggio di posizione.
+- Il rapporto riporta tassi di vittoria con intervallo di confidenza al 95%, vantaggio di lato, durata, pareggi per tempo e l'efficienza per classe (danno per reggimento, perdite, danno per 100 risorse).
+- Le partite con esiti estremi o in stallo vengono rigiocate e salvate in replay per guardarle nel visualizzatore.
+- **Limite noto**: i due codici non sono lo stesso codice. Se si cambia una regola in uno, va cambiata nell'altro; il passo fisso del simulatore (0,1 s contro il passo dei fotogrammi) e il generatore casuale a hash danno differenze statistiche piccole ma non nulle. La soluzione definitiva è far chiamare al gioco lo stesso `Core/Sim`.
+
 ## 12. Roadmap
 
 | Tappa | Contenuto |
 |---|---|
-| **M0 – Prototipo di scala** (questo) | mappa a regioni, 4 classi + unità speciale, municipio a 4 tier, 4 civiltà, combattimento, morale e rotta, cattura, rifornimento, economia a 3 risorse con fattorie e giacimenti, reclutamento, IA a regole, registrazione replay |
+| **M0 – Prototipo di scala** (questo) | mappa a regioni, 4 classi + unità speciale, municipio a 4 tier, 4 civiltà, combattimento, cattura, economia a 3 risorse con fattorie e giacimenti, reclutamento, IA a regole, registrazione replay |
 | M1 – Terreno e movimento | altezza, fiumi e boschi, flow field, formazioni, colonna di marcia |
 | M2 – Civiltà e strategia | abilità, Prestigio e dottrine, assedi alle Rocche, eventuali asimmetrie tra civiltà nei tier |
-| M3 – IA e bilanciamento | IA operativa, campagne di test automatiche (IA contro IA con replay), scelta su determinismo e multiplayer |
+| M3 – IA e bilanciamento | IA operativa; **campagne di test automatiche** (IA contro IA con replay): il simulatore headless `Core/Sim` e il comando `balance` dello strumento sono già in piedi (vedi sezione 11.1); scelta su determinismo e multiplayer |
 | M4 – Presentazione | URP, modelli e animazioni via texture (VAT), audio, interfaccia definitiva |
 | R0 – Replay viewer | vista dall'alto 2D, timeline, velocità, eventi, grafico delle forze |
 | R1 – Replay analitico | heatmap delle perdite, confronto tra partite, esportazione |
@@ -213,6 +222,6 @@ Ogni partita registra automaticamente un replay leggibile **senza il gioco insta
 ## 13. Rischi aperti
 
 - **Prestazioni**: 50k soldati su PC medi. Mitigazione: misurare presto, LOD aggressivo, simulazione dei soldati lontani a frequenza ridotta.
-- **Leggibilità**: a questa scala il giocatore deve capire chi sta vincendo a colpo d'occhio. Stendardi, barre di morale e vista strategica sono parte del nucleo, non rifinitura.
+- **Leggibilità**: a questa scala il giocatore deve capire chi sta vincendo a colpo d'occhio. Stendardi, barre di forza residua e vista strategica sono parte del nucleo, non rifinitura.
 - **Masse che si incastrano**: migliaia di soldati che attraversano un ponte. Richiede flow field e colonne di marcia (M1).
 - **Ambito**: il progetto è grande. Ogni tappa deve chiudersi con qualcosa di giocabile.

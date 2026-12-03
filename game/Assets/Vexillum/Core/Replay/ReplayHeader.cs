@@ -38,7 +38,7 @@ namespace Vexillum.Core.Replay
             for (int i = 0; i < UnitClasses.Count; i++) j.Value(GameRules.ClassName((UnitClass)i));
             j.EndArray();
             j.Key("regimentModes"); j.BeginArray();
-            for (int i = 0; i < 4; i++) j.Value(GameRules.ModeName((RegimentMode)i));
+            for (int i = 0; i < 3; i++) j.Value(GameRules.ModeName((RegimentMode)i));
             j.EndArray();
 
             j.Key("map"); j.BeginObject();

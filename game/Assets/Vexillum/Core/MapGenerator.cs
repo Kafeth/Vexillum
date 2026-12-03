@@ -205,29 +205,5 @@ namespace Vexillum.Core
                 map.Regions[i].Neighbors = list.ToArray();
             }
         }
-
-        /// <summary>
-        /// Regioni collegate alla capitale di una squadra attraverso regioni possedute da quella squadra.
-        /// </summary>
-        public static void ComputeConnected(MapDefinition map, int[] owners, int team, bool[] result)
-        {
-            for (int i = 0; i < result.Length; i++) result[i] = false;
-            if (team < 0 || team >= map.Capitals.Length) return;
-            int cap = map.Capitals[team];
-            if (owners[cap] != team) return;
-            var stack = new Stack<int>();
-            stack.Push(cap);
-            result[cap] = true;
-            while (stack.Count > 0)
-            {
-                int r = stack.Pop();
-                foreach (int nb in map.Regions[r].Neighbors)
-                {
-                    if (result[nb] || owners[nb] != team) continue;
-                    result[nb] = true;
-                    stack.Push(nb);
-                }
-            }
-        }
     }
 }

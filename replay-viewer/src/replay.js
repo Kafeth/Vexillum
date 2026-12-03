@@ -1,5 +1,5 @@
 /*
- * Lettore del formato replay Vexillum (.vxr), versione 1 — docs/REPLAY_FORMAT.md.
+ * Lettore del formato replay Vexillum (.vxr), versione 2 — docs/REPLAY_FORMAT.md.
  * Nessuna dipendenza: funziona nel browser (DecompressionStream) e in Node (zlib) per i test.
  */
 (function (root, factory) {
@@ -13,8 +13,8 @@
   const RECORD_KEYFRAME = 1, RECORD_DELTA = 2, RECORD_EVENTS = 3;
 
   const EVENT = {
-    RegionCaptured: 1, RegimentRaised: 2, RegimentDestroyed: 3, RegimentRouted: 4,
-    RegimentRallied: 5, Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, FarmBuilt: 10,
+    RegionCaptured: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
+    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, FarmBuilt: 10,
   };
 
   class Cursor {
@@ -57,7 +57,7 @@
     const c = new Cursor(u8);
     if (u8.length < 12 || c.tag() !== MAGIC) throw new Error('Non è un replay Vexillum (.vxr)');
     const version = c.u16();
-    if (version > 1) throw new Error('Versione del formato non supportata: ' + version);
+    if (version !== 2) throw new Error('Versione del formato non supportata: ' + version + ' (attesa 2)');
     c.u16();
     const headerLength = c.u32();
     const header = JSON.parse(utf8.decode(c.bytes(headerLength)));
@@ -109,7 +109,7 @@
     const regiments = new Array(ng);
     for (let i = 0; i < ng; i++) {
       regiments[i] = {
-        id: c.u16(), team: c.u8v(), unitClass: c.u8v(), mode: c.u8v(), morale: c.u8v(),
+        id: c.u16(), team: c.u8v(), unitClass: c.u8v(), mode: c.u8v(),
         soldiers: c.u16(), maxSoldiers: c.u16(), x: c.i16(), z: c.i16(), facing: c.u8v(),
         targetX: c.i16(), targetZ: c.i16(),
       };
@@ -151,7 +151,6 @@
       case EVENT.RegionCaptured: e.region = u16(0); e.team = pl[2]; e.previous = pl[3]; break;
       case EVENT.RegimentRaised: e.regiment = u16(0); e.team = pl[2]; e.unitClass = pl[3]; e.soldiers = u16(4); break;
       case EVENT.RegimentDestroyed: e.regiment = u16(0); e.team = pl[2]; break;
-      case EVENT.RegimentRouted: case EVENT.RegimentRallied: e.regiment = u16(0); break;
       case EVENT.Volley: e.regiment = u16(0); e.x = i16(2); e.z = i16(4); e.arrows = u16(6); break;
       case EVENT.MatchEnded: e.team = pl[0]; break;
       case EVENT.Message: e.text = utf8.decode(pl); break;

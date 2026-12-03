@@ -38,12 +38,12 @@ namespace Vexillum.Runtime
             {
                 Id = id, Team = (byte)team, Class = cls, Archetype = st.Archetype,
                 Anchor = center, Facing = facing, DesiredFacing = facing, Centroid = center,
-                Alive = n, LastAlive = n, MaxSoldiers = n, FormationSize = n, Columns = cols, Spacing = spacing,
-                Morale = st.MoraleMax, Mode = RegimentMode.Fermo,
+                Alive = n, MaxSoldiers = n, FormationSize = n, Columns = cols, Spacing = spacing,
+                Mode = RegimentMode.Fermo,
                 Enemy = Entity.Null, EnemyPos = center, EnemyDistance = float.MaxValue,
                 VolleyTimer = rnd.NextFloat(0f, math.max(0.1f, st.RangedInterval)),
             });
-            em.SetComponentData(reg, new RegimentStats { Value = st, MoraleRecovery = teamData.MoraleRecovery, UpkeepMul = teamData.UpkeepMul });
+            em.SetComponentData(reg, new RegimentStats { Value = st, UpkeepMul = teamData.UpkeepMul });
             em.SetComponentData(reg, new RegimentOrder { Active = false, Target = Entity.Null });
             em.SetComponentData(reg, new RegimentAccum { Valid = false });
 

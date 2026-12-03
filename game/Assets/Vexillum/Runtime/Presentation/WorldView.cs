@@ -157,14 +157,12 @@ namespace Vexillum.Runtime
             }
             var data = _regionQuery.ToComponentDataArray<RegionData>(Allocator.Temp);
             var owner = new int[map.Regions.Length];
-            var connected = new bool[map.Regions.Length];
             var farms = new int[map.Regions.Length];
             var building = new bool[map.Regions.Length];
             for (int i = 0; i < owner.Length; i++) owner[i] = -1;
             foreach (var d in data)
             {
                 owner[d.Id] = d.Owner == ReplayFormat.NoTeam ? -1 : d.Owner;
-                connected[d.Id] = d.Connected;
                 farms[d.Id] = d.Farms;
                 building[d.Id] = d.FarmBuildLeft > 0f;
             }
@@ -186,9 +184,7 @@ namespace Vexillum.Runtime
                     if (o >= 0)
                     {
                         var tc = MatchContext.TeamColor(o);
-                        float k = connected[r] ? 0.30f : 0.18f;
-                        c = Color.Lerp(c, tc, k);
-                        if (!connected[r] && ((x + y) / 6) % 2 == 0) c *= 0.82f; // tratteggio: regione isolata
+                        c = Color.Lerp(c, tc, 0.30f);
                     }
                     bool border = (x + 1 < TexSize && _regionOfPixel[i + 1] != r) || (y + 1 < TexSize && _regionOfPixel[i + TexSize] != r);
                     if (border) c *= 0.55f;

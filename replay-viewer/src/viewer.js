@@ -21,7 +21,7 @@
   };
   const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★'];
   const CLASS_NAME = ['fanteria', 'picchieri', 'arcieri', 'cavalleria', 'speciale'];
-  const MODE_NAME = ['fermo', 'in marcia', 'in combattimento', 'in rotta'];
+  const MODE_NAME = ['fermo', 'in marcia', 'in combattimento'];
   const KIND_LABEL = { villaggio: 'Villaggio', segheria: 'Segheria', miniera: "Miniera d'oro", rocca: 'Rocca' };
   const TIER_NAME = ['', 'Borgo', 'Castello', 'Città murata', 'Capitale'];
 
@@ -124,7 +124,7 @@
         }
         for (let k = 0; k < f.regions.owner.length; k++) {
           const o = f.regions.owner[k];
-          if (o < nTeams) { rgn[o]++; farms[o] += (f.regions.flags[k] >> 1) & 7; }
+          if (o < nTeams) { rgn[o]++; farms[o] += f.regions.flags[k] & 7; }
         }
         stats.soldiers.push(sol); stats.regiments.push(reg); stats.regions.push(rgn); stats.farms.push(farms);
         stats.res.push(f.teams.map((t) => [t.food, t.wood, t.gold]));
@@ -256,7 +256,7 @@
   function paintTerritory(frame) {
     const reg = frame.regions;
     let key = '';
-    for (let i = 0; i < reg.owner.length; i++) key += reg.owner[i] + ':' + (reg.flags[i] & 1) + ',';
+    for (let i = 0; i < reg.owner.length; i++) key += reg.owner[i] + ',';
     if (key === S.territoryKey) return;
     S.territoryKey = key;
     const tctx2 = S.territory.getContext('2d');
@@ -271,9 +271,7 @@
         let c = [grass[0] + v * 14, grass[1] + v * 12, grass[2] + v * 8];
         const o = reg.owner[r];
         if (o !== NO_TEAM && S.teams[o]) {
-          const conn = (reg.flags[r] & 1) !== 0;
-          c = mix(c, S.teams[o].rgb, conn ? 0.38 : 0.2);
-          if (!conn && ((x + y) >> 2) % 2 === 0) c = c.map((q) => q * 0.82);
+          c = mix(c, S.teams[o].rgb, 0.38);
         }
         const border = (x + 1 < RASTER && pix[i + 1] !== r) || (y + 1 < RASTER && pix[i + RASTER] !== r);
         if (border) c = c.map((q) => q * 0.5);
@@ -345,8 +343,8 @@
         ctx.stroke();
       }
       // Fattorie
-      const farms = (f.regions.flags[i] >> 1) & 7;
-      const building = (f.regions.flags[i] & 0x10) !== 0;
+      const farms = f.regions.flags[i] & 7;
+      const building = (f.regions.flags[i] & 0x08) !== 0;
       const total = farms + (building ? 1 : 0);
       for (let k = 0; k < total; k++) {
         const ang = (k / 7) * Math.PI * 2 + 0.4;
@@ -439,8 +437,7 @@
     for (const [id, p] of pos) {
       const g = p.g;
       const [sx, sy] = toScreen(p.x, p.z);
-      const routed = g.mode === 3;
-      if (S.show.orders && !routed) {
+      if (S.show.orders) {
         const [tx, ty] = toScreen(g.targetX * sc, g.targetZ * sc);
         if (Math.hypot(tx - sx, ty - sy) > 8) {
           ctx.setLineDash([4, 4]);
@@ -455,20 +452,21 @@
       ctx.strokeStyle = '#1a1712';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, fy); ctx.stroke();
-      ctx.fillStyle = routed ? '#f2eee4' : teamColor(g.team);
+      ctx.fillStyle = teamColor(g.team);
       ctx.fillRect(fx, fy, fw, fh);
       ctx.strokeRect(fx, fy, fw, fh);
       if (g.unitClass === 4) { ctx.strokeStyle = '#e4bd4c'; ctx.lineWidth = 1.5; ctx.strokeRect(fx + 1.5, fy + 1.5, fw - 3, fh - 3); }
-      ctx.fillStyle = routed ? teamColor(g.team) : '#f8f4ea';
+      ctx.fillStyle = '#f8f4ea';
       ctx.font = `700 9px ${UI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(CLASS_GLYPH[g.unitClass] || '?', fx + fw / 2, fy + fh / 2 + 0.5);
-      // Morale
+      // Forza residua del reggimento
+      const strength = g.maxSoldiers > 0 ? g.soldiers / g.maxSoldiers : 0;
       ctx.fillStyle = 'rgba(20,18,14,0.75)';
       ctx.fillRect(fx, fy + fh + 1, fw, 3);
-      ctx.fillStyle = g.morale > 120 ? '#9fd49f' : g.morale > 64 ? '#e8c45a' : '#e07a6a';
-      ctx.fillRect(fx, fy + fh + 1, fw * (g.morale / 255), 3);
+      ctx.fillStyle = strength > 0.6 ? '#9fd49f' : strength > 0.3 ? '#e8c45a' : '#e07a6a';
+      ctx.fillRect(fx, fy + fh + 1, fw * strength, 3);
       if (id === S.selected) {
         ctx.strokeStyle = '#ffd75a';
         ctx.lineWidth = 2;
@@ -538,7 +536,6 @@
       let col = null;
       if (e.kind === EV.RegionCaptured) col = teamColor(e.team);
       else if (e.kind === EV.TierReached) col = '#e4bd4c';
-      else if (e.kind === EV.RegimentRouted) col = 'rgba(240,236,226,0.45)';
       else if (e.kind === EV.MatchEnded) col = '#ffffff';
       if (!col) continue;
       const x = Math.round(X(e.time)) + 0.5;
@@ -605,8 +602,6 @@
       case EV.RegionCaptured: return `${esc(regionName(e.region))} conquistata da <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;
       case EV.RegimentDestroyed: return `${esc(regimentLabel(e.regiment))} annientati`;
-      case EV.RegimentRouted: return `${esc(regimentLabel(e.regiment))} in rotta`;
-      case EV.RegimentRallied: return `${esc(regimentLabel(e.regiment))} si riorganizzano`;
       case EV.TierReached: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: municipio al tier ${e.tier} (${TIER_NAME[e.tier] || ''})`;
       case EV.FarmBuilt: return `Fattoria a ${esc(regionName(e.region))} (${e.farms})`;
       case EV.MatchEnded: return e.team === NO_TEAM ? 'Fine: pareggio' : `Fine: vince <b>${esc(teamName(e.team))}</b>`;
@@ -664,7 +659,6 @@
     const html = `<div class="sel-head" style="--team:${teamColor(g.team)}"><span class="swatch"></span><b>${esc(unitName(g.team, g.unitClass))} n. ${g.id}</b></div>
       <div class="sel-sub">${esc(teamName(g.team))} · ${esc(cls)}${info ? ' · tier ' + info.tier : ''}</div>
       <div class="team-row"><span>Soldati</span><b>${g.soldiers} / ${g.maxSoldiers}</b></div>
-      <div class="team-row"><span>Morale</span><b>${Math.round((g.morale / 255) * 100)}</b></div>
       <div class="team-row"><span>Stato</span><b>${MODE_NAME[g.mode] || '–'}</b></div>`;
     if (box._html !== html) { box.innerHTML = html + '<button class="close" id="sel-close" aria-label="Chiudi">×</button>'; box._html = html; $('sel-close').onclick = () => { S.selected = -1; box.hidden = true; }; }
     box.hidden = false;

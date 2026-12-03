@@ -16,7 +16,8 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: miglia
 - **Tre risorse**: cibo dalle fattorie, costruibili in ogni regione propria; legno e oro da segherie e miniere, giacimenti fissi e infiniti da conquistare e tenere.
 - **Municipio a 4 tier**, uguale per tutte le civiltà: tier 1 fanteria e arcieri, tier 2 picchieri, tier 3 cavalleria, tier 4 l'unità speciale della civiltà.
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
-- Morale e rotta, cattura delle regioni, rete di rifornimento, IA a regole, due modalità (partita sul territorio e battaglia campale).
+- Nessun morale e nessuna rete di rifornimento: un reggimento combatte finché non è annientato. Cattura delle regioni (in revisione), IA a regole, due modalità (partita sul territorio e battaglia campale).
+- Simulatore headless in C# puro (`game/Assets/Vexillum/Core/Sim`) per giocare migliaia di partite IA contro IA: `VexillumTool balance`.
 - Ogni partita registra un replay `.vxr` nella cartella `Replays` dei dati dell'applicazione.
 
 ## Aprire il gioco in Unity
@@ -50,7 +51,8 @@ Richiede .NET 8.
 cd tools/VexillumTool
 dotnet build -c Release
 dotnet bin/Release/net8.0/VexillumTool.dll test                   # test del nucleo
-dotnet bin/Release/net8.0/VexillumTool.dll sample esempio.vxr     # battaglia d'esempio
+dotnet bin/Release/net8.0/VexillumTool.dll sample esempio.vxr --battle   # replay di una partita simulata
+dotnet bin/Release/net8.0/VexillumTool.dll balance --mode both --games 30 # campagna di bilanciamento IA contro IA
 dotnet bin/Release/net8.0/VexillumTool.dll info esempio.vxr       # riepilogo di un replay
 dotnet bin/Release/net8.0/VexillumTool.dll map 7                  # regioni della mappa con seme 7
 ```

@@ -16,7 +16,7 @@ namespace Vexillum.Runtime
         public byte Winner;
         public byte PlayerTeam;
         public byte TeamCount;
-        /// <summary>true in modalità "battaglia campale" (vince chi distrugge o mette in rotta l'esercito nemico).</summary>
+        /// <summary>true in modalità "battaglia campale" (vince chi annienta l'esercito nemico).</summary>
         public bool BattleMode;
     }
 
@@ -49,7 +49,7 @@ namespace Vexillum.Runtime
         /// <summary>Variazione netta al secondo (per l'interfaccia).</summary>
         public float FoodRate, WoodRate, GoldRate;
         public float Upkeep;
-        public float FoodMul, WoodMul, GoldMul, UpkeepMul, MoraleRecovery;
+        public float FoodMul, WoodMul, GoldMul, UpkeepMul;
         public int CapitalRegion;
         public float2 CapitalPos;
         /// <summary>Livello del municipio (1–4): sblocca le classi del tier corrispondente.</summary>
@@ -82,8 +82,6 @@ namespace Vexillum.Runtime
         public byte CapturingTeam;
         /// <summary>Avanzamento della cattura 0..1.</summary>
         public float Progress;
-        /// <summary>Collegata alla capitale del proprietario.</summary>
-        public bool Connected;
         /// <summary>Fattorie costruite (distrutte se la regione cambia proprietario).</summary>
         public int Farms;
         public int FarmSlots;
@@ -110,13 +108,11 @@ namespace Vexillum.Runtime
         /// <summary>Baricentro reale dei soldati vivi.</summary>
         public float2 Centroid;
         public int Alive;
-        public int LastAlive;
         public int MaxSoldiers;
         /// <summary>Soldati per cui è disegnata la formazione attuale.</summary>
         public int FormationSize;
         public int Columns;
         public float Spacing;
-        public float Morale;
         public RegimentMode Mode;
         /// <summary>Impulso di un frame: i soldati riprendono posti contigui nella formazione.</summary>
         public bool Reform;
@@ -147,7 +143,6 @@ namespace Vexillum.Runtime
     public struct RegimentStats : IComponentData
     {
         public UnitStats Value;
-        public float MoraleRecovery;
         public float UpkeepMul;
     }
 

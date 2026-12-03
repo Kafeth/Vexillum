@@ -167,7 +167,7 @@ namespace Vexillum.Runtime
                 frame.Regions.Add(new RegionSample
                 {
                     Owner = r.Owner, CapturingTeam = r.CapturingTeam,
-                    Progress = ReplayFormat.ToUnit(r.Progress, 1f), Flags = RegionSample.MakeFlags(r.Connected, r.Farms, r.FarmBuildLeft > 0f),
+                    Progress = ReplayFormat.ToUnit(r.Progress, 1f), Flags = RegionSample.MakeFlags(r.Farms, r.FarmBuildLeft > 0f),
                 });
             }
 
@@ -184,7 +184,6 @@ namespace Vexillum.Runtime
                 frame.Regiments.Add(new RegimentSample
                 {
                     Id = r.Id, Team = r.Team, UnitClass = (byte)r.Class, Mode = (byte)r.Mode,
-                    Morale = ReplayFormat.ToUnit(r.Morale, 100f),
                     Soldiers = (ushort)math.min(r.Alive, 65535), MaxSoldiers = (ushort)math.min(r.MaxSoldiers, 65535),
                     X = ReplayFormat.ToCoord(r.Centroid.x), Z = ReplayFormat.ToCoord(r.Centroid.y),
                     Facing = ReplayFormat.ToAngle(Formation.HeadingOf(r.Facing)),
@@ -216,8 +215,6 @@ namespace Vexillum.Runtime
                 case ReplayEventKind.RegionCaptured: return ReplayEvent.RegionCaptured(e.Time, e.Region, e.Team, e.Other);
                 case ReplayEventKind.RegimentRaised: return ReplayEvent.RegimentRaised(e.Time, e.Regiment, e.Team, e.UnitClass, e.Count);
                 case ReplayEventKind.RegimentDestroyed: return ReplayEvent.RegimentDestroyed(e.Time, e.Regiment, e.Team);
-                case ReplayEventKind.RegimentRouted: return ReplayEvent.RegimentRouted(e.Time, e.Regiment);
-                case ReplayEventKind.RegimentRallied: return ReplayEvent.RegimentRallied(e.Time, e.Regiment);
                 case ReplayEventKind.Volley: return ReplayEvent.Volley(e.Time, e.Regiment, e.X, e.Z, e.Count);
                 case ReplayEventKind.MatchEnded: return ReplayEvent.MatchEnded(e.Time, e.Team);
                 case ReplayEventKind.TierReached: return ReplayEvent.TierReached(e.Time, e.Team, (byte)e.Count);
@@ -243,12 +240,6 @@ namespace Vexillum.Runtime
                     break;
                 case ReplayEventKind.RegimentDestroyed:
                     MatchContext.AddLog(e.Time, MatchContext.RegimentName(e.Regiment) + ": annientati", MatchContext.TeamColor(e.Team));
-                    break;
-                case ReplayEventKind.RegimentRouted:
-                    MatchContext.AddLog(e.Time, MatchContext.RegimentName(e.Regiment) + ": in rotta!", MatchContext.TeamColor(e.Team));
-                    break;
-                case ReplayEventKind.RegimentRallied:
-                    MatchContext.AddLog(e.Time, MatchContext.RegimentName(e.Regiment) + ": si riorganizzano", MatchContext.TeamColor(e.Team));
                     break;
                 case ReplayEventKind.TierReached:
                     MatchContext.AddLog(e.Time, MatchContext.TeamName(e.Team) + ": municipio al tier " + e.Count + " (" + GameRules.TierName(e.Count) + ")", MatchContext.TeamColor(e.Team));

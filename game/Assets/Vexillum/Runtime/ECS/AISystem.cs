@@ -68,7 +68,8 @@ namespace Vexillum.Runtime
             {
                 var td = em.GetComponentData<TeamData>(MatchContext.TeamEntities[t]);
                 if (!td.IsAI || td.Eliminated) continue;
-                Recruit(em, t, td, regs, regions);
+                // In battaglia campale gli eserciti sono quelli schierati: l'IA non costruisce né recluta
+                if (!gs.BattleMode) Recruit(em, t, td, regs, regions);
 
                 var own = new List<RegView>();
                 var enemies = new List<Regiment>();
@@ -81,7 +82,7 @@ namespace Vexillum.Runtime
                 if (own.Count == 0) continue;
 
                 // 1) Difesa della capitale
-                var threats = enemies.FindAll(e => math.distance(e.Centroid, td.CapitalPos) < 380f && e.Mode != RegimentMode.Rotta);
+                var threats = enemies.FindAll(e => math.distance(e.Centroid, td.CapitalPos) < 380f);
                 var assigned = new HashSet<Entity>();
                 if (threats.Count > 0)
                 {
@@ -90,7 +91,7 @@ namespace Vexillum.Runtime
                     for (int k = 0; k < own.Count && k < defenders; k++)
                     {
                         var r = own[k];
-                        if (r.Reg.Mode == RegimentMode.Rotta || r.Reg.Mode == RegimentMode.Combattimento) { assigned.Add(r.Entity); continue; }
+                        if (r.Reg.Mode == RegimentMode.Combattimento) { assigned.Add(r.Entity); continue; }
                         var threat = Nearest(threats, r.Reg.Centroid);
                         Attack(em, r.Entity, threat);
                         assigned.Add(r.Entity);
@@ -117,18 +118,18 @@ namespace Vexillum.Runtime
                 {
                     if (assigned.Contains(r.Entity)) continue;
                     var reg = r.Reg;
-                    if (reg.Mode == RegimentMode.Rotta || reg.Mode == RegimentMode.Combattimento) continue;
+                    if (reg.Mode == RegimentMode.Combattimento) continue;
 
                     // Nemico vicino e forze locali favorevoli: attacca
                     if (enemies.Count > 0)
                     {
                         var near = Nearest(enemies, reg.Centroid);
                         float d = math.distance(near.Centroid, reg.Centroid);
-                        if (d < 220f && near.Mode != RegimentMode.Rotta)
+                        if (d < 220f)
                         {
                             float ownForce = LocalForce(own, near.Centroid, 250f);
                             float enemyForce = LocalForce(enemies, near.Centroid, 250f);
-                            if (ownForce >= enemyForce * 0.8f || near.Mode == RegimentMode.Rotta)
+                            if (ownForce >= enemyForce * 0.8f)
                             {
                                 if (!(r.Order.Active && r.Order.Target != Entity.Null)) Attack(em, r.Entity, near);
                                 continue;
@@ -181,7 +182,7 @@ namespace Vexillum.Runtime
         {
             float f = 0f;
             foreach (var r in list)
-                if (math.distance(r.Reg.Centroid, p) < radius) f += r.Reg.Alive * (r.Reg.Morale / 100f);
+                if (math.distance(r.Reg.Centroid, p) < radius) f += r.Reg.Alive;
             return f;
         }
 
@@ -189,7 +190,7 @@ namespace Vexillum.Runtime
         {
             float f = 0f;
             foreach (var r in list)
-                if (math.distance(r.Centroid, p) < radius) f += r.Alive * (r.Morale / 100f);
+                if (math.distance(r.Centroid, p) < radius) f += r.Alive;
             return f;
         }
 
@@ -209,10 +210,14 @@ namespace Vexillum.Runtime
             return Entity.Null;
         }
 
-        /// <summary>Sceglie la prossima regione da prendere: confinante con il proprio territorio collegato.</summary>
+        /// <summary>Sceglie la prossima regione da prendere: confinante con il proprio territorio.</summary>
         int ChooseTarget(int team, List<RegView> own, List<Regiment> enemies, NativeArray<RegionData> regions, bool battle)
         {
             var map = MatchContext.Map;
+            // In battaglia campale l'obiettivo è l'esercito nemico, che difende la propria capitale: si marcia là
+            if (battle)
+                foreach (var d in map.Regions)
+                    if (d.CapitalOf >= 0 && d.CapitalOf != team) return d.Id;
             float2 center = float2.zero;
             foreach (var r in own) center += r.Reg.Centroid;
             center /= math.max(1, own.Count);
@@ -225,11 +230,7 @@ namespace Vexillum.Runtime
                 if (owner == team) continue;
                 bool frontier = false;
                 foreach (int nb in def.Neighbors)
-                {
-                    if (Owner(regions, nb) != team) continue;
-                    for (int i = 0; i < regions.Length; i++)
-                        if (regions[i].Id == nb && regions[i].Connected) frontier = true;
-                }
+                    if (Owner(regions, nb) == team) { frontier = true; break; }
                 if (!frontier && !battle) continue;
 
                 float value;
@@ -240,14 +241,13 @@ namespace Vexillum.Runtime
                     default: value = 2f; break;
                 }
                 if (def.CapitalOf >= 0 && def.CapitalOf != team) value += 4f;
-                if (owner >= 0) value += 1.5f; // togliere territorio al nemico taglia i suoi rifornimenti
+                if (owner >= 0) value += 1.5f; // togliere territorio al nemico ne riduce la produzione
                 float2 p = new float2(def.X, def.Z);
                 float dist = math.distance(p, center);
                 float enemyNear = LocalForce(enemies, p, 200f);
                 float ownTotal = 0f;
                 foreach (var r in own) ownTotal += r.Reg.Alive;
                 float score = value - dist / 350f - (ownTotal > 0f ? enemyNear / ownTotal * 2f : 0f);
-                if (battle) score = -dist / 100f + (def.CapitalOf >= 0 && def.CapitalOf != team ? 2f : 0f);
                 if (score > bestScore) { bestScore = score; best = def.Id; }
             }
             return best;
@@ -260,7 +260,7 @@ namespace Vexillum.Runtime
         /// </summary>
         static void Recruit(EntityManager em, int team, TeamData td, NativeArray<Regiment> regs, NativeArray<RegionData> regions)
         {
-            // 1) Cibo: se la produzione netta è bassa, costruisce una fattoria nella regione collegata con più posti liberi
+            // 1) Cibo: se la produzione netta è bassa, costruisce una fattoria nella regione propria con più posti liberi
             if (td.FoodRate < 2f + td.Upkeep * 0.25f && td.Wood >= GameRules.FarmCostWood)
             {
                 int best = -1, bestFree = 0, building = 0;
@@ -269,7 +269,7 @@ namespace Vexillum.Runtime
                     if (rd.Owner != team) continue;
                     if (rd.FarmBuildLeft > 0f) { building++; continue; }
                     int free = rd.FarmSlots - rd.Farms;
-                    if (rd.Connected && free > bestFree) { bestFree = free; best = rd.Id; }
+                    if (free > bestFree) { bestFree = free; best = rd.Id; }
                 }
                 if (best >= 0 && building < 2 && MatchSetup.TryBuildFarm(em, team, best))
                     td = em.GetComponentData<TeamData>(MatchContext.TeamEntities[team]);

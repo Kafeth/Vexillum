@@ -15,7 +15,10 @@ namespace VexillumTool
             {
                 Console.WriteLine("Uso:");
                 Console.WriteLine("  test                         esegue i test del codice Core");
-                Console.WriteLine("  sample <file.vxr> [--regiments N] [--duration S] [--seed N] [--civs a,b]");
+                Console.WriteLine("  sample <file.vxr> [--battle] [--regiments N] [--duration S] [--seed N] [--civs a,b]");
+                Console.WriteLine("                               partita simulata dal simulatore headless, registrata in replay");
+                Console.WriteLine("  balance [--mode battle|campaign|both] [--games N] [--threads T] [--regiments N] [--save-dir D] [--csv F]");
+                Console.WriteLine("                               campagna di partite IA contro IA: tassi di vittoria per civiltà e per classe");
                 Console.WriteLine("  info <file.vxr>              riepilogo di un replay");
                 Console.WriteLine("  map [seed]                   stampa la mappa generata");
                 return 1;
@@ -23,7 +26,8 @@ namespace VexillumTool
             switch (args[0])
             {
                 case "test": return Tests.Run();
-                case "sample": return SampleBattle.Run(args);
+                case "sample": return SimCommands.Sample(args);
+                case "balance": return SimCommands.Balance(args);
                 case "info": return Info(args[1]);
                 case "map": return PrintMap(args.Length > 1 ? int.Parse(args[1]) : 7);
                 case "digest": return Digest(args[1]);
@@ -73,7 +77,7 @@ namespace VexillumTool
                     long sum = 0;
                     foreach (var s in f.Soldiers) sum = (sum * 31 + s.Id + s.X * 7 + s.Z * 13 + s.Regiment * 17 + s.Health) % 1000000007L;
                     long rs = 0;
-                    foreach (var g in f.Regiments) rs = (rs * 31 + g.Id + g.Team + g.UnitClass + g.Mode + g.Morale + g.Soldiers + g.X + g.Z + g.Facing) % 1000000007L;
+                    foreach (var g in f.Regiments) rs = (rs * 31 + g.Id + g.Team + g.UnitClass + g.Mode + g.Soldiers + g.X + g.Z + g.Facing) % 1000000007L;
                     long ts = 0;
                     foreach (var t in f.Teams) ts = (ts * 31 + (long)Math.Floor(t.Food) + (long)Math.Floor(t.Wood) + (long)Math.Floor(t.Gold) + t.Flags) % 1000000007L;
                     long gs = 0;
@@ -121,6 +125,7 @@ namespace VexillumTool
             VarIntTests();
             ReplayRoundTrip();
             ReplayTruncation();
+            SimTests.Run(Check);
             Console.WriteLine(_failures == 0 ? $"OK: {_checks} verifiche superate" : $"{_failures} verifiche fallite su {_checks}");
             return _failures == 0 ? 0 : 1;
         }
@@ -152,18 +157,14 @@ namespace VexillumTool
             Check(a.Capitals.Length == 2 && a.Capitals[0] != a.Capitals[1], "due capitali distinte");
             Check(a.Regions[a.Capitals[0]].Kind == RegionKind.Rocca, "la capitale è una rocca");
             Check(a.Capitals[1] == n - 1 - a.Capitals[0], "capitali speculari");
-            // Tutta la mappa connessa se un giocatore possedesse tutto
-            var owners = new int[n];
-            var conn = new bool[n];
-            MapGenerator.ComputeConnected(a, owners, 0, conn);
-            Check(Array.TrueForAll(conn, x => x), "grafo delle regioni connesso");
-            // Rete di rifornimento: possedere solo la capitale e una regione non adiacente
-            for (int i = 0; i < n; i++) owners[i] = -1;
-            owners[a.Capitals[0]] = 0;
-            int far = a.Capitals[1];
-            owners[far] = 0;
-            MapGenerator.ComputeConnected(a, owners, 0, conn);
-            Check(conn[a.Capitals[0]] && !conn[far], "regione isolata non collegata");
+            // Il grafo delle regioni è connesso (ogni regione raggiungibile dalla capitale)
+            var seen = new bool[n];
+            var stack = new Stack<int>();
+            stack.Push(a.Capitals[0]); seen[a.Capitals[0]] = true;
+            while (stack.Count > 0)
+                foreach (int nb in a.Regions[stack.Pop()].Neighbors)
+                    if (!seen[nb]) { seen[nb] = true; stack.Push(nb); }
+            Check(Array.TrueForAll(seen, x => x), "grafo delle regioni connesso");
             // Seeds diversi: nessuna eccezione e capitali valide
             for (int s = 0; s < 200; s++)
             {
@@ -190,7 +191,7 @@ namespace VexillumTool
                 for (int i = 0; i < UnitClasses.Count; i++)
                 {
                     var s = civ.Units[i];
-                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && s.MeleeDamage > 0 && s.MoraleMax > 0 && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
+                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && s.MeleeDamage > 0 && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
                     Check(s.Tier == GameRules.TierOf((UnitClass)i), $"tier coerente {civ.Id}/{i}");
                     Check((int)s.Archetype < UnitClasses.BaseCount, $"archetipo base {civ.Id}/{i}");
                     if (i < UnitClasses.BaseCount) Check(s.Archetype == (UnitClass)i, $"archetipo = classe {civ.Id}/{i}");
@@ -219,6 +220,8 @@ namespace VexillumTool
                 Check(total > prev && us > 0f, "costo crescente al tier " + t);
                 prev = total;
             }
+            var rf = RegionSample.MakeFlags(5, true);
+            Check(new RegionSample { Flags = rf }.Farms == 5 && (rf & 0x08) != 0, "flag regione: fattorie e costruzione");
             var flags = TeamSample.MakeFlags(true, 3, true);
             Check((flags & 1) == 1 && new TeamSample { Flags = flags }.Tier == 3 && (flags & 0x10) != 0, "flag squadra: tier ed evoluzione");
         }
@@ -250,11 +253,11 @@ namespace VexillumTool
             for (int f = 0; f < count; f++)
             {
                 var fr = new ReplayFrame { Time = f * 0.5f };
-                for (int r = 0; r < 25; r++) fr.Regions.Add(new RegionSample { Owner = (byte)(r % 3 == 2 ? 0xFF : r % 3), CapturingTeam = 0xFF, Progress = (byte)(f % 256), Flags = 1 });
+                for (int r = 0; r < 25; r++) fr.Regions.Add(new RegionSample { Owner = (byte)(r % 3 == 2 ? 0xFF : r % 3), CapturingTeam = 0xFF, Progress = (byte)(f % 256), Flags = RegionSample.MakeFlags(r % 5, f % 9 == 0) });
                 fr.Teams.Add(new TeamSample { Food = 800 + f, Wood = 400 - f, Gold = 12.5f * f, Flags = TeamSample.MakeFlags(false, 1 + f / 40, f % 40 > 30) });
                 fr.Teams.Add(new TeamSample { Food = 1, Wood = 2, Gold = 3, Flags = (byte)(f > 50 ? 1 : 0) });
                 for (int g = 1; g <= 6; g++)
-                    fr.Regiments.Add(new RegimentSample { Id = (ushort)g, Team = (byte)(g % 2), UnitClass = (byte)(g % 5), Mode = (byte)(f % 4), Morale = (byte)(200 - f), Soldiers = (ushort)(100 - f / 2), MaxSoldiers = 100, X = (short)(g * 100 + f), Z = (short)(-g * 50 - f), Facing = (byte)(f * 3), TargetX = 1000, TargetZ = -1000 });
+                    fr.Regiments.Add(new RegimentSample { Id = (ushort)g, Team = (byte)(g % 2), UnitClass = (byte)(g % 5), Mode = (byte)(f % 3), Soldiers = (ushort)(100 - f / 2), MaxSoldiers = 100, X = (short)(g * 100 + f), Z = (short)(-g * 50 - f), Facing = (byte)(f * 3), TargetX = 1000, TargetZ = -1000 });
 
                 // movimento, morti, nascite, cambio di reggimento
                 for (int i = 0; i < alive.Count; i++)
@@ -324,7 +327,7 @@ namespace VexillumTool
             {
                 var root = doc.RootElement;
                 Check(root.GetProperty("format").GetString() == "vexillum-replay", "header: format");
-                Check(root.GetProperty("formatVersion").GetInt32() == 1, "header: versione");
+                Check(root.GetProperty("formatVersion").GetInt32() == ReplayFormat.Version, "header: versione");
                 Check(root.GetProperty("map").GetProperty("regions").GetArrayLength() == 25, "header: 25 regioni");
                 Check(root.GetProperty("teams")[0].GetProperty("name").GetString() == "Giocatore \"uno\"", "header: escape JSON");
                 Check(root.GetProperty("civs").GetArrayLength() == 4, "header: 4 civiltà");

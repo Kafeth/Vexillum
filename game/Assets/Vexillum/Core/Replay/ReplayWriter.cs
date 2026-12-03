@@ -228,7 +228,6 @@ namespace Vexillum.Core.Replay
                 w.Write(g.Team);
                 w.Write(g.UnitClass);
                 w.Write(g.Mode);
-                w.Write(g.Morale);
                 w.Write(g.Soldiers);
                 w.Write(g.MaxSoldiers);
                 w.Write(g.X);

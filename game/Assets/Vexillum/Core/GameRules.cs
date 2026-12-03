@@ -38,14 +38,6 @@ namespace Vexillum.Core
         /// <summary>Fattorie già pronte nella capitale a inizio partita.</summary>
         public const int StartFarms = 2;
 
-        // Morale
-        public const float RoutThreshold = 25f;
-        public const float RallyThreshold = 50f;
-        public const float MoraleRecoveryPerSecond = 1.5f;
-        public const float MoraleLossPerCasualtyFraction = 120f;
-        public const float MoraleLossOutOfSupplyPerSecond = 0.25f;
-        public const float MoraleLossStarvingPerSecond = 0.5f;
-
         // Municipio e tier
         public const int StartTier = 1;
         public const int MaxTier = 4;
@@ -76,14 +68,14 @@ namespace Vexillum.Core
         }
 
         /// <summary>Costo e durata dell'evoluzione del municipio al tier indicato (2–4). Uguali per tutte le civiltà.</summary>
-        public static bool TierUpgrade(int toTier, out float food, out float wood, out float iron, out float seconds)
+        public static bool TierUpgrade(int toTier, out float food, out float wood, out float gold, out float seconds)
         {
             switch (toTier)
             {
-                case 2: food = 300f; wood = 250f; iron = 100f; seconds = 45f; return true;
-                case 3: food = 600f; wood = 400f; iron = 300f; seconds = 75f; return true;
-                case 4: food = 900f; wood = 600f; iron = 600f; seconds = 105f; return true;
-                default: food = wood = iron = seconds = 0f; return false;
+                case 2: food = 300f; wood = 250f; gold = 100f; seconds = 45f; return true;
+                case 3: food = 600f; wood = 400f; gold = 300f; seconds = 75f; return true;
+                case 4: food = 900f; wood = 600f; gold = 600f; seconds = 105f; return true;
+                default: food = wood = gold = seconds = 0f; return false;
             }
         }
 
@@ -154,8 +146,7 @@ namespace Vexillum.Core
             {
                 case RegimentMode.Fermo: return "fermo";
                 case RegimentMode.Marcia: return "marcia";
-                case RegimentMode.Combattimento: return "combattimento";
-                default: return "rotta";
+                default: return "combattimento";
             }
         }
     }

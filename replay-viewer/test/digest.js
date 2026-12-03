@@ -14,7 +14,7 @@ const R = require('../src/replay.js');
       let sum = 0;
       for (let i = 0; i < s.count; i++) sum = (sum * 31 + s.id[i] + s.x[i] * 7 + s.z[i] * 13 + s.reg[i] * 17 + s.hp[i]) % M;
       let rs = 0;
-      for (const g of f.regiments) rs = (rs * 31 + g.id + g.team + g.unitClass + g.mode + g.morale + g.soldiers + g.x + g.z + g.facing) % M;
+      for (const g of f.regiments) rs = (rs * 31 + g.id + g.team + g.unitClass + g.mode + g.soldiers + g.x + g.z + g.facing) % M;
       let ts = 0;
       for (const t of f.teams) ts = (ts * 31 + Math.floor(t.food) + Math.floor(t.wood) + Math.floor(t.gold) + t.flags) % M;
       let gs = 0;

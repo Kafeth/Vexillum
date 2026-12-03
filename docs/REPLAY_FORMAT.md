@@ -1,4 +1,4 @@
-# Formato replay Vexillum (`.vxr`), versione 1
+# Formato replay Vexillum (`.vxr`), versione 2
 
 Il replay è una sequenza di **istantanee** della partita (non di comandi): si può riprodurre senza il motore di gioco. Scrittore di riferimento: `game/Assets/Vexillum/Core/Replay/ReplayWriter.cs`. Lettori: `ReplayReader.cs` (C#) e `replay-viewer/src/replay.js` (JavaScript). I test incrociati sono in `tools/VexillumTool`.
 
@@ -9,7 +9,7 @@ Il replay è una sequenza di **istantanee** della partita (non di comandi): si p
 - `varint` = intero con segno codificato zigzag (`(n << 1) ^ (n >> 31)`) e poi `varuint`.
 - **Coordinate**: `i16` in unità di `coordScale` metri (0,1 m nella v1), origine al centro della mappa, `x` verso est, `z` verso nord. Campo utile ±3276,7 m.
 - **Angoli**: `u8`, 0..255 = 0..2π; 0 = verso +z, crescente in senso orario visto dall'alto (`atan2(x, z)`).
-- **Valori normalizzati**: `u8` 0..255 = 0..massimo (morale: 0..100; vita: 0..vita massima della classe; avanzamento cattura: 0..1).
+- **Valori normalizzati**: `u8` 0..255 = 0..massimo (vita: 0..vita massima della classe; avanzamento cattura: 0..1).
 - `0xFF` come squadra = nessuna squadra (neutrale, nessuno, pareggio).
 
 ## Struttura del file
@@ -42,7 +42,7 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
   "mode": "partita | battaglia",
   "coordScale": 0.1, "sampleInterval": 0.5, "segmentSeconds": 10,
   "unitClasses": ["fanteria", "picchieri", "arcieri", "cavalleria", "speciale"],
-  "regimentModes": ["fermo", "marcia", "combattimento", "rotta"],
+  "regimentModes": ["fermo", "marcia", "combattimento"],
   "map": {
     "seed": 7, "width": 1600, "height": 1600,
     "regions": [ { "id": 0, "name": "Sassonero", "kind": "rocca", "x": -720.3, "z": -686.1, "capitalOf": 0, "neighbors": [1, 5] } ]
@@ -76,12 +76,12 @@ Ogni segmento che contiene frame inizia con un keyframe, quindi si può decodifi
 f32 time
 u16 regionCount
   per regione:  u8 owner, u8 capturingTeam, u8 progress,
-                u8 flags (bit0 = collegata alla capitale, bit1–3 = fattorie costruite 0–7, bit4 = fattoria in costruzione)
+                u8 flags (bit0–2 = fattorie costruite 0–7, bit3 = fattoria in costruzione)
 u8  teamCount
   per squadra:  f32 food, f32 wood, f32 gold,
                 u8 flags (bit0 = eliminata, bit1–3 = tier del municipio 1–4, bit4 = evoluzione in corso)
 u16 regimentCount
-  per reggimento: u16 id, u8 team, u8 unitClass, u8 mode, u8 morale, u16 soldiers, u16 maxSoldiers,
+  per reggimento: u16 id, u8 team, u8 unitClass, u8 mode, u16 soldiers, u16 maxSoldiers,
                   i16 x, i16 z (baricentro), u8 facing, i16 targetX, i16 targetZ
 u32 soldierCount
   soldati in ordine di id crescente (vedi sotto)
@@ -118,8 +118,7 @@ per evento: f32 time, u8 kind, u8 payloadLength, payload
 | 1 | Regione conquistata | `u16 region`, `u8 newOwner`, `u8 previousOwner` |
 | 2 | Reggimento reclutato | `u16 regiment`, `u8 team`, `u8 unitClass`, `u16 soldiers` |
 | 3 | Reggimento distrutto | `u16 regiment`, `u8 team` |
-| 4 | Reggimento in rotta | `u16 regiment` |
-| 5 | Reggimento riorganizzato | `u16 regiment` |
+| 4, 5 | *riservati* (erano rotta e riorganizzazione, rimossi con il morale nella versione 2) | — |
 | 6 | Salva di frecce | `u16 regiment`, `i16 targetX`, `i16 targetZ`, `u16 arrows` |
 | 7 | Fine partita | `u8 winner` |
 | 8 | Messaggio | testo UTF-8 |
@@ -138,3 +137,8 @@ Replay di esempio (`tools/VexillumTool sample`): 240 s, ~7.500 soldati, campiona
 
 - Campi nuovi si aggiungono **solo** con un nuovo `version`, oppure in nuovi tipi di record o di blocco (che i lettori vecchi saltano).
 - Possibili estensioni: codifica dei soldati relativa allo slot di formazione (molto più compatta), frecce come proiettili, statistiche per reggimento, indice dei segmenti in coda.
+
+## Cronologia delle versioni
+
+- **2**: tolti il morale (campo `morale` dei reggimenti), la modalità `rotta`, gli eventi 4 e 5 e il bit «collegata» dei flag di regione (i flag delle fattorie scalano di un bit). I lettori rifiutano le versioni diverse dalla 2.
+- **1**: prima versione (non rilasciata).

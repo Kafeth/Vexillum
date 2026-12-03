@@ -22,7 +22,6 @@ namespace Vexillum.Core
         public float WoodProduction = 1f;
         public float GoldProduction = 1f;
         public float UpkeepMultiplier = 1f;
-        public float MoraleRecovery = 1f;
         /// <summary>Pesi della composizione preferita dall'IA, indicizzati per <see cref="UnitClass"/>.</summary>
         public float[] AiComposition = { 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
         /// <summary>Reggimenti iniziali in una partita normale (solo tier 1, uguali per tutti).</summary>
@@ -82,14 +81,14 @@ namespace Vexillum.Core
                     return new UnitStats
                     {
                         RegimentSize = 200, Health = 100f, MeleeDamage = 12f, MeleeInterval = 1.2f, MeleeRange = 1.6f,
-                        Speed = 3.2f, ChargeBonus = 0f, BonusVsCavalry = 1f, MoraleMax = 80f, RecruitTime = 20f,
+                        Speed = 3.2f, ChargeBonus = 0f, BonusVsCavalry = 1f, RecruitTime = 20f,
                         CostFood = 120f, CostWood = 0f, CostGold = 60f, UpkeepFood = 0.0015f,
                     };
                 case UnitClass.Picchieri:
                     return new UnitStats
                     {
                         RegimentSize = 200, Health = 90f, MeleeDamage = 10f, MeleeInterval = 1.4f, MeleeRange = 2.6f,
-                        Speed = 2.8f, ChargeBonus = 0f, BonusVsCavalry = 2f, MoraleMax = 80f, RecruitTime = 20f,
+                        Speed = 2.8f, ChargeBonus = 0f, BonusVsCavalry = 2f, RecruitTime = 20f,
                         CostFood = 110f, CostWood = 40f, CostGold = 30f, UpkeepFood = 0.0015f,
                     };
                 case UnitClass.Arcieri:
@@ -97,15 +96,14 @@ namespace Vexillum.Core
                     {
                         RegimentSize = 150, Health = 70f, MeleeDamage = 5f, MeleeInterval = 1.4f, MeleeRange = 1.4f,
                         Speed = 3.2f, ChargeBonus = 0f, BonusVsCavalry = 1f,
-                        RangedDamage = 9f, RangedRange = 90f, RangedInterval = 3f, Spread = 0.06f,
-                        MoraleMax = 70f, RecruitTime = 22f,
+                        RangedDamage = 9f, RangedRange = 90f, RangedInterval = 3f, Spread = 0.06f, RecruitTime = 22f,
                         CostFood = 90f, CostWood = 90f, CostGold = 0f, UpkeepFood = 0.0015f,
                     };
                 default:
                     return new UnitStats
                     {
                         RegimentSize = 80, Health = 160f, MeleeDamage = 18f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
-                        Speed = 8f, ChargeBonus = 1f, BonusVsCavalry = 1f, MoraleMax = 85f, RecruitTime = 30f,
+                        Speed = 8f, ChargeBonus = 1f, BonusVsCavalry = 1f, RecruitTime = 30f,
                         CostFood = 160f, CostWood = 0f, CostGold = 120f, UpkeepFood = 0.004f,
                     };
             }
@@ -154,7 +152,7 @@ namespace Vexillum.Core
             grifone.Units[S] = Special(UnitClass.Cavalleria, new UnitStats
             {
                 RegimentSize = 60, Health = 260f, MeleeDamage = 26f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
-                Speed = 7.6f, ChargeBonus = 1.6f, MoraleMax = 95f, RecruitTime = 40f,
+                Speed = 7.6f, ChargeBonus = 1.6f, RecruitTime = 40f,
                 CostFood = 220f, CostWood = 0f, CostGold = 200f, UpkeepFood = 0.006f,
             });
             grifone.SpecialDescription = "Cavalleria pesante corazzata: la carica più forte del gioco.";
@@ -167,7 +165,6 @@ namespace Vexillum.Core
             foreach (int i in new[] { F, P })
             {
                 comuni.Units[i].Health *= 1.20f;
-                comuni.Units[i].MoraleMax += 15f;
                 comuni.Units[i].RegimentSize = (int)Math.Round(comuni.Units[i].RegimentSize * 1.2f);
             }
             comuni.Units[C].MeleeDamage *= 0.8f;
@@ -175,7 +172,7 @@ namespace Vexillum.Core
             comuni.Units[S] = Special(UnitClass.Fanteria, new UnitStats
             {
                 RegimentSize = 240, Health = 140f, MeleeDamage = 15f, MeleeInterval = 1.2f, MeleeRange = 1.7f,
-                Speed = 3.0f, BonusVsCavalry = 1.3f, MoraleMax = 100f, RecruitTime = 40f,
+                Speed = 3.0f, BonusVsCavalry = 1.3f, RecruitTime = 40f,
                 CostFood = 220f, CostWood = 40f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             comuni.SpecialDescription = "Fanteria scelta a difesa del carro-stendardo: non arretra.";
@@ -196,8 +193,7 @@ namespace Vexillum.Core
             selva.Units[S] = Special(UnitClass.Arcieri, new UnitStats
             {
                 RegimentSize = 180, Health = 85f, MeleeDamage = 8f, MeleeInterval = 1.4f, MeleeRange = 1.5f,
-                Speed = 3.4f, RangedDamage = 13f, RangedRange = 125f, RangedInterval = 2.4f, Spread = 0.035f,
-                MoraleMax = 85f, RecruitTime = 40f,
+                Speed = 3.4f, RangedDamage = 13f, RangedRange = 125f, RangedInterval = 2.4f, Spread = 0.035f, RecruitTime = 40f,
                 CostFood = 200f, CostWood = 180f, CostGold = 40f, UpkeepFood = 0.002f,
             });
             selva.SpecialDescription = "Arcieri veterani: gittata e precisione superiori a ogni altro tiratore.";
@@ -211,13 +207,12 @@ namespace Vexillum.Core
             aldria.Units[S] = Special(UnitClass.Picchieri, new UnitStats
             {
                 RegimentSize = 200, Health = 135f, MeleeDamage = 15f, MeleeInterval = 1.3f, MeleeRange = 2.4f,
-                Speed = 3.1f, BonusVsCavalry = 1.8f, MoraleMax = 95f, RecruitTime = 40f,
+                Speed = 3.1f, BonusVsCavalry = 1.8f, RecruitTime = 40f,
                 CostFood = 210f, CostWood = 50f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             aldria.SpecialDescription = "Uomini d'arme con alabarda: buoni contro fanteria e cavalleria.";
             aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.15f;
             aldria.UpkeepMultiplier = 0.85f;
-            aldria.MoraleRecovery = 1.3f;
             aldria.AiComposition = new[] { 0.25f, 0.20f, 0.20f, 0.15f, 0.20f };
 
             return new[] { grifone, comuni, selva, aldria };

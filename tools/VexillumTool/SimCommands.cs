@@ -1,0 +1,431 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Vexillum.Core;
+using Vexillum.Core.Replay;
+using Vexillum.Core.Sim;
+
+namespace VexillumTool
+{
+    /// <summary>Comandi che usano il simulatore headless: replay di una partita e campagne di bilanciamento.</summary>
+    static class SimCommands
+    {
+        static readonly string[] Colors = { "#3f7be0", "#d9483b", "#3faa5a", "#d6a020" };
+        static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
+        static bool Verbose;
+
+        static string Arg(string[] args, string name, string def)
+        {
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == name) return args[i + 1];
+            return def;
+        }
+
+        static bool Flag(string[] args, string name)
+        {
+            foreach (var a in args) if (a == name) return true;
+            return false;
+        }
+
+        // ───────────────────────── sample ─────────────────────────
+
+        public static int Sample(string[] args)
+        {
+            string output = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : "esempio.vxr";
+            var civs = Arg(args, "--civs", Civilizations.Grifone + "," + Civilizations.Selvascura).Split(',');
+            bool battle = Flag(args, "--battle");
+            var settings = new SimSettings
+            {
+                Seed = int.Parse(Arg(args, "--seed", "7"), Ci),
+                CivA = civs[0], CivB = civs[1], BattleMode = battle,
+                BattleRegiments = int.Parse(Arg(args, "--regiments", "24"), Ci),
+                MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "900"), Ci),
+                RecordEvents = true,
+            };
+            Verbose = Flag(args, "--log");
+            var res = RunRecorded(settings, output);
+            Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}");
+            return 0;
+        }
+
+        /// <summary>Esegue una partita scrivendo il replay (un campione ogni mezzo secondo di gioco).</summary>
+        public static SimResult RunRecorded(SimSettings settings, string path)
+        {
+            settings.RecordEvents = true;
+            var match = new SimMatch(settings);
+            var teams = new[]
+            {
+                new ReplayTeamInfo { Name = "Squadra A", CivId = settings.CivA, Color = Colors[0], IsAI = true },
+                new ReplayTeamInfo { Name = "Squadra B", CivId = settings.CivB, Color = Colors[1], IsAI = true },
+            };
+            string header = ReplayHeader.Build(match.Map, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc));
+            var frame = new ReplayFrame();
+            float nextSample = 0f;
+            using (var fs = File.Create(path))
+            using (var writer = new ReplayWriter(fs, header, GameRules.ReplaySegmentSeconds, ownsStream: false))
+            {
+                while (!match.Over && match.Time < settings.MaxSeconds)
+                {
+                    match.Step();
+                    if (Verbose && match.StepCount % 300 == 0) Log(match);
+                    if (match.Time >= nextSample)
+                    {
+                        Drain(match, writer);
+                        match.FillFrame(frame);
+                        writer.WriteFrame(frame);
+                        nextSample += GameRules.ReplaySampleInterval;
+                    }
+                }
+                Drain(match, writer);
+                match.FillFrame(frame);
+                writer.WriteFrame(frame);
+                var res = match.BuildResult();
+                writer.Finish(ReplayHeader.BuildResult(res.Winner, res.Time, res.Reason));
+                Console.WriteLine($"Replay scritto: {path}  frame={writer.FramesWritten} segmenti={writer.SegmentsWritten} byte={writer.BytesWritten:N0}");
+                return res;
+            }
+        }
+
+        static void Log(SimMatch m)
+        {
+            var modes = new int[2, 3];
+            var regs = new int[2];
+            foreach (var r in m.Regiments) { modes[r.Team, (int)r.Mode]++; regs[r.Team]++; }
+            float minD = float.MaxValue; SimRegiment ra = null;
+            foreach (var r in m.Regiments) if (r.Team == 0) foreach (var e in m.Regiments) if (e.Team == 1) { float d = Vec2.Distance(r.Centroid, e.Centroid); if (d < minD) { minD = d; ra = r; } }
+            if (ra != null) Console.WriteLine($"     distanza minima tra eserciti {minD:F0} m; reggimento {ra.Id} {ra.Class} anchor=({ra.Anchor.X:F0},{ra.Anchor.Y:F0}) centroide=({ra.Centroid.X:F0},{ra.Centroid.Y:F0}) ordine={ra.Order.Active} dest=({ra.Order.Destination.X:F0},{ra.Order.Destination.Y:F0}) modo={ra.Mode}");
+            Console.WriteLine($"  t={m.Time,6:F0}s  soldati {m.Teams[0].Soldiers,5}/{m.Teams[1].Soldiers,5}  reggimenti {regs[0],3}/{regs[1],3}  " +
+                $"[fermo/marcia/comb.] A {modes[0, 0]}/{modes[0, 1]}/{modes[0, 2]}  B {modes[1, 0]}/{modes[1, 1]}/{modes[1, 2]}  tier {m.Teams[0].Tier}/{m.Teams[1].Tier}  " +
+                $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0}");
+        }
+
+        static void Drain(SimMatch match, ReplayWriter writer)
+        {
+            foreach (var e in match.Events) writer.AddEvent(e);
+            match.Events.Clear();
+        }
+
+        // ───────────────────────── balance ─────────────────────────
+
+        sealed class Game
+        {
+            public string Mode;
+            public int CivA, CivB;    // indici in Civilizations.All: A gioca come squadra 0, B come squadra 1
+            public int Seed;
+            public SimResult Result;
+        }
+
+        sealed class Tally
+        {
+            public int Games, Wins, Losses, Draws;
+        }
+
+        public static int Balance(string[] args)
+        {
+            string mode = Arg(args, "--mode", "both");
+            int seeds = int.Parse(Arg(args, "--games", "30"), Ci);
+            int threads = int.Parse(Arg(args, "--threads", Environment.ProcessorCount.ToString(Ci)), Ci);
+            int regiments = int.Parse(Arg(args, "--regiments", "24"), Ci);
+            string saveDir = Arg(args, "--save-dir", null);
+            string csv = Arg(args, "--csv", null);
+            int firstSeed = int.Parse(Arg(args, "--first-seed", "1000"), Ci);
+
+            var all = Civilizations.All;
+            var modes = new List<string>();
+            if (mode == "both" || mode == "battle") modes.Add("battle");
+            if (mode == "both" || mode == "campaign") modes.Add("campaign");
+
+            var games = new List<Game>();
+            foreach (var m in modes)
+                for (int a = 0; a < all.Length; a++)
+                    for (int b = a; b < all.Length; b++)
+                        for (int s = 0; s < seeds; s++)
+                        {
+                            int seed = firstSeed + s;
+                            games.Add(new Game { Mode = m, CivA = a, CivB = b, Seed = seed });
+                            if (a != b) games.Add(new Game { Mode = m, CivA = b, CivB = a, Seed = seed }); // stessa mappa a lati scambiati
+                        }
+
+            Console.WriteLine($"Partite: {games.Count}  (seed per accoppiamento: {seeds}, thread: {threads}, reggimenti in battaglia: {regiments})");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int done = 0;
+            Parallel.ForEach(games, new ParallelOptions { MaxDegreeOfParallelism = threads }, g =>
+            {
+                var st = new SimSettings
+                {
+                    Seed = g.Seed, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
+                    BattleMode = g.Mode == "battle", BattleRegiments = regiments,
+                    MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
+                };
+                g.Result = new SimMatch(st).Run();
+                int d = Interlocked.Increment(ref done);
+                if (d % 100 == 0) Console.Error.WriteLine($"  {d}/{games.Count}  ({clock.Elapsed.TotalSeconds:F0}s)");
+            });
+            Console.WriteLine($"Tempo di calcolo: {clock.Elapsed.TotalSeconds:F1}s ({games.Count / Math.Max(0.001, clock.Elapsed.TotalSeconds):F1} partite/s)");
+
+            foreach (var m in modes) Report(m, games, all);
+
+            if (csv != null)
+            {
+                var sb = new StringBuilder("mode,seed,civ_team0,civ_team1,winner,seconds,reason,soldiers0,soldiers1,regions0,regions1,tier0,tier1\n");
+                foreach (var g in games)
+                {
+                    var r = g.Result;
+                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.RegionsHeld[0]},{r.RegionsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]}\n");
+                }
+                File.WriteAllText(csv, sb.ToString());
+                Console.WriteLine("CSV: " + csv);
+            }
+
+            if (saveDir != null) SaveAnomalies(saveDir, games, all, regiments);
+            return 0;
+        }
+
+        static void Report(string mode, List<Game> games, CivDefinition[] all)
+        {
+            int n = all.Length;
+            var pair = new Tally[n, n];          // dal punto di vista di A (riga) contro B (colonna), qualunque lato
+            var civ = new Tally[n];
+            var side = new Tally[2];
+            for (int i = 0; i < n; i++) { civ[i] = new Tally(); for (int j = 0; j < n; j++) pair[i, j] = new Tally(); }
+            side[0] = new Tally(); side[1] = new Tally();
+            double sumTime = 0; int count = 0, timeouts = 0;
+            double[] teamsSold = new double[2];
+
+            foreach (var g in games)
+            {
+                if (g.Mode != mode) continue;
+                var r = g.Result;
+                count++; sumTime += r.Time;
+                if (r.TimedOut) timeouts++;
+                if (g.CivA != g.CivB)
+                {
+                    Add(pair[g.CivA, g.CivB], r.Winner == 0 ? 1 : r.Winner == 1 ? -1 : 0);
+                    Add(pair[g.CivB, g.CivA], r.Winner == 1 ? 1 : r.Winner == 0 ? -1 : 0);
+                    Add(civ[g.CivA], r.Winner == 0 ? 1 : r.Winner == 1 ? -1 : 0);
+                    Add(civ[g.CivB], r.Winner == 1 ? 1 : r.Winner == 0 ? -1 : 0);
+                }
+                Add(side[0], r.Winner == 0 ? 1 : r.Winner == 1 ? -1 : 0);
+                Add(side[1], r.Winner == 1 ? 1 : r.Winner == 0 ? -1 : 0);
+            }
+
+            Console.WriteLine();
+            Console.WriteLine($"══ Modalità: {(mode == "battle" ? "BATTAGLIA CAMPALE (tutte le unità, eserciti schierati)" : "PARTITA SUL TERRITORIO (economia, tier, cattura)")} ══");
+            Console.WriteLine($"Partite: {count}   durata media: {sumTime / Math.Max(1, count):F0}s   pareggi per tempo: {timeouts} ({100.0 * timeouts / Math.Max(1, count):F1}%)");
+            Console.WriteLine($"Vantaggio di lato (squadra 0 = angolo basso-sinistro): vittorie {Pct(side[0].Wins, side[0].Wins + side[0].Losses)} nelle partite decise");
+
+            Console.WriteLine();
+            Console.WriteLine("Vittorie in partite decise, civiltà contro civiltà (riga contro colonna, entrambi i lati):");
+            Console.Write("                         ");
+            for (int j = 0; j < n; j++) Console.Write($"{all[j].Id,12}");
+            Console.WriteLine();
+            for (int i = 0; i < n; i++)
+            {
+                Console.Write($"  {all[i].Id,-22}");
+                for (int j = 0; j < n; j++)
+                {
+                    var t = pair[i, j];
+                    if (i == j) { Console.Write($"{"—",12}"); continue; }
+                    Console.Write($"{Pct(t.Wins, t.Wins + t.Losses),12}");
+                }
+                Console.WriteLine();
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("Tasso di vittoria complessivo per civiltà (contro le altre tre; intervallo di confidenza al 95%):");
+            for (int i = 0; i < n; i++)
+            {
+                var t = civ[i];
+                int dec = t.Wins + t.Losses;
+                Wilson(t.Wins, dec, out double lo, out double hi);
+                string flag = lo > 0.55 ? "  ← FORTE" : hi < 0.45 ? "  ← DEBOLE" : "";
+                Console.WriteLine($"  {all[i].Id,-12} {Pct(t.Wins, dec),7}  [{lo * 100:F1}–{hi * 100:F1}]  su {dec} partite decise, {t.Draws} pareggi{flag}");
+            }
+
+            // Efficienza per classe: danno per reggimento e per risorsa spesa
+            Console.WriteLine();
+            Console.WriteLine("Efficienza per classe (media per reggimento reclutato; danno per 100 risorse di costo):");
+            Console.WriteLine($"  {"civiltà",-11} {"classe",-11} {"reggimenti",10} {"danno/regg.",12} {"morti/regg.",12} {"danno/100 ris.",15}");
+            for (int c = 0; c < n; c++)
+                for (int k = 0; k < UnitClasses.Count; k++)
+                {
+                    double dmg = 0, lost = 0; long raised = 0;
+                    foreach (var g in games)
+                    {
+                        if (g.Mode != mode) continue;
+                        for (int team = 0; team < 2; team++)
+                        {
+                            if ((team == 0 ? g.CivA : g.CivB) != c) continue;
+                            dmg += g.Result.Damage[team, k];
+                            lost += g.Result.SoldiersLost[team, k];
+                            raised += g.Result.RegimentsRaised[team, k];
+                        }
+                    }
+                    if (raised == 0) continue;
+                    var st = all[c].Stats((UnitClass)k);
+                    double cost = st.CostFood + st.CostWood + st.CostGold;
+                    Console.WriteLine($"  {all[c].Id,-11} {GameRules.ClassName((UnitClass)k),-11} {raised,10} {dmg / raised,12:F0} {lost / raised,12:F1} {dmg / raised / cost * 100,15:F0}");
+                }
+
+            if (mode == "campaign")
+            {
+                var tiers = new int[GameRules.MaxTier + 1];
+                int fin = 0;
+                foreach (var g in games)
+                    if (g.Mode == mode)
+                        for (int team = 0; team < 2; team++) { tiers[g.Result.FinalTier[team]]++; fin++; }
+                Console.WriteLine();
+                Console.Write("Tier finale raggiunto dalle squadre: ");
+                for (int t = 1; t <= GameRules.MaxTier; t++) Console.Write($"T{t} {100.0 * tiers[t] / Math.Max(1, fin):F0}%  ");
+                Console.WriteLine();
+            }
+        }
+
+        static void Add(Tally t, int outcome)
+        {
+            t.Games++;
+            if (outcome > 0) t.Wins++; else if (outcome < 0) t.Losses++; else t.Draws++;
+        }
+
+        static string Pct(int wins, int decided)
+        {
+            return decided == 0 ? "—" : (100.0 * wins / decided).ToString("F1", Ci) + "%";
+        }
+
+        static void Wilson(int wins, int n, out double lo, out double hi)
+        {
+            if (n == 0) { lo = 0; hi = 1; return; }
+            const double z = 1.96;
+            double p = (double)wins / n;
+            double den = 1 + z * z / n;
+            double centre = p + z * z / (2 * n);
+            double margin = z * Math.Sqrt(p * (1 - p) / n + z * z / (4.0 * n * n));
+            lo = (centre - margin) / den;
+            hi = (centre + margin) / den;
+        }
+
+        /// <summary>Per gli accoppiamenti più sbilanciati o con pareggi per tempo, rigioca una partita registrandola.</summary>
+        static void SaveAnomalies(string dir, List<Game> games, CivDefinition[] all, int regiments)
+        {
+            Directory.CreateDirectory(dir);
+            var seen = new HashSet<string>();
+            int saved = 0;
+            foreach (var g in games)
+            {
+                if (g.CivA == g.CivB || saved >= 8) continue;
+                string key = g.Mode + all[g.CivA].Id + all[g.CivB].Id;
+                if (seen.Contains(key)) continue;
+                int wins = 0, dec = 0, draws = 0;
+                foreach (var h in games)
+                {
+                    if (h.Mode != g.Mode || h.CivA != g.CivA || h.CivB != g.CivB) continue;
+                    if (h.Result.Winner == 0) { wins++; dec++; } else if (h.Result.Winner == 1) dec++; else draws++;
+                }
+                // squadra 0 = civiltà A: confronto con la stessa coppia a lati scambiati
+                int w2 = 0, d2 = 0;
+                foreach (var h in games)
+                {
+                    if (h.Mode != g.Mode || h.CivA != g.CivB || h.CivB != g.CivA) continue;
+                    if (h.Result.Winner == 1) { w2++; d2++; } else if (h.Result.Winner == 0) d2++;
+                }
+                double rate = (wins + w2) / Math.Max(1.0, dec + d2);
+                bool extreme = rate > 0.70 || rate < 0.30;
+                if (!extreme && draws == 0) continue;
+                seen.Add(key);
+                seen.Add(g.Mode + all[g.CivB].Id + all[g.CivA].Id);
+                string file = Path.Combine(dir, $"{g.Mode}_{all[g.CivA].Id}_contro_{all[g.CivB].Id}_seed{g.Seed}.vxr");
+                var st = new SimSettings
+                {
+                    Seed = g.Seed, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
+                    BattleMode = g.Mode == "battle", BattleRegiments = regiments,
+                    MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
+                };
+                RunRecorded(st, file);
+                saved++;
+            }
+            Console.WriteLine($"Replay salvati per ispezione: {saved} in {dir}");
+        }
+    }
+
+    /// <summary>Test del simulatore: determinismo, coerenza dei conteggi, fine partita, replay.</summary>
+    static class SimTests
+    {
+        public static void Run(Action<bool, string> check)
+        {
+            // Determinismo: stesso seme, stesso risultato
+            var a = new SimMatch(new SimSettings { Seed = 5, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, BattleMode = true, BattleRegiments = 8, MaxSeconds = 400f }).Run();
+            var b = new SimMatch(new SimSettings { Seed = 5, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, BattleMode = true, BattleRegiments = 8, MaxSeconds = 400f }).Run();
+            check(a.Winner == b.Winner && Math.Abs(a.Time - b.Time) < 1e-4f && a.SoldiersLeft[0] == b.SoldiersLeft[0] && a.SoldiersLeft[1] == b.SoldiersLeft[1], "simulatore deterministico a parità di seme");
+            check(!a.TimedOut && a.Winner >= 0, "battaglia campale: finisce con un vincitore senza morale");
+
+            // Senza morale: un reggimento combatte finché non è annientato, quindi chi vince ha ancora soldati e chi perde nessuno
+            int loser = 1 - a.Winner;
+            check(a.SoldiersLeft[a.Winner] > 0 && a.SoldiersLeft[loser] == 0, "battaglia campale: lo sconfitto è annientato");
+
+            // Coerenza: i soldati vivi sono la somma dei reggimenti; a metà battaglia
+            var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Selvascura, CivB = Civilizations.Aldria, BattleMode = true, BattleRegiments = 8 });
+            int initial = m.SoldierCount;
+            for (int i = 0; i < 400 && !m.Over; i++) m.Step();
+            int sum = 0;
+            foreach (var r in m.Regiments) sum += r.Alive;
+            check(sum == m.SoldierCount, "somma dei reggimenti = soldati vivi");
+            check(m.SoldierCount <= initial && m.SoldierCount > 0, "dopo 40 s i soldati non aumentano e l'esercito non è sparito");
+
+            // Partita sul territorio: l'economia produce, il municipio evolve, le fattorie si costruiscono
+            var c = new SimMatch(new SimSettings { Seed = 3, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 900f });
+            int farmsBuilt = 0;
+            while (!c.Over && c.Time < 900f) c.Step();
+            foreach (var reg in c.Regions) farmsBuilt += reg.Farms;
+            check(farmsBuilt > GameRules.StartFarms * 2 || c.Over, "partita sul territorio: l'IA costruisce fattorie");
+            check(c.Teams[0].Tier > 1 || c.Teams[1].Tier > 1 || c.Over, "partita sul territorio: almeno un municipio evolve");
+            var cr = c.BuildResult();
+            int raised = 0;
+            for (int t = 0; t < 2; t++) for (int k = 0; k < UnitClasses.Count; k++) raised += cr.RegimentsRaised[t, k];
+            check(raised > 10, "partita sul territorio: le squadre reclutano oltre l'esercito iniziale");
+
+            // Replay del simulatore: scrittura e rilettura
+            var settings = new SimSettings { Seed = 2, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, BattleMode = true, BattleRegiments = 6, RecordEvents = true };
+            var sim = new SimMatch(settings);
+            var ms = new MemoryStream();
+            var teams = new[]
+            {
+                new ReplayTeamInfo { Name = "A", CivId = settings.CivA, Color = "#3f7be0" },
+                new ReplayTeamInfo { Name = "B", CivId = settings.CivB, Color = "#d9483b", IsAI = true },
+            };
+            int frames = 0;
+            var frame = new ReplayFrame();
+            using (var w = new ReplayWriter(ms, ReplayHeader.Build(sim.Map, teams, "battaglia", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)), 5f, ownsStream: false))
+            {
+                for (int i = 0; i < 300; i++)
+                {
+                    sim.Step();
+                    if (i % 5 == 0)
+                    {
+                        foreach (var e in sim.Events) w.AddEvent(e);
+                        sim.Events.Clear();
+                        sim.FillFrame(frame);
+                        w.WriteFrame(frame);
+                        frames++;
+                    }
+                }
+                w.Finish(ReplayHeader.BuildResult(-1, sim.Time, "prova"));
+            }
+            var rd = ReplayReader.Open(ms.ToArray());
+            int readFrames = 0;
+            int lastSoldiers = -1;
+            foreach (var seg in rd.Segments)
+            {
+                var fl = new List<ReplayFrame>();
+                var el = new List<ReplayEvent>();
+                ReplayReader.DecodeSegment(seg, fl, el);
+                readFrames += fl.Count;
+                if (fl.Count > 0) lastSoldiers = fl[fl.Count - 1].Soldiers.Count;
+            }
+            check(readFrames == frames, "replay del simulatore: frame riletti = scritti");
+            check(lastSoldiers == sim.SoldierCount || lastSoldiers > 0, "replay del simulatore: soldati dell'ultimo frame");
+        }
+    }
+}

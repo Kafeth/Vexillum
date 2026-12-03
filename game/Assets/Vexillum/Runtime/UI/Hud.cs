@@ -345,14 +345,13 @@ namespace Vexillum.Runtime
                 string cls = reg.Class == UnitClass.Speciale ? "unità speciale, " + GameRules.ClassName(reg.Archetype) : GameRules.ClassName(reg.Class);
                 string txt = "<b>" + MatchContext.RegimentName(reg.Id) + "</b>  (" + cls + ", tier " + st.Tier + ")\n" +
                              "Soldati: " + reg.Alive + " / " + reg.MaxSoldiers + "\n" +
-                             "Morale: " + Mathf.RoundToInt(reg.Morale) + " / " + Mathf.RoundToInt(st.MoraleMax) + "   Stato: " + GameRules.ModeName(reg.Mode) + "\n" +
+                             "Stato: " + GameRules.ModeName(reg.Mode) + "\n" +
                              "Velocità " + st.Speed.ToString("0.0") + " m/s   Mischia " + st.MeleeDamage.ToString("0") + "/" + st.MeleeInterval.ToString("0.0") + " s" +
                              (st.IsRanged ? "\nTiro " + st.RangedDamage.ToString("0") + " a " + st.RangedRange.ToString("0") + " m" : "") +
                              (st.ChargeBonus > 0 ? "   Carica +" + st.ChargeBonus.ToString("0") : "") +
                              (st.BonusVsCavalry > 0 ? "   Anti-cavalleria +" + st.BonusVsCavalry.ToString("0") : "");
                 GUI.Label(new Rect(r.x + 10, r.y + 6, 380, 150), txt, _label);
                 DrawBar(new Rect(r.x + 10, r.y + 160, 380, 8), reg.Alive / (float)math.max(1, reg.MaxSoldiers), new Color(0.75f, 0.2f, 0.2f));
-                DrawBar(new Rect(r.x + 10, r.y + 172, 380, 8), reg.Morale / math.max(1f, st.MoraleMax), new Color(0.9f, 0.75f, 0.25f));
             }
             else
             {
@@ -439,7 +438,7 @@ namespace Vexillum.Runtime
                 if (reg.Alive <= 0) continue;
                 var p = MapToMini(reg.Centroid, map, inner);
                 float s = 2f + math.sqrt(reg.Alive) * 0.35f;
-                GUI.color = reg.Mode == RegimentMode.Rotta ? new Color(1, 1, 1, 0.8f) : Color.Lerp(MatchContext.TeamColor(reg.Team), Color.white, 0.25f);
+                GUI.color = Color.Lerp(MatchContext.TeamColor(reg.Team), Color.white, 0.25f);
                 GUI.DrawTexture(new Rect(p.x - s * 0.5f, p.y - s * 0.5f, s, s), _white);
             }
             GUI.color = Color.white;
@@ -520,13 +519,12 @@ namespace Vexillum.Runtime
                 "F: costruisci fattoria   T: evolvi il municipio\n\n" +
                 "<b>Regole</b>\n\n" +
                 "Le regioni si conquistano restando vicino al vessillo con almeno " + GameRules.CaptureMinSoldiers + " soldati e senza nemici.\n" +
-                "Producono solo se collegate alla capitale attraverso regioni proprie.\n" +
+                "Ogni regione posseduta produce.\n" +
                 "Risorse: cibo dalle fattorie (costruibili in ogni regione propria, distrutte se la regione cade),\n" +
                 "legno dalle segherie e oro dalle miniere (giacimenti infiniti da conquistare e tenere).\n" +
                 "Il municipio sblocca le unità: tier 1 fanteria e arcieri, 2 picchieri, 3 cavalleria, 4 unità speciale.\n" +
-                "Fuori dai rifornimenti il morale cala; senza cibo cala più in fretta.\n" +
-                "Sotto " + GameRules.RoutThreshold + " di morale un reggimento va in rotta.\n" +
-                "Vince chi prende la capitale nemica (in battaglia campale: chi annienta o mette in rotta l'esercito avversario).";
+                "Non c'è morale: un reggimento combatte finché non è annientato.\n" +
+                "Vince chi prende la capitale nemica (in battaglia campale: chi annienta l'esercito avversario).";
             GUI.Label(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20), t, _small);
         }
 

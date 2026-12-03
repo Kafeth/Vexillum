@@ -8,7 +8,7 @@ namespace Vexillum.Runtime
 {
     /// <summary>
     /// Territorio ed economia (pochi elementi, gestito, 5 volte al secondo):
-    /// cattura dei nodi, rete di rifornimento, produzione e mantenimento, reclutamento, condizioni di vittoria.
+    /// cattura dei nodi, produzione e mantenimento, reclutamento, condizioni di vittoria.
     /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(SoldierSystem))]
@@ -58,7 +58,7 @@ namespace Vexillum.Runtime
             for (int k = 0; k < regs.Length; k++)
             {
                 var r = regs[k];
-                if (r.Mode == RegimentMode.Rotta || r.Alive <= 0 || r.Team >= teamCount) continue;
+                if (r.Alive <= 0 || r.Team >= teamCount) continue;
                 for (int i = 0; i < nRegions; i++)
                 {
                     var p = regionData[byId[i]].Position;
@@ -115,27 +115,17 @@ namespace Vexillum.Runtime
                 regionData[idx] = rd;
             }
 
-            // Rete di rifornimento
+            // Proprietari e costruzione delle fattorie
             var owners = new int[nRegions];
             for (int i = 0; i < nRegions; i++)
             {
                 byte o = regionData[byId[i]].Owner;
                 owners[i] = o == ReplayFormat.NoTeam ? -1 : o;
             }
-            var connected = new bool[teamCount][];
-            for (int t = 0; t < teamCount; t++)
-            {
-                connected[t] = new bool[nRegions];
-                MapGenerator.ComputeConnected(map, owners, t, connected[t]);
-            }
             for (int i = 0; i < nRegions; i++)
             {
                 int idx = byId[i];
                 var rd = regionData[idx];
-                bool c = owners[i] >= 0 && owners[i] < teamCount && connected[owners[i]][i];
-                if (c != rd.Connected) changed = true;
-                rd.Connected = c;
-                // Costruzione delle fattorie
                 if (rd.FarmBuildLeft > 0f && owners[i] >= 0)
                 {
                     rd.FarmBuildLeft -= step;
@@ -168,7 +158,7 @@ namespace Vexillum.Runtime
                 float pf = 0f, pw = 0f, pi = 0f;
                 for (int i = 0; i < nRegions; i++)
                 {
-                    if (owners[i] != t || !connected[t][i]) continue;
+                    if (owners[i] != t) continue;
                     var def = map.Regions[i];
                     GameRules.Production(def.Kind, def.CapitalOf == t, out float f, out float w, out float ir);
                     f += regionData[byId[i]].Farms * GameRules.FarmFood;
@@ -184,7 +174,7 @@ namespace Vexillum.Runtime
                     upkeep += regs[k].Alive * regStats[k].Value.UpkeepFood * regStats[k].UpkeepMul;
                     soldiers += regs[k].Alive;
                     regiments++;
-                    if (regs[k].Mode != RegimentMode.Rotta && regs[k].Alive > 0) active++;
+                    if (regs[k].Alive > 0) active++;
                 }
                 td.Food = math.max(0f, td.Food + (pf - upkeep) * step);
                 td.Wood += pw * step;
@@ -257,7 +247,7 @@ namespace Vexillum.Runtime
                     em.GetBuffer<GameEvent>(stateEntity).Add(new GameEvent { Time = gs.Time, Kind = ReplayEventKind.MatchEnded, Team = g.Winner });
                     MatchContext.Over = true;
                     MatchContext.Winner = alive == 1 ? last : -1;
-                    MatchContext.EndReason = gs.BattleMode ? "esercito nemico distrutto o in rotta" : "capitale conquistata";
+                    MatchContext.EndReason = gs.BattleMode ? "esercito nemico annientato" : "capitale conquistata";
                 }
             }
 

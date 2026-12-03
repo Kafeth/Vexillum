@@ -6,7 +6,7 @@ namespace Vexillum.Core.Replay
     /// <summary>Costanti del formato replay. Specifica completa in docs/REPLAY_FORMAT.md.</summary>
     public static class ReplayFormat
     {
-        public const ushort Version = 1;
+        public const ushort Version = 2;
         public const float CoordScale = 0.1f; // metri per unità di coordinata
         public const byte NoTeam = 0xFF;
         public const string FileExtension = ".vxr";
@@ -60,15 +60,15 @@ namespace Vexillum.Core.Replay
         public byte CapturingTeam;
         /// <summary>Avanzamento della cattura 0..255.</summary>
         public byte Progress;
-        /// <summary>bit0: collegata alla capitale del proprietario; bit1–3: fattorie (0–7); bit4: fattoria in costruzione.</summary>
+        /// <summary>bit0–2: fattorie (0–7); bit3: fattoria in costruzione.</summary>
         public byte Flags;
 
-        public static byte MakeFlags(bool connected, int farms, bool building)
+        public static byte MakeFlags(int farms, bool building)
         {
-            return (byte)((connected ? 1 : 0) | ((farms & 7) << 1) | (building ? 0x10 : 0));
+            return (byte)((farms & 7) | (building ? 0x08 : 0));
         }
 
-        public int Farms { get { return (Flags >> 1) & 7; } }
+        public int Farms { get { return Flags & 7; } }
     }
 
     public struct TeamSample
@@ -91,8 +91,6 @@ namespace Vexillum.Core.Replay
         public byte Team;
         public byte UnitClass;
         public byte Mode;
-        /// <summary>Morale 0..255 (= 0..100).</summary>
-        public byte Morale;
         public ushort Soldiers;
         public ushort MaxSoldiers;
         public short X, Z;
@@ -134,8 +132,7 @@ namespace Vexillum.Core.Replay
         RegionCaptured = 1,
         RegimentRaised = 2,
         RegimentDestroyed = 3,
-        RegimentRouted = 4,
-        RegimentRallied = 5,
+        // 4 e 5 erano rotta e riorganizzazione (morale, rimosso nella versione 2): numeri riservati, non riutilizzare.
         Volley = 6,
         MatchEnded = 7,
         Message = 8,
@@ -171,16 +168,6 @@ namespace Vexillum.Core.Replay
         public static ReplayEvent RegimentDestroyed(float time, ushort regiment, byte team)
         {
             return Make(time, ReplayEventKind.RegimentDestroyed, Lo(regiment), Hi(regiment), team);
-        }
-
-        public static ReplayEvent RegimentRouted(float time, ushort regiment)
-        {
-            return Make(time, ReplayEventKind.RegimentRouted, Lo(regiment), Hi(regiment));
-        }
-
-        public static ReplayEvent RegimentRallied(float time, ushort regiment)
-        {
-            return Make(time, ReplayEventKind.RegimentRallied, Lo(regiment), Hi(regiment));
         }
 
         public static ReplayEvent Volley(float time, ushort regiment, short x, short z, ushort arrows)

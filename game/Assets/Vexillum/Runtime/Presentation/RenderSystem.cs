@@ -124,7 +124,6 @@ namespace Vexillum.Runtime
 
             float scale = Mathf.Clamp(camHeight / 110f, 1f, 16f);
             var yaw = Quaternion.Euler(0f, camYaw, 0f);
-            var routed = Quaternion.Euler(0f, camYaw, 28f);
             var selected = MatchContext.Selection;
 
             for (int i = 0; i < regs.Length; i++)
@@ -132,8 +131,7 @@ namespace Vexillum.Runtime
                 var r = regs[i];
                 if (r.Alive <= 0 || r.Team >= 4) continue;
                 var pos = new Vector3(r.Centroid.x, 0f, r.Centroid.y);
-                var rot = r.Mode == RegimentMode.Rotta ? routed : yaw;
-                _bannerLists[r.Team * Classes + (int)r.Class].Add(Matrix4x4.TRS(pos, rot, Vector3.one * scale));
+                _bannerLists[r.Team * Classes + (int)r.Class].Add(Matrix4x4.TRS(pos, yaw, Vector3.one * scale));
 
                 if (selected.Contains(entities[i]))
                 {

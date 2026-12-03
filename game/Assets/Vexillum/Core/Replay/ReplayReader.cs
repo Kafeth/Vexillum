@@ -36,7 +36,7 @@ namespace Vexillum.Core.Replay
                 var magic = r.ReadBytes(4);
                 if (!BinaryUtil.TagEquals(magic, ReplayFormat.Magic)) throw new InvalidDataException("Non è un replay Vexillum");
                 reader.Version = r.ReadUInt16();
-                if (reader.Version > ReplayFormat.Version) throw new InvalidDataException("Versione del formato non supportata: " + reader.Version);
+                if (reader.Version != ReplayFormat.Version) throw new InvalidDataException("Versione del formato non supportata: " + reader.Version + " (attesa " + ReplayFormat.Version + ")");
                 r.ReadUInt16();
                 uint headerLen = r.ReadUInt32();
                 reader.HeaderJson = Encoding.UTF8.GetString(r.ReadBytes((int)headerLen));
@@ -132,7 +132,7 @@ namespace Vexillum.Core.Replay
             {
                 f.Regiments.Add(new RegimentSample
                 {
-                    Id = r.ReadUInt16(), Team = r.ReadByte(), UnitClass = r.ReadByte(), Mode = r.ReadByte(), Morale = r.ReadByte(),
+                    Id = r.ReadUInt16(), Team = r.ReadByte(), UnitClass = r.ReadByte(), Mode = r.ReadByte(),
                     Soldiers = r.ReadUInt16(), MaxSoldiers = r.ReadUInt16(), X = r.ReadInt16(), Z = r.ReadInt16(), Facing = r.ReadByte(),
                     TargetX = r.ReadInt16(), TargetZ = r.ReadInt16(),
                 });

@@ -28,7 +28,6 @@ namespace Vexillum.Core
         Fermo = 0,
         Marcia = 1,
         Combattimento = 2,
-        Rotta = 3,
     }
 
     /// <summary>Statistiche di una classe di unità per una civiltà, già con i modificatori applicati.</summary>
@@ -57,8 +56,6 @@ namespace Vexillum.Core
         public float RangedInterval;
         /// <summary>Dispersione del tiro come frazione della distanza.</summary>
         public float Spread;
-        /// <summary>Morale iniziale e massimo (0–100).</summary>
-        public float MoraleMax;
         /// <summary>Secondi di addestramento.</summary>
         public float RecruitTime;
         public float CostFood;

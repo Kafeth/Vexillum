@@ -60,7 +60,7 @@ namespace Vexillum.Runtime
                 {
                     Id = r.Id, Kind = r.Kind, Position = new float2(r.X, r.Z),
                     CapitalOf = r.CapitalOf >= 0 ? (byte)r.CapitalOf : ReplayFormat.NoTeam,
-                    Owner = owner, CapturingTeam = ReplayFormat.NoTeam, Progress = 0f, Connected = r.CapitalOf >= 0,
+                    Owner = owner, CapturingTeam = ReplayFormat.NoTeam, Progress = 0f,
                     FarmSlots = GameRules.FarmSlots(r.Kind, r.CapitalOf >= 0),
                     Farms = r.CapitalOf >= 0 ? GameRules.StartFarms : 0,
                 });
@@ -78,7 +78,7 @@ namespace Vexillum.Runtime
                     Team = (byte)t, CivIndex = (byte)Civilizations.IndexOf(civ.Id), IsAI = t != MatchContext.PlayerTeam,
                     Food = GameRules.StartFood, Wood = GameRules.StartWood, Gold = GameRules.StartGold,
                     FoodMul = civ.FoodProduction, WoodMul = civ.WoodProduction, GoldMul = civ.GoldProduction,
-                    UpkeepMul = civ.UpkeepMultiplier, MoraleRecovery = civ.MoraleRecovery,
+                    UpkeepMul = civ.UpkeepMultiplier,
                     CapitalRegion = cap.Id, CapitalPos = new float2(cap.X, cap.Z),
                     // In battaglia campale tutte le unità sono disponibili
                     Tier = s.BattleMode ? GameRules.MaxTier : GameRules.StartTier,
