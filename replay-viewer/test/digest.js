@@ -18,7 +18,7 @@ const R = require('../src/replay.js');
       let ts = 0;
       for (const t of f.teams) ts = (ts * 31 + Math.floor(t.food) + Math.floor(t.wood) + Math.floor(t.gold) + t.flags) % M;
       let gs = 0;
-      for (let i = 0; i < f.regions.owner.length; i++) gs = (gs * 31 + f.regions.owner[i] + f.regions.capturing[i] + f.regions.progress[i] + f.regions.flags[i]) % M;
+      for (const g of f.buildings) gs = (gs * 31 + g.id + g.team + g.kind + g.x + g.z + g.hp + g.flags) % M;
       out.push(`F ${f.time.toFixed(2)} ${s.count} ${sum} ${f.regiments.length} ${rs} ${ts} ${gs}`);
     }
     // stesso ordine del C#: eventi nell'ordine del file (il lettore JS li ordina per tempo, l'ordinamento è stabile)

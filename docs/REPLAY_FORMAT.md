@@ -36,16 +36,19 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
 
 ```json
 {
-  "format": "vexillum-replay", "formatVersion": 1,
+  "format": "vexillum-replay", "formatVersion": 3,
   "game": "Vexillum", "gameVersion": "0.1.0",
   "recordedAt": "2026-12-03T12:00:00Z",
   "mode": "partita | battaglia",
   "coordScale": 0.1, "sampleInterval": 0.5, "segmentSeconds": 10,
   "unitClasses": ["fanteria", "picchieri", "arcieri", "cavalleria", "speciale"],
   "regimentModes": ["fermo", "marcia", "combattimento"],
+  "buildingKinds": ["Municipio", "Fattoria", "Segheria", "Miniera"],
   "map": {
-    "seed": 7, "width": 1600, "height": 1600,
-    "regions": [ { "id": 0, "name": "Sassonero", "kind": "rocca", "x": -720.3, "z": -686.1, "capitalOf": 0, "neighbors": [1, 5] } ]
+    "id": "valle-del-falco", "name": "Valle del Falco", "size": 1400, "grid": 140, "mountainHeight": 45,
+    "heights": "<base64 di grid×grid valori i16 little-endian in decimetri, righe da z crescente, colonne da x crescente>",
+    "deposits": [ { "kind": "legno", "x": -610.0, "z": 110.0 } ],
+    "starts": [ { "team": 0, "x": -540.0, "z": 0.0 }, { "team": 1, "x": 540.0, "z": 0.0 } ]
   },
   "teams": [ { "id": 0, "name": "Giocatore", "civ": "grifone", "color": "#3f7be0", "ai": false } ],
   "civs": [ { "id": "grifone", "name": "Ordine del Grifone", "specialty": "Cavalleria", "units": [
@@ -56,27 +59,15 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
 
 `units` ha 5 voci per civiltà, nell'ordine di `unitClasses`. L'ultima è l'unità speciale (tier 4): `archetype` dice quale classe base usa per comportamento e aspetto.
 
-Le regioni sono le **celle di Voronoi** dei punti `(x, z)` dentro il rettangolo della mappa: un punto appartiene alla regione con il nodo più vicino. `kind` ∈ `villaggio` (terra fertile, 6 posti per fattorie), `segheria` (giacimento di legno), `miniera` (giacimento d'oro), `rocca`.
-
-## Contenuto di un segmento (dopo la decompressione)
-
-Sequenza di record: `u8 type`, `u32 length`, `length` byte. I tipi sconosciuti si saltano.
-
-| type | Record |
-|---|---|
-| 1 | Keyframe |
-| 2 | Delta frame (rispetto al frame precedente **dello stesso segmento**) |
-| 3 | Eventi |
-
-Ogni segmento che contiene frame inizia con un keyframe, quindi si può decodificare da solo (accesso casuale alla timeline).
+La mappa è un campo di altezze: il punto (x, z) cade nella cella `ix = floor((x + size/2) / cell)`, `iz = floor((z + size/2) / cell)` con `cell = size / grid`. Sono **impraticabili** le celle con altezza ≥ `mountainHeight` o pendenza ≥ 0,75 (differenze centrali). I giacimenti sono punti fissi; gli edifici compaiono nei frame.
 
 ### Frame (keyframe e delta)
 
 ```
 f32 time
-u16 regionCount
-  per regione:  u8 owner, u8 capturingTeam, u8 progress,
-                u8 flags (bit0–2 = fattorie costruite 0–7, bit3 = fattoria in costruzione)
+u16 buildingCount
+  per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera),
+                i16 x, i16 z, u8 hp (0–255 = 0–massimo), u8 flags (bit0 = in costruzione)
 u8  teamCount
   per squadra:  f32 food, f32 wood, f32 gold,
                 u8 flags (bit0 = eliminata, bit1–3 = tier del municipio 1–4, bit4 = evoluzione in corso)
@@ -115,7 +106,7 @@ per evento: f32 time, u8 kind, u8 payloadLength, payload
 
 | kind | Evento | Payload |
 |---|---|---|
-| 1 | Regione conquistata | `u16 region`, `u8 newOwner`, `u8 previousOwner` |
+| 1 | Edificio completato | `u16 building`, `u8 team`, `u8 kind` |
 | 2 | Reggimento reclutato | `u16 regiment`, `u8 team`, `u8 unitClass`, `u16 soldiers` |
 | 3 | Reggimento distrutto | `u16 regiment`, `u8 team` |
 | 4, 5 | *riservati* (erano rotta e riorganizzazione, rimossi con il morale nella versione 2) | — |
@@ -123,7 +114,8 @@ per evento: f32 time, u8 kind, u8 payloadLength, payload
 | 7 | Fine partita | `u8 winner` |
 | 8 | Messaggio | testo UTF-8 |
 | 9 | Municipio evoluto | `u8 team`, `u8 tier` |
-| 10 | Fattoria completata | `u16 region`, `u8 team`, `u8 farms` (totale nella regione) |
+| 10 | *riservato* (era «fattoria completata») | — |
+| 11 | Edificio distrutto | `u16 building`, `u8 team`, `u8 kind`, `u8 destroyerTeam` |
 
 `unitClass` (record e evento 2) vale 0–4: il 4 è l'unità speciale della civiltà della squadra.
 
@@ -140,5 +132,6 @@ Replay di esempio (`tools/VexillumTool sample`): 240 s, ~7.500 soldati, campiona
 
 ## Cronologia delle versioni
 
-- **2**: tolti il morale (campo `morale` dei reggimenti), la modalità `rotta`, gli eventi 4 e 5 e il bit «collegata» dei flag di regione (i flag delle fattorie scalano di un bit). I lettori rifiutano le versioni diverse dalla 2.
+- **3**: sistema libero. Le regioni spariscono: nei frame al loro posto c'è l'elenco degli edifici; l'intestazione descrive il terreno (altezze, giacimenti, basi); evento 1 = edificio completato, evento 10 riservato, nuovo evento 11 = edificio distrutto. I lettori rifiutano le versioni diverse dalla 3.
+- **2**: tolti il morale (campo `morale` dei reggimenti), la modalità `rotta`, gli eventi 4 e 5 e il bit «collegata» dei flag di regione (i flag delle fattorie scalano di un bit). 
 - **1**: prima versione (non rilasciata).

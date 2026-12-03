@@ -1,5 +1,5 @@
 /*
- * Lettore del formato replay Vexillum (.vxr), versione 2 — docs/REPLAY_FORMAT.md.
+ * Lettore del formato replay Vexillum (.vxr), versione 3 — docs/REPLAY_FORMAT.md.
  * Nessuna dipendenza: funziona nel browser (DecompressionStream) e in Node (zlib) per i test.
  */
 (function (root, factory) {
@@ -13,8 +13,8 @@
   const RECORD_KEYFRAME = 1, RECORD_DELTA = 2, RECORD_EVENTS = 3;
 
   const EVENT = {
-    RegionCaptured: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
-    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, FarmBuilt: 10,
+    BuildingCompleted: 1, RegimentRaised: 2, RegimentDestroyed: 3, /* 4 e 5 riservati (erano rotta e riorganizzazione) */
+    Volley: 6, MatchEnded: 7, Message: 8, TierReached: 9, /* 10 riservato */ BuildingDestroyed: 11,
   };
 
   class Cursor {
@@ -57,7 +57,7 @@
     const c = new Cursor(u8);
     if (u8.length < 12 || c.tag() !== MAGIC) throw new Error('Non è un replay Vexillum (.vxr)');
     const version = c.u16();
-    if (version !== 2) throw new Error('Versione del formato non supportata: ' + version + ' (attesa 2)');
+    if (version !== 3) throw new Error('Versione del formato non supportata: ' + version + ' (attesa 3)');
     c.u16();
     const headerLength = c.u32();
     const header = JSON.parse(utf8.decode(c.bytes(headerLength)));
@@ -91,13 +91,10 @@
 
   function readFrame(c, prev) {
     const time = c.f32();
-    const nr = c.u16();
-    const regions = { owner: new Uint8Array(nr), capturing: new Uint8Array(nr), progress: new Uint8Array(nr), flags: new Uint8Array(nr) };
-    for (let i = 0; i < nr; i++) {
-      regions.owner[i] = c.u8v();
-      regions.capturing[i] = c.u8v();
-      regions.progress[i] = c.u8v();
-      regions.flags[i] = c.u8v();
+    const nb = c.u16();
+    const buildings = [];
+    for (let i = 0; i < nb; i++) {
+      buildings.push({ id: c.u16(), team: c.u8v(), kind: c.u8v(), x: c.i16(), z: c.i16(), hp: c.u8v(), flags: c.u8v() });
     }
     const nt = c.u8v();
     const teams = [];
@@ -140,7 +137,7 @@
         }
       }
     }
-    return { time, regions, teams, regiments, soldiers: s };
+    return { time, buildings, teams, regiments, soldiers: s };
   }
 
   function decodeEvent(time, kind, pl) {
@@ -148,14 +145,14 @@
     const u16 = (o) => pl[o] | (pl[o + 1] << 8);
     const i16 = (o) => (u16(o) << 16) >> 16;
     switch (kind) {
-      case EVENT.RegionCaptured: e.region = u16(0); e.team = pl[2]; e.previous = pl[3]; break;
+      case EVENT.BuildingCompleted: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; break;
+      case EVENT.BuildingDestroyed: e.building = u16(0); e.team = pl[2]; e.bkind = pl[3]; e.destroyer = pl[4]; break;
       case EVENT.RegimentRaised: e.regiment = u16(0); e.team = pl[2]; e.unitClass = pl[3]; e.soldiers = u16(4); break;
       case EVENT.RegimentDestroyed: e.regiment = u16(0); e.team = pl[2]; break;
       case EVENT.Volley: e.regiment = u16(0); e.x = i16(2); e.z = i16(4); e.arrows = u16(6); break;
       case EVENT.MatchEnded: e.team = pl[0]; break;
       case EVENT.Message: e.text = utf8.decode(pl); break;
       case EVENT.TierReached: e.team = pl[0]; e.tier = pl[1]; break;
-      case EVENT.FarmBuilt: e.region = u16(0); e.team = pl[2]; e.farms = pl[3]; break;
     }
     return e;
   }

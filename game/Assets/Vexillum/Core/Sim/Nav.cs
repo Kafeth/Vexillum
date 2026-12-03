@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+
+namespace Vexillum.Core.Sim
+{
+    /// <summary>
+    /// Percorsi sul terreno: griglia di navigazione a celle da 20 m ricavata dalle zone impraticabili della mappa,
+    /// A* a 8 direzioni con costo che cresce con la pendenza, poi tracciato accorciato dove la linea retta è libera.
+    /// Un'istanza per partita (non è thread-safe).
+    /// </summary>
+    public sealed class NavGrid
+    {
+        public const float CellSize = 20f;
+
+        readonly TerrainMap _map;
+        readonly int _n;
+        readonly bool[] _blocked;
+        readonly float[] _g;
+        readonly int[] _parent;
+        readonly int[] _stamp;
+        int _gen;
+        readonly List<long> _heap = new List<long>();
+
+        public NavGrid(TerrainMap map)
+        {
+            _map = map;
+            _n = (int)Math.Round(map.Size / CellSize);
+            _blocked = new bool[_n * _n];
+            _g = new float[_n * _n];
+            _parent = new int[_n * _n];
+            _stamp = new int[_n * _n];
+            for (int z = 0; z < _n; z++)
+                for (int x = 0; x < _n; x++)
+                {
+                    float cx = Cx(x), cz = Cz(z);
+                    // La cella è chiusa se il centro o uno dei quattro punti a 6 m è impraticabile
+                    bool b = map.IsBlockedAt(cx, cz) || map.IsBlockedAt(cx - 6f, cz - 6f) || map.IsBlockedAt(cx + 6f, cz - 6f)
+                          || map.IsBlockedAt(cx - 6f, cz + 6f) || map.IsBlockedAt(cx + 6f, cz + 6f);
+                    _blocked[z * _n + x] = b;
+                }
+        }
+
+        float Cx(int x) { return -_map.Half + (x + 0.5f) * CellSize; }
+        float Cz(int z) { return -_map.Half + (z + 0.5f) * CellSize; }
+        int IX(float x) { return Math.Max(0, Math.Min(_n - 1, (int)Math.Floor((x + _map.Half) / CellSize))); }
+        int IZ(float z) { return Math.Max(0, Math.Min(_n - 1, (int)Math.Floor((z + _map.Half) / CellSize))); }
+
+        public bool IsBlockedCell(int x, int z) { return _blocked[z * _n + x]; }
+
+        /// <summary>true se il segmento non attraversa zone impraticabili.</summary>
+        public bool LineClear(Vec2 a, Vec2 b)
+        {
+            float len = Vec2.Distance(a, b);
+            int steps = Math.Max(1, (int)(len / 6f));
+            for (int i = 1; i <= steps; i++)
+            {
+                float t = (float)i / steps;
+                if (_map.IsBlockedAt(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Cella libera più vicina al punto (ricerca ad anelli).</summary>
+        void NearestFree(Vec2 p, out int fx, out int fz)
+        {
+            int cx = IX(p.X), cz = IZ(p.Y);
+            if (!_blocked[cz * _n + cx]) { fx = cx; fz = cz; return; }
+            for (int r = 1; r < _n; r++)
+            {
+                float best = float.MaxValue; fx = -1; fz = -1;
+                for (int dz = -r; dz <= r; dz++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                        int x = cx + dx, z = cz + dz;
+                        if (x < 0 || z < 0 || x >= _n || z >= _n || _blocked[z * _n + x]) continue;
+                        float d = (Cx(x) - p.X) * (Cx(x) - p.X) + (Cz(z) - p.Y) * (Cz(z) - p.Y);
+                        if (d < best) { best = d; fx = x; fz = z; }
+                    }
+                if (fx >= 0) return;
+            }
+            fx = cx; fz = cz;
+        }
+
+        void Push(float f, int node)
+        {
+            long key = ((long)BitConverter.SingleToInt32Bits(f) << 32) | (uint)node;
+            _heap.Add(key);
+            int i = _heap.Count - 1;
+            while (i > 0)
+            {
+                int p = (i - 1) / 2;
+                if (_heap[p] <= _heap[i]) break;
+                long t = _heap[p]; _heap[p] = _heap[i]; _heap[i] = t;
+                i = p;
+            }
+        }
+
+        int Pop(out float f)
+        {
+            long top = _heap[0];
+            long last = _heap[_heap.Count - 1];
+            _heap.RemoveAt(_heap.Count - 1);
+            if (_heap.Count > 0)
+            {
+                _heap[0] = last;
+                int i = 0;
+                while (true)
+                {
+                    int l = i * 2 + 1, r = l + 1, m = i;
+                    if (l < _heap.Count && _heap[l] < _heap[m]) m = l;
+                    if (r < _heap.Count && _heap[r] < _heap[m]) m = r;
+                    if (m == i) break;
+                    long t = _heap[m]; _heap[m] = _heap[i]; _heap[i] = t;
+                    i = m;
+                }
+            }
+            f = BitConverter.Int32BitsToSingle((int)(top >> 32));
+            return (int)(top & 0xFFFFFFFF);
+        }
+
+        /// <summary>
+        /// Percorso da <paramref name="from"/> a <paramref name="to"/> come elenco di punti da raggiungere in ordine
+        /// (l'ultimo è la destinazione, spostata sul punto libero più vicino se cade in una zona impraticabile).
+        /// </summary>
+        public List<Vec2> FindPath(Vec2 from, Vec2 to)
+        {
+            var path = new List<Vec2>();
+            int tx, tz;
+            NearestFree(to, out tx, out tz);
+            var goal = _blocked[IZ(to.Y) * _n + IX(to.X)] ? new Vec2(Cx(tx), Cz(tz)) : to;
+            if (LineClear(from, goal)) { path.Add(goal); return path; }
+
+            int sx, sz;
+            NearestFree(from, out sx, out sz);
+            int start = sz * _n + sx, end = tz * _n + tx;
+            _gen++;
+            _heap.Clear();
+            _g[start] = 0f; _parent[start] = -1; _stamp[start] = _gen;
+            Push(Heuristic(sx, sz, tx, tz), start);
+            bool found = false;
+            while (_heap.Count > 0)
+            {
+                int cur = Pop(out float fcur);
+                int cx = cur % _n, cz = cur / _n;
+                if (cur == end) { found = true; break; }
+                if (fcur - Heuristic(cx, cz, tx, tz) > _g[cur] + 1e-3f) continue; // voce superata
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+                        int x = cx + dx, z = cz + dz;
+                        if (x < 0 || z < 0 || x >= _n || z >= _n || _blocked[z * _n + x]) continue;
+                        // Niente angoli tagliati attraverso le montagne
+                        if (dx != 0 && dz != 0 && (_blocked[cz * _n + x] || _blocked[z * _n + cx])) continue;
+                        float step = (dx != 0 && dz != 0) ? 1.4142f : 1f;
+                        float dh = _map.HeightAt(Cx(x), Cz(z)) - _map.HeightAt(Cx(cx), Cz(cz));
+                        float grade = Math.Abs(dh) / (CellSize * step);
+                        float cost = step * (1f + 2.5f * grade);
+                        int nb = z * _n + x;
+                        float ng = _g[cur] + cost;
+                        if (_stamp[nb] == _gen && _g[nb] <= ng) continue;
+                        _stamp[nb] = _gen; _g[nb] = ng; _parent[nb] = cur;
+                        Push(ng + Heuristic(x, z, tx, tz), nb);
+                    }
+            }
+            if (!found) { path.Add(goal); return path; } // irraggiungibile: ci prova in linea retta
+
+            var cells = new List<Vec2>();
+            for (int c = end; c >= 0; c = _parent[c]) cells.Add(new Vec2(Cx(c % _n), Cz(c / _n)));
+            cells.Reverse();
+            cells.Add(goal);
+
+            // Accorcia: da ogni punto salta al più lontano raggiungibile in linea retta
+            var cur2 = from;
+            int i0 = 0;
+            while (i0 < cells.Count)
+            {
+                int far = i0;
+                for (int k = cells.Count - 1; k > i0; k--)
+                    if (LineClear(cur2, cells[k])) { far = k; break; }
+                path.Add(cells[far]);
+                cur2 = cells[far];
+                i0 = far + 1;
+            }
+            return path;
+        }
+
+        static float Heuristic(int x, int z, int tx, int tz)
+        {
+            int dx = Math.Abs(x - tx), dz = Math.Abs(z - tz);
+            return Math.Max(dx, dz) + 0.4142f * Math.Min(dx, dz);
+        }
+    }
+}

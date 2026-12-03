@@ -19,7 +19,7 @@ namespace Vexillum.Core.Replay
     {
         public const string GameVersion = "0.1.0";
 
-        public static string Build(MapDefinition map, ReplayTeamInfo[] teams, string mode, DateTime recordedAtUtc,
+        public static string Build(TerrainMap map, ReplayTeamInfo[] teams, string mode, DateTime recordedAtUtc,
             float sampleInterval = GameRules.ReplaySampleInterval, float segmentSeconds = GameRules.ReplaySegmentSeconds)
         {
             var j = new JsonBuilder();
@@ -41,23 +41,38 @@ namespace Vexillum.Core.Replay
             for (int i = 0; i < 3; i++) j.Value(GameRules.ModeName((RegimentMode)i));
             j.EndArray();
 
+            j.Key("buildingKinds"); j.BeginArray();
+            for (int i = 0; i < 4; i++) j.Value(GameRules.BuildingName((BuildingKind)i));
+            j.EndArray();
+
             j.Key("map"); j.BeginObject();
-            j.Prop("seed", map.Seed);
-            j.Prop("width", map.Width);
-            j.Prop("height", map.Height);
-            j.Key("regions"); j.BeginArray();
-            foreach (var r in map.Regions)
+            j.Prop("id", map.Id);
+            j.Prop("name", map.Name);
+            j.Prop("size", map.Size);
+            j.Prop("grid", map.Grid);
+            j.Prop("mountainHeight", GameRules.MountainHeight);
+            // Altezze in decimetri, i16 little-endian, righe da z crescente, in base64
+            var hs = map.HeightsDecimeters();
+            var bytes = new byte[hs.Length * 2];
+            for (int i = 0; i < hs.Length; i++) { bytes[i * 2] = (byte)(hs[i] & 0xFF); bytes[i * 2 + 1] = (byte)((hs[i] >> 8) & 0xFF); }
+            j.Prop("heights", Convert.ToBase64String(bytes));
+            j.Key("deposits"); j.BeginArray();
+            foreach (var d in map.Deposits)
             {
                 j.BeginObject();
-                j.Prop("id", r.Id);
-                j.Prop("name", r.Name);
-                j.Prop("kind", GameRules.KindName(r.Kind));
-                j.Prop("x", r.X);
-                j.Prop("z", r.Z);
-                j.Prop("capitalOf", r.CapitalOf);
-                j.Key("neighbors"); j.BeginArray();
-                foreach (int nb in r.Neighbors) j.Value(nb);
-                j.EndArray();
+                j.Prop("kind", GameRules.DepositName(d.Kind));
+                j.Prop("x", d.X);
+                j.Prop("z", d.Z);
+                j.EndObject();
+            }
+            j.EndArray();
+            j.Key("starts"); j.BeginArray();
+            for (int t = 0; t < 2; t++)
+            {
+                j.BeginObject();
+                j.Prop("team", t);
+                j.Prop("x", map.StartX[t]);
+                j.Prop("z", map.StartZ[t]);
                 j.EndObject();
             }
             j.EndArray();

@@ -1,53 +1,79 @@
 namespace Vexillum.Core
 {
-    /// <summary>
-    /// Tipo di nodo di una regione. Il nome in minuscolo è usato nel formato replay.
-    /// Segheria e miniera (d'oro) sono giacimenti infiniti da conquistare e tenere;
-    /// il villaggio è terra fertile con molti posti per le fattorie.
-    /// </summary>
-    public enum RegionKind : byte
+    /// <summary>Tipo di edificio. Il valore numerico è usato nel formato replay: non cambiarlo.</summary>
+    public enum BuildingKind : byte
     {
-        Villaggio = 0,
-        Segheria = 1,
-        Miniera = 2,
-        Rocca = 3,
+        /// <summary>Edificio principale: uno per squadra, si evolve di tier. Se cade, la squadra perde.</summary>
+        Municipio = 0,
+        /// <summary>Produce cibo, costruibile quasi ovunque.</summary>
+        Fattoria = 1,
+        /// <summary>Estrattore di legno, solo su un giacimento di legno.</summary>
+        Segheria = 2,
+        /// <summary>Estrattore d'oro, solo su un giacimento d'oro.</summary>
+        Miniera = 3,
+    }
+
+    /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
+    public enum DepositKind : byte
+    {
+        Legno = 0,
+        Oro = 1,
     }
 
     /// <summary>Costanti di gioco del prototipo (GDD sezioni 4–6). Da bilanciare.</summary>
     public static class GameRules
     {
-        public const float MapSize = 1600f;
-        public const int RegionGrid = 5;
-
-        // Cattura dei nodi
-        public const float CaptureRadius = 45f;
-        public const float CaptureTimeNeutral = 12f;
-        public const float CaptureTimeEnemy = 25f;
-        /// <summary>Soldati minimi entro il raggio per far avanzare la cattura.</summary>
-        public const int CaptureMinSoldiers = 20;
-
-        // Economia: tre risorse. Il cibo viene dalle fattorie (costruibili in qualunque regione propria),
-        // legno e oro dai giacimenti fissi della mappa.
+        // ───────── Economia: tre risorse ─────────
+        // Il cibo viene dalle fattorie (costruibili liberamente), legno e oro dai giacimenti fissi della mappa
+        // tramite estrattori da costruire e difendere.
         public const float StartFood = 600f;
         public const float StartWood = 400f;
         public const float StartGold = 300f;
-        public const float FarmCostWood = 60f;
-        public const float FarmBuildTime = 15f;
-        /// <summary>Cibo al secondo prodotto da una fattoria in una regione collegata.</summary>
-        public const float FarmFood = 1.5f;
-        /// <summary>Fattorie già pronte nella capitale a inizio partita.</summary>
-        public const int StartFarms = 2;
 
-        // Municipio e tier
+        // Produzione di base del Municipio (al secondo)
+        public const float TownFood = 2f, TownWood = 1.5f, TownGold = 1f;
+
+        // ───────── Edifici ─────────
+        public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
+        public const float MunicipioRadius = 14f, BuildingRadius = 5f;
+        public const float FarmCostWood = 60f, FarmBuildTime = 15f, FarmFood = 1.5f;
+        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 3f;
+        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 2f;
+        /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
+        public const int MaxFarms = 24;
+        /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
+        public const float BuildingSpacing = 11f;
+        /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
+        public const float BuilderRadius = 45f;
+        public const int BuilderMinSoldiers = 20;
+        /// <summary>Le fattorie vicino al proprio Municipio completato (m) non richiedono presenza di truppe.</summary>
+        public const float FarmSafeRadius = 110f;
+        /// <summary>Un edificio in costruzione parte da questa frazione dei punti vita e cresce fino al massimo.</summary>
+        public const float BuildingStartHpFraction = 0.35f;
+        /// <summary>Le armi in mischia fanno questa frazione del danno contro gli edifici, le frecce molto meno.</summary>
+        public const float BuildingMeleeFactor = 0.5f, BuildingArrowFactor = 0.15f;
+        /// <summary>Distanza dal bordo di un edificio oltre la quale un reggimento non lo attacca da solo (m).</summary>
+        public const float BuildingEngageDistance = 25f;
+
+        // ───────── Terreno ─────────
+        /// <summary>Altezza (m) da cui un punto è montagna impraticabile.</summary>
+        public const float MountainHeight = 45f;
+        /// <summary>Pendenza (dislivello su distanza) da cui il terreno è impraticabile.</summary>
+        public const float CliffGrade = 0.75f;
+        /// <summary>Vantaggio d'altura: ±15% di danno ogni 10 m di dislivello, fino a ±15%.</summary>
+        public const float HeightAdvantagePer10m = 0.15f;
+        public const float HeightAdvantageMax = 0.15f;
+
+        // ───────── Municipio e tier ─────────
         public const int StartTier = 1;
         public const int MaxTier = 4;
 
-        // Combattimento
+        // ───────── Combattimento ─────────
         public const float EngageDistance = 45f;
         public const float SoldierSpacing = 1.4f;
         public const float CavalrySpacing = 2.6f;
 
-        // Replay
+        // ───────── Replay ─────────
         public const float ReplaySampleInterval = 0.5f;
         public const float ReplaySegmentSeconds = 10f;
 
@@ -90,43 +116,43 @@ namespace Vexillum.Core
             }
         }
 
-        /// <summary>
-        /// Produzione al secondo del nodo di una regione, fattorie escluse: cibo, legno, oro.
-        /// Il cibo dei nodi è solo quello di base della capitale; il resto viene dalle fattorie.
-        /// </summary>
-        public static void Production(RegionKind kind, bool capital, out float food, out float wood, out float gold)
+        public static float BuildingMaxHp(BuildingKind k)
         {
-            if (capital)
+            switch (k)
             {
-                food = 2f; wood = 1.5f; gold = 1f;
-                return;
-            }
-            switch (kind)
-            {
-                case RegionKind.Segheria: food = 0f; wood = 3f; gold = 0f; break;
-                case RegionKind.Miniera: food = 0f; wood = 0f; gold = 2f; break;
-                case RegionKind.Rocca: food = 0f; wood = 1f; gold = 1f; break;
-                default: food = 0f; wood = 0f; gold = 0f; break;
+                case BuildingKind.Municipio: return MunicipioHp;
+                case BuildingKind.Fattoria: return FattoriaHp;
+                case BuildingKind.Segheria: return SegheriaHp;
+                default: return MineHp;
             }
         }
 
-        /// <summary>Posti per fattorie in una regione.</summary>
-        public static int FarmSlots(RegionKind kind, bool capital)
-        {
-            if (capital) return 4;
-            return kind == RegionKind.Villaggio ? 6 : 2;
-        }
+        public static float BuildingRadiusOf(BuildingKind k) { return k == BuildingKind.Municipio ? MunicipioRadius : BuildingRadius; }
 
-        public static string KindName(RegionKind kind)
+        /// <summary>Costo in legno e durata di costruzione (il Municipio non si costruisce: esiste dall'inizio).</summary>
+        public static void BuildingCost(BuildingKind k, out float wood, out float seconds)
         {
-            switch (kind)
+            switch (k)
             {
-                case RegionKind.Villaggio: return "villaggio";
-                case RegionKind.Segheria: return "segheria";
-                case RegionKind.Miniera: return "miniera";
-                default: return "rocca";
+                case BuildingKind.Fattoria: wood = FarmCostWood; seconds = FarmBuildTime; break;
+                case BuildingKind.Segheria: wood = SawmillCostWood; seconds = SawmillBuildTime; break;
+                case BuildingKind.Miniera: wood = MineCostWood; seconds = MineBuildTime; break;
+                default: wood = 0f; seconds = 0f; break;
             }
         }
+
+        public static string BuildingName(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Municipio: return "municipio";
+                case BuildingKind.Fattoria: return "fattoria";
+                case BuildingKind.Segheria: return "segheria";
+                default: return "miniera";
+            }
+        }
+
+        public static string DepositName(DepositKind k) { return k == DepositKind.Legno ? "legno" : "oro"; }
 
         public static string ClassName(UnitClass c)
         {

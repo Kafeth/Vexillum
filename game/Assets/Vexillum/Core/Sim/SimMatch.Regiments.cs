@@ -6,15 +6,60 @@ namespace Vexillum.Core.Sim
 {
     public sealed partial class SimMatch
     {
+        /// <summary>Fattore di velocità in salita o discesa: lungo la pendenza (dh/dm) la salita rallenta, la discesa accelera un po'.</summary>
+        float SlopeFactor(float x, float z, float dirX, float dirZ)
+        {
+            Map.GradientAt(x, z, out float gx, out float gz);
+            float slope = gx * dirX + gz * dirZ;
+            float f = 1f - 1.5f * slope;
+            return f < 0.4f ? 0.4f : (f > 1.2f ? 1.2f : f);
+        }
+
+        /// <summary>Moltiplicatore di danno per dislivello: +15% al massimo da sopra, −15% da sotto (10 m = ±15%).</summary>
+        float HeightMul(Vec2 attacker, Vec2 target)
+        {
+            float dh = Map.HeightAt(attacker.X, attacker.Y) - Map.HeightAt(target.X, target.Y);
+            float m = dh / 10f * GameRules.HeightAdvantagePer10m;
+            if (m > GameRules.HeightAdvantageMax) m = GameRules.HeightAdvantageMax;
+            else if (m < -GameRules.HeightAdvantageMax) m = -GameRules.HeightAdvantageMax;
+            return 1f + m;
+        }
+
+        /// <summary>Muove l'ancora verso <paramref name="goal"/> lungo un percorso che evita le zone impraticabili.</summary>
+        void StepAnchor(SimRegiment r, Vec2 goal, float speed, float dt)
+        {
+            r.PathTimer -= dt;
+            if (r.Path == null || r.PathTimer <= 0f || Vec2.Distance(r.PathGoal, goal) > 25f)
+            {
+                r.PathGoal = goal;
+                r.PathTimer = 3f;
+                r.PathIndex = 0;
+                if (Nav.LineClear(r.Anchor, goal))
+                {
+                    if (r.Path == null) r.Path = new List<Vec2>(); else r.Path.Clear();
+                    r.Path.Add(goal);
+                }
+                else r.Path = Nav.FindPath(r.Anchor, goal);
+            }
+            if (r.PathIndex >= r.Path.Count) return;
+            var wp = r.Path[r.PathIndex];
+            var delta = wp - r.Anchor;
+            float dist = delta.Length;
+            if (dist < 0.05f) { r.PathIndex++; return; }
+            var dir = delta / dist;
+            float move = speed * SlopeFactor(r.Anchor.X, r.Anchor.Y, dir.X, dir.Y) * dt;
+            if (move >= dist) { r.Anchor = wp; r.PathIndex++; }
+            else r.Anchor += dir * move;
+        }
+
         /// <summary>
-        /// Logica dei reggimenti: conteggi e baricentri, scelta del nemico, movimento dell'ancora della formazione
-        /// e ritmo delle salve. Senza morale: un reggimento combatte finché non è annientato.
+        /// Logica dei reggimenti: conteggi e baricentri, scelta del bersaglio (reggimento o edificio), movimento
+        /// dell'ancora lungo il percorso e ritmo delle salve. Senza morale: si combatte finché non si è annientati.
         /// </summary>
         void RegimentUpdate(float dt)
         {
             int n = Regiments.Count;
 
-            // 1) Conteggi e baricentri dai soldati
             for (int i = 0; i < n; i++)
             {
                 var r = Regiments[i];
@@ -25,7 +70,6 @@ namespace Vexillum.Core.Sim
 
             bool anyDestroyed = false;
 
-            // 2) Decisioni
             for (int i = 0; i < n; i++)
             {
                 var r = Regiments[i];
@@ -56,43 +100,70 @@ namespace Vexillum.Core.Sim
                 r.EnemyPos = nearest != null ? nearest.Centroid : r.Centroid;
                 r.EnemyDistance = nearestDist;
 
-                // Bersaglio esplicito
-                SimRegiment target = null;
-                if (o.Active && o.Target != null)
+                // Edificio nemico più vicino (distanza dal bordo)
+                SimBuilding nearB = null;
+                float nearBDist = float.MaxValue;
+                foreach (var b in Buildings)
                 {
-                    if (!o.Target.Destroyed && o.Target.Alive > 0) { target = o.Target; o.Destination = target.Centroid; }
-                    else { o.Active = false; o.Target = null; }
+                    if (b.Team == r.Team || b.Destroyed) continue;
+                    float d = Vec2.Distance(b.Pos, r.Centroid) - b.Radius;
+                    if (d < nearBDist) { nearBDist = d; nearB = b; }
+                }
+                r.EnemyBuilding = null;
+
+                // Bersaglio esplicito
+                bool hasT = false, tBuilding = false;
+                Vec2 tPos = Vec2.Zero;
+                float tRad = 0f;
+                if (o.Active)
+                {
+                    if (o.Target != null)
+                    {
+                        if (!o.Target.Destroyed && o.Target.Alive > 0) { hasT = true; tPos = o.Target.Centroid; o.Destination = tPos; }
+                        else { o.Active = false; o.Target = null; }
+                    }
+                    else if (o.TargetBuilding != null)
+                    {
+                        if (!o.TargetBuilding.Destroyed) { hasT = true; tBuilding = true; tPos = o.TargetBuilding.Pos; tRad = o.TargetBuilding.Radius; }
+                        else { o.Active = false; o.TargetBuilding = null; }
+                    }
                 }
 
                 bool ranged = st.RangedDamage > 0f;
                 float speed = st.Speed;
                 Vec2 moveTo = r.Anchor;
                 Vec2 wantFacing = r.Facing;
-                bool fireVolley = false;
+                bool fireVolley = false, steer = false;
                 Vec2 volleyAt = Vec2.Zero;
                 float volleyDist = 0f;
 
                 bool contact = nearestDist < 14f;
                 float range = st.RangedRange * 0.95f;
-                if (target != null)
+                if (hasT)
                 {
-                    float td = Vec2.Distance(target.Centroid, r.Centroid);
+                    float td = Vec2.Distance(tPos, r.Centroid) - tRad;
+                    var toT = Vec2.NormalizeSafe(tPos - r.Centroid, r.Facing);
+                    float melee = ranged ? 14f : (tBuilding ? GameRules.BuildingEngageDistance : GameRules.EngageDistance);
                     if (ranged && td <= range && td > 14f)
                     {
                         r.Mode = RegimentMode.Combattimento;
-                        fireVolley = true; volleyAt = target.Centroid; volleyDist = td;
-                        wantFacing = Vec2.NormalizeSafe(volleyAt - r.Centroid, r.Facing);
+                        fireVolley = true; volleyAt = tPos; volleyDist = td + tRad;
+                        wantFacing = toT;
+                        if (tBuilding) r.EnemyBuilding = o.TargetBuilding;
                     }
-                    else if (td <= (ranged ? 14f : GameRules.EngageDistance))
+                    else if (td <= melee)
                     {
                         r.Mode = RegimentMode.Combattimento;
-                        moveTo = target.Centroid;
-                        wantFacing = Vec2.NormalizeSafe(moveTo - r.Centroid, r.Facing);
+                        moveTo = tPos - toT * tRad;
+                        steer = true;
+                        wantFacing = toT;
+                        if (tBuilding) r.EnemyBuilding = o.TargetBuilding;
                     }
                     else
                     {
                         r.Mode = RegimentMode.Marcia;
-                        moveTo = o.Destination;
+                        moveTo = tPos - toT * tRad;
+                        steer = true;
                         wantFacing = Vec2.NormalizeSafe(moveTo - r.Anchor, r.Facing);
                     }
                 }
@@ -100,6 +171,7 @@ namespace Vexillum.Core.Sim
                 {
                     r.Mode = RegimentMode.Marcia;
                     moveTo = o.Destination;
+                    steer = true;
                     if (o.SpeedLimit > 0f) speed = Math.Min(speed, o.SpeedLimit);
                     float remaining = Vec2.Distance(r.Anchor, o.Destination);
                     wantFacing = remaining > 3f ? Vec2.NormalizeSafe(o.Destination - r.Anchor, r.Facing) : r.Facing;
@@ -107,26 +179,37 @@ namespace Vexillum.Core.Sim
                     {
                         o.Active = false;
                         r.Mode = RegimentMode.Fermo;
+                        steer = false;
                         if (o.HasFacing) r.DesiredFacing = o.FinalFacing;
                     }
                 }
-                else if (nearest != null)
+                else if (nearest != null && (nearestDist <= (ranged ? range : GameRules.EngageDistance)))
                 {
-                    if (ranged && nearestDist <= range && nearestDist > 14f)
+                    if (ranged && nearestDist > 14f)
                     {
                         r.Mode = RegimentMode.Combattimento;
                         fireVolley = true; volleyAt = r.EnemyPos; volleyDist = nearestDist;
                         wantFacing = Vec2.NormalizeSafe(volleyAt - r.Centroid, r.Facing);
                     }
-                    else if (nearestDist <= (ranged ? 14f : GameRules.EngageDistance))
+                    else
                     {
                         r.Mode = RegimentMode.Combattimento;
                         moveTo = r.EnemyPos;
+                        steer = true;
                         wantFacing = Vec2.NormalizeSafe(moveTo - r.Centroid, r.Facing);
                     }
-                    else r.Mode = o.Active ? RegimentMode.Marcia : RegimentMode.Fermo;
                 }
-                else r.Mode = RegimentMode.Fermo;
+                else if (nearB != null && nearBDist <= (ranged ? range : GameRules.BuildingEngageDistance))
+                {
+                    // Nessun reggimento nemico a portata: attacca l'edificio vicino
+                    r.Mode = RegimentMode.Combattimento;
+                    r.EnemyBuilding = nearB;
+                    var toB = Vec2.NormalizeSafe(nearB.Pos - r.Centroid, r.Facing);
+                    wantFacing = toB;
+                    if (ranged && nearBDist > 14f) { fireVolley = true; volleyAt = nearB.Pos; volleyDist = nearBDist + nearB.Radius; }
+                    else { moveTo = nearB.Pos - toB * nearB.Radius; steer = true; }
+                }
+                else r.Mode = o.Active ? RegimentMode.Marcia : RegimentMode.Fermo;
 
                 // Salve di frecce
                 r.VolleyTimer -= dt;
@@ -140,21 +223,33 @@ namespace Vexillum.Core.Sim
                         Events.Add(ReplayEvent.Volley(Time, r.Id, ReplayFormat.ToCoord(volleyAt.X), ReplayFormat.ToCoord(volleyAt.Y), (ushort)Math.Min(r.Alive, 65535)));
                 }
 
-                // Movimento dell'ancora: non si allontana troppo dai soldati (la formazione non si sfilaccia)
-                Vec2 delta = moveTo - r.Anchor;
-                float dist = delta.Length;
+                // Movimento dell'ancora lungo il percorso; non si allontana troppo dai soldati
                 float lag = Vec2.Distance(r.Anchor, r.Centroid);
                 bool waitForTroops = lag > 10f && r.Mode != RegimentMode.Combattimento;
-                if (dist > 0.05f && !waitForTroops)
-                    r.Anchor += delta / dist * Math.Min(dist, speed * dt);
+                if (steer && !waitForTroops)
+                {
+                    if (r.Mode == RegimentMode.Combattimento)
+                    {
+                        // A contatto: movimento diretto, senza percorso
+                        var delta = moveTo - r.Anchor;
+                        float dist = delta.Length;
+                        if (dist > 0.05f)
+                        {
+                            var dir = delta / dist;
+                            float step = Math.Min(dist, speed * SlopeFactor(r.Anchor.X, r.Anchor.Y, dir.X, dir.Y) * dt);
+                            var np = r.Anchor + dir * step;
+                            if (!Map.IsBlockedAt(np.X, np.Y)) r.Anchor = np;
+                        }
+                        r.Path = null;
+                    }
+                    else StepAnchor(r, moveTo, speed, dt);
+                }
 
-                // Fronte
                 if (r.Mode == RegimentMode.Fermo) wantFacing = r.DesiredFacing;
                 else r.DesiredFacing = wantFacing;
                 float turnRate = r.Archetype == UnitClass.Cavalleria ? 1.6f : 0.9f;
                 r.Facing = Formation.RotateTowards(r.Facing, Vec2.NormalizeSafe(wantFacing, r.Facing), turnRate * dt);
 
-                // Ricompattamento dopo le perdite, fuori dalla mischia
                 if (r.Alive > 0 && r.Alive < r.FormationSize && r.Mode != RegimentMode.Combattimento)
                 {
                     r.FormationSize = r.Alive;

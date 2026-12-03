@@ -1,0 +1,124 @@
+using System;
+using System.IO;
+using System.Globalization;
+using System.Text;
+using Vexillum.Core;
+
+namespace VexillumTool
+{
+    /// <summary>Genera la guida delle unità (docs/UNITS.md) dai dati reali del nucleo: numeri e nomi non possono divergere dal gioco.</summary>
+    static class DocCommands
+    {
+        static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
+
+        static string F(float v, string fmt = "0.##") { return v.ToString(fmt, Ci); }
+
+        public static int Units(string[] args)
+        {
+            string path = args.Length > 1 ? args[1] : "UNITS.md";
+            var sb = new StringBuilder();
+            sb.AppendLine("# Guida alle unità");
+            sb.AppendLine();
+            sb.AppendLine("Questo documento è generato dai dati del gioco (`VexillumTool docs`): i numeri sono quelli usati dalla simulazione, già con i modificatori della civiltà applicati. Non modificarlo a mano.");
+            sb.AppendLine();
+            sb.AppendLine("## Come leggere le schede");
+            sb.AppendLine();
+            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di soldati simulati uno per uno; ordini, selezione e formazione valgono per l'intero reggimento.");
+            sb.AppendLine("- **Tier**: livello del Municipio richiesto. Si sale evolvendo il Municipio (costo e tempo in fondo al documento).");
+            sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni soldato. Il danno al secondo è il rapporto.");
+            sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni soldato vivo; l'esercito intero consuma la somma.");
+            sb.AppendLine("- **Terreno**: tutte le unità rallentano in salita e accelerano un po' in discesa; da un'altura infliggono fino al +15% di danno, da un fondovalle subiscono fino al −15% (10 m di dislivello = 15%).");
+            sb.AppendLine("- **Edifici**: la mischia infligge il 50% del danno agli edifici, le frecce il 15%. Gli edifici si abbattono con la fanteria, non con gli arcieri.");
+            sb.AppendLine();
+
+            sb.AppendLine("## Le quattro classi base");
+            sb.AppendLine();
+            sb.AppendLine("| Classe | Ruolo | Forte contro | Debole contro |");
+            sb.AppendLine("|---|---|---|---|");
+            sb.AppendLine("| Fanteria | Linea di battaglia, regge e uccide in mischia | Arcieri a contatto, picchieri senza supporto | Cavalleria in carica sul fianco, frecce prolungate |");
+            sb.AppendLine("| Picchieri | Muro anticavalleria (danno doppio contro i cavalli) | Cavalleria | Frecce, fanteria che li aggira |");
+            sb.AppendLine("| Arcieri | Danno a distanza, volée coordinate del reggimento | Fanteria lenta che avanza allo scoperto | Cavalleria, qualsiasi contatto in mischia |");
+            sb.AppendLine("| Cavalleria | Carica veloce, aggiramento dei fianchi e caccia agli arcieri | Arcieri, fanteria colta di fianco | Picchieri, fanteria in formazione |");
+            sb.AppendLine();
+            sb.AppendLine("La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: funziona sul fianco e sul retro, molto meno contro un muro di picche.");
+            sb.AppendLine();
+
+            foreach (var civ in Civilizations.All)
+            {
+                sb.AppendLine("## " + civ.Name);
+                sb.AppendLine();
+                sb.AppendLine("*Specialità: " + civ.Specialty + ".* " + civ.Description);
+                sb.AppendLine();
+                var bonus = new StringBuilder();
+                if (Math.Abs(civ.FoodProduction - 1f) > 1e-3f) bonus.Append("cibo ×" + F(civ.FoodProduction) + "; ");
+                if (Math.Abs(civ.WoodProduction - 1f) > 1e-3f) bonus.Append("legno ×" + F(civ.WoodProduction) + "; ");
+                if (Math.Abs(civ.GoldProduction - 1f) > 1e-3f) bonus.Append("oro ×" + F(civ.GoldProduction) + "; ");
+                if (Math.Abs(civ.UpkeepMultiplier - 1f) > 1e-3f) bonus.Append("mantenimento ×" + F(civ.UpkeepMultiplier) + "; ");
+                if (bonus.Length > 0) { sb.AppendLine("Economia: " + bonus.ToString().TrimEnd(' ', ';') + "."); sb.AppendLine(); }
+
+                sb.AppendLine("| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |");
+                sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+                for (int c = 0; c < UnitClasses.Count; c++)
+                {
+                    var st = civ.Stats((UnitClass)c);
+                    string melee = F(st.MeleeDamage) + " / " + F(st.MeleeInterval);
+                    string ranged = st.RangedDamage > 0f ? F(st.RangedDamage) + " a " + F(st.RangedRange, "0") + " m / " + F(st.RangedInterval) : "—";
+                    sb.AppendLine($"| {civ.UnitName((UnitClass)c)} | {st.Tier} | {st.RegimentSize} | {F(st.Health, "0")} | {melee} | {ranged} | {F(st.Speed)} m/s | {F(st.CostFood, "0")} / {F(st.CostWood, "0")} / {F(st.CostGold, "0")} | {F(st.RecruitTime, "0")} s | {F(st.UpkeepFood, "0.####")} |");
+                }
+                sb.AppendLine();
+                sb.AppendLine("Schede:");
+                sb.AppendLine();
+                for (int c = 0; c < UnitClasses.Count; c++)
+                {
+                    var st = civ.Stats((UnitClass)c);
+                    var notes = new StringBuilder();
+                    notes.Append("comportamento da " + GameRules.ClassName(st.Archetype).ToLowerInvariant());
+                    if (st.BonusVsCavalry > 1.01f) notes.Append("; ×" + F(st.BonusVsCavalry) + " contro la cavalleria");
+                    if (st.ChargeBonus > 0f) notes.Append("; carica +" + F(st.ChargeBonus * 100f, "0") + "% al primo colpo dopo una corsa");
+                    float dps = st.MeleeDamage / st.MeleeInterval * st.RegimentSize;
+                    notes.Append("; potenza di mischia teorica del reggimento " + F(dps, "0") + " danni/s");
+                    if (st.RangedDamage > 0f) notes.Append("; potenza a distanza teorica " + F(st.RangedDamage / st.RangedInterval * st.RegimentSize, "0") + " danni/s a bersaglio centrato (le frecce si disperdono con la distanza)");
+                    sb.Append("- **" + civ.UnitName((UnitClass)c) + "** (tier " + st.Tier + "): " + notes + ".");
+                    if (c == (int)UnitClass.Speciale) sb.Append(" " + civ.SpecialDescription);
+                    sb.AppendLine();
+                }
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("## Evoluzione del Municipio");
+            sb.AppendLine();
+            sb.AppendLine("| Verso | Nome | Cibo | Legno | Oro | Tempo |");
+            sb.AppendLine("|---|---|---|---|---|---|");
+            for (int t = 2; t <= GameRules.MaxTier; t++)
+            {
+                GameRules.TierUpgrade(t, out float f, out float w, out float g, out float secs);
+                sb.AppendLine($"| Tier {t} | {GameRules.TierName(t)} | {F(f, "0")} | {F(w, "0")} | {F(g, "0")} | {F(secs, "0")} s |");
+            }
+            sb.AppendLine();
+            sb.AppendLine("Sblocchi: tier 1 fanteria e arcieri; tier 2 picchieri; tier 3 cavalleria; tier 4 l'unità speciale della civiltà.");
+            sb.AppendLine();
+
+            sb.AppendLine("## Edifici");
+            sb.AppendLine();
+            sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
+            sb.AppendLine("|---|---|---|---|---|");
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera })
+            {
+                string cost = "—", time = "—", prod;
+                if (k != BuildingKind.Municipio) { GameRules.BuildingCost(k, out float wood, out float secs); cost = F(wood, "0") + " legno"; time = F(secs, "0") + " s"; }
+                switch (k)
+                {
+                    case BuildingKind.Municipio: prod = $"base {F(GameRules.TownFood)} cibo, {F(GameRules.TownWood)} legno, {F(GameRules.TownGold)} oro al secondo; addestra e evolve"; break;
+                    case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s"; break;
+                    case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
+                    default: prod = F(GameRules.MineGold) + " oro/s (su un giacimento d'oro)"; break;
+                }
+                sb.AppendLine($"| {GameRules.BuildingName(k)} | {F(GameRules.BuildingMaxHp(k), "0")} | {cost} | {time} | {prod} |");
+            }
+            sb.AppendLine();
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            Console.WriteLine("Scritto " + path);
+            return 0;
+        }
+    }
+}

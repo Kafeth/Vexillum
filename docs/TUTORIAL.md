@@ -1,0 +1,67 @@
+# Tutorial: la tua prima partita
+
+Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle unità sono in [UNITS.md](UNITS.md). Il tutorial descrive le regole della versione libera (edifici e giacimenti, senza zone conquistate, senza morale né rifornimenti); i comandi da tastiera sono quelli del prototipo Unity e verranno rivisti con il porting del runtime alle nuove regole.
+
+## 1. Cosa devi sapere in un minuto
+
+- Vinci **distruggendo il Municipio nemico** (20.000 punti vita). Se perdi il tuo, perdi la partita.
+- Non ci sono zone da conquistare: costruisci dove vuoi, sul terreno praticabile e abbastanza piano.
+- Tre risorse: **cibo** (fattorie, e il consumo dell'esercito lo drena), **legno** e **oro** (solo dai giacimenti della mappa, con un estrattore costruito sopra).
+- Comandi **reggimenti**, non singoli soldati: ognuno è un blocco di 80–240 uomini che marcia e combatte in formazione finché non è annientato.
+- La mappa è **simmetrica** (specchio sull'asse centrale): nessun lato è avvantaggiato.
+
+## 2. Leggere la mappa
+
+- Le **basi** stanno su due terrazze ai lati opposti. Il Municipio è già costruito, con due fattorie.
+- I **giacimenti** sono coppie speculari: legno vicino alla base, oro un po' più avanti, e un oro centrale sulla collina che divide la valle. Più lontano dalla base = più ricco di contesa, non di produzione.
+- Le **montagne** e le pareti ripide sono impraticabili: i reggimenti le aggirano da soli (trovano il percorso). Le **alture** sono praticabili ma rallentano la salita.
+- Chi sta più in alto infligge fino al **+15% di danno**, chi sta più in basso lo subisce al −15%. Le frecce dall'alto contano.
+
+## 3. Primi minuti: economia
+
+1. Hai 600 cibo, 400 legno, 300 oro. Il Municipio produce una piccola base di tutto.
+2. **Costruisci fattorie** (60 legno, 15 s) vicino al Municipio, entro 110 m: lì si costruiscono da sole, senza scorta. Servono perché l'esercito consuma cibo ogni secondo.
+3. Addestra i primi reggimenti di **fanteria** e **arcieri** (tier 1) dal Municipio. L'esercito iniziale è già schierato davanti alla base.
+4. Tieni d'occhio il saldo del cibo: se la produzione netta scende sotto zero, il cibo si esaurisce e non puoi più addestrare.
+
+## 4. Giacimenti: conquistare e tenere
+
+1. Porta un reggimento (almeno 20 soldati) **su un giacimento libero**.
+2. Piazza lì una **segheria** (legno, 80 legno, 20 s) o una **miniera** (oro, 100 legno, 20 s). L'estrattore avanza **solo finché un tuo reggimento (≥ 20 soldati) è entro 45 m**: se lo ritiri, il cantiere si ferma.
+3. Un estrattore ha punti vita e può essere **distrutto**: il nemico lo abbatte e costruisce il suo sopra. Per tenerlo devi difenderlo, non basta costruirlo.
+4. Gli arcieri fanno poco danno agli edifici (15%), la mischia molto di più (50%): per abbattere un estrattore o il Municipio manda **fanteria**.
+
+## 5. Evolvere il Municipio
+
+Il Municipio sale di tier pagando risorse e tempo (valori in UNITS.md): Borgo → Castello → Città murata → Capitale.
+
+| Tier | Sblocca |
+|---|---|
+| 1 | Fanteria, arcieri |
+| 2 | Picchieri (muro anticavalleria) |
+| 3 | Cavalleria |
+| 4 | L'unità speciale della civiltà |
+
+Mentre evolve, il Municipio continua a funzionare. Se viene distrutto la partita finisce, quindi non lasciarlo scoperto.
+
+## 6. Combattere
+
+- **Fianchi e retro**: la cavalleria che carica sul fianco o sul retro (corsa lunga prima del colpo) vale molto più di una carica frontale. Contro una fila di picchieri vale poco.
+- **Picchieri sul fronte** contro la cavalleria nemica; **arcieri dietro** la fanteria; **fanteria al centro**.
+- **Altura prima di tutto**: se puoi scegliere, aspetta il nemico in cima e fai combattere lui in salita.
+- Non c'è morale: un reggimento non scappa. Una battaglia persa si perde fino in fondo, quindi **ritira tu** i reggimenti in svantaggio prima di perderli.
+- Non attaccare il Municipio nemico senza superiorità: ha molti punti vita e il nemico ha tutto il tempo di addestrare difensori. Prima i giacimenti, poi la pressione.
+
+## Il piano in breve
+
+1. Fattorie vicine, due reggimenti di fanteria e arcieri subito.
+2. Un reggimento su legno e oro vicini, estrattori piazzati e **difesi**.
+3. Evolvi al tier 2 appena l'esercito è di 3–5 reggimenti; picchieri se il nemico ha cavalleria.
+4. Contendi l'oro centrale dall'altura.
+5. A superiorità netta, assedia il Municipio con la fanteria, con arcieri e cavalleria a proteggerla.
+
+## Esercizi
+
+1. Sulla Valle del Falco, costruisci un estrattore d'oro su un giacimento centrale e difendilo per 2 minuti.
+2. Con la civiltà dei Comuni, batti un esercito di cavalleria senza perdere un reggimento di picchieri.
+3. Su Passo del Corvo, tieni le alture di guardia e blocca il valico con un solo reggimento di arcieri e uno di fanteria.

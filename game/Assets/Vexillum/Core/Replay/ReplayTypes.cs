@@ -6,7 +6,7 @@ namespace Vexillum.Core.Replay
     /// <summary>Costanti del formato replay. Specifica completa in docs/REPLAY_FORMAT.md.</summary>
     public static class ReplayFormat
     {
-        public const ushort Version = 2;
+        public const ushort Version = 3;
         public const float CoordScale = 0.1f; // metri per unità di coordinata
         public const byte NoTeam = 0xFF;
         public const string FileExtension = ".vxr";
@@ -52,23 +52,20 @@ namespace Vexillum.Core.Replay
         }
     }
 
-    public struct RegionSample
+    public struct BuildingSample
     {
-        /// <summary>Squadra proprietaria, 0xFF se neutrale.</summary>
-        public byte Owner;
-        /// <summary>Squadra che sta catturando, 0xFF se nessuna.</summary>
-        public byte CapturingTeam;
-        /// <summary>Avanzamento della cattura 0..255.</summary>
-        public byte Progress;
-        /// <summary>bit0–2: fattorie (0–7); bit3: fattoria in costruzione.</summary>
+        /// <summary>Identificativo stabile dell'edificio per tutta la partita.</summary>
+        public ushort Id;
+        public byte Team;
+        /// <summary>Valore di <see cref="BuildingKind"/>.</summary>
+        public byte Kind;
+        public short X, Z;
+        /// <summary>Punti vita 0..255 (= 0..massimo dell'edificio).</summary>
+        public byte Hp;
+        /// <summary>bit0: in costruzione.</summary>
         public byte Flags;
 
-        public static byte MakeFlags(int farms, bool building)
-        {
-            return (byte)((farms & 7) | (building ? 0x08 : 0));
-        }
-
-        public int Farms { get { return Flags & 7; } }
+        public bool UnderConstruction { get { return (Flags & 1) != 0; } }
     }
 
     public struct TeamSample
@@ -111,7 +108,8 @@ namespace Vexillum.Core.Replay
     public sealed class ReplayFrame
     {
         public float Time;
-        public readonly List<RegionSample> Regions = new List<RegionSample>();
+        /// <summary>Edifici presenti (quelli distrutti spariscono dall'elenco).</summary>
+        public readonly List<BuildingSample> Buildings = new List<BuildingSample>();
         public readonly List<TeamSample> Teams = new List<TeamSample>();
         public readonly List<RegimentSample> Regiments = new List<RegimentSample>();
         /// <summary>Ordinati per Id crescente (il writer li ordina se necessario).</summary>
@@ -120,7 +118,7 @@ namespace Vexillum.Core.Replay
         public void Clear()
         {
             Time = 0f;
-            Regions.Clear();
+            Buildings.Clear();
             Teams.Clear();
             Regiments.Clear();
             Soldiers.Clear();
@@ -129,7 +127,8 @@ namespace Vexillum.Core.Replay
 
     public enum ReplayEventKind : byte
     {
-        RegionCaptured = 1,
+        /// <summary>Edificio completato (costruzione finita).</summary>
+        BuildingCompleted = 1,
         RegimentRaised = 2,
         RegimentDestroyed = 3,
         // 4 e 5 erano rotta e riorganizzazione (morale, rimosso nella versione 2): numeri riservati, non riutilizzare.
@@ -137,7 +136,8 @@ namespace Vexillum.Core.Replay
         MatchEnded = 7,
         Message = 8,
         TierReached = 9,
-        FarmBuilt = 10,
+        // 10 era "fattoria completata" (sostituito da 1 nella versione 3): riservato.
+        BuildingDestroyed = 11,
     }
 
     /// <summary>Evento puntuale. Il payload ha una struttura per tipo (vedi REPLAY_FORMAT.md).</summary>
@@ -155,9 +155,15 @@ namespace Vexillum.Core.Replay
         static byte Lo(int v) { return (byte)(v & 0xFF); }
         static byte Hi(int v) { return (byte)((v >> 8) & 0xFF); }
 
-        public static ReplayEvent RegionCaptured(float time, int region, byte newOwner, byte previousOwner)
+        public static ReplayEvent BuildingCompleted(float time, int building, byte team, byte kind)
         {
-            return Make(time, ReplayEventKind.RegionCaptured, Lo(region), Hi(region), newOwner, previousOwner);
+            return Make(time, ReplayEventKind.BuildingCompleted, Lo(building), Hi(building), team, kind);
+        }
+
+        /// <summary>Edificio distrutto (payload: id, squadra proprietaria, tipo, squadra che l'ha distrutto o 0xFF).</summary>
+        public static ReplayEvent BuildingDestroyed(float time, int building, byte team, byte kind, byte destroyer)
+        {
+            return Make(time, ReplayEventKind.BuildingDestroyed, Lo(building), Hi(building), team, kind, destroyer);
         }
 
         public static ReplayEvent RegimentRaised(float time, ushort regiment, byte team, byte unitClass, ushort soldiers)
@@ -179,12 +185,6 @@ namespace Vexillum.Core.Replay
         public static ReplayEvent TierReached(float time, byte team, byte tier)
         {
             return Make(time, ReplayEventKind.TierReached, team, tier);
-        }
-
-        /// <summary>Fattoria completata nella regione (payload: regione u16, squadra, fattorie totali nella regione).</summary>
-        public static ReplayEvent FarmBuilt(float time, int region, byte team, byte farms)
-        {
-            return Make(time, ReplayEventKind.FarmBuilt, Lo(region), Hi(region), team, farms);
         }
 
         public static ReplayEvent MatchEnded(float time, byte winner)

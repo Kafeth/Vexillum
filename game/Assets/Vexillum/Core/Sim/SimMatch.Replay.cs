@@ -10,14 +10,14 @@ namespace Vexillum.Core.Sim
         {
             f.Clear();
             f.Time = Time;
-            foreach (var r in Regions)
+            foreach (var b in Buildings)
             {
-                f.Regions.Add(new RegionSample
+                f.Buildings.Add(new BuildingSample
                 {
-                    Owner = r.Owner < 0 ? ReplayFormat.NoTeam : (byte)r.Owner,
-                    CapturingTeam = r.CapturingTeam < 0 ? ReplayFormat.NoTeam : (byte)r.CapturingTeam,
-                    Progress = ReplayFormat.ToUnit(r.Progress, 1f),
-                    Flags = RegionSample.MakeFlags(r.Farms, r.FarmBuildLeft > 0f),
+                    Id = b.Id, Team = (byte)b.Team, Kind = (byte)b.Kind,
+                    X = ReplayFormat.ToCoord(b.Pos.X), Z = ReplayFormat.ToCoord(b.Pos.Y),
+                    Hp = ReplayFormat.ToUnit(Math.Max(0f, b.Hp), b.MaxHp),
+                    Flags = (byte)(b.Complete ? 0 : 1),
                 });
             }
             foreach (var t in Teams)

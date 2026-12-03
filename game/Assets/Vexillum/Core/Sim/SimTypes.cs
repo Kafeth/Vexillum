@@ -7,6 +7,8 @@ namespace Vexillum.Core.Sim
     public sealed class SimSettings
     {
         public int Seed = 1;
+        /// <summary>Mappa fissa da <see cref="MapLibrary"/>.</summary>
+        public string MapId = MapLibrary.ValleDelFalco;
         public string CivA = Civilizations.Grifone;
         public string CivB = Civilizations.Comuni;
         /// <summary>Battaglia campale: eserciti schierati, tutte le unità sbloccate.</summary>
@@ -35,6 +37,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Velocità massima (m/s) per marciare insieme all'armata; 0 = nessun limite.</summary>
         public float SpeedLimit;
         public SimRegiment Target;
+        public SimBuilding TargetBuilding;
     }
 
     public sealed class SimTeam
@@ -46,8 +49,8 @@ namespace Vexillum.Core.Sim
         public float FoodRate, WoodRate, GoldRate;
         /// <summary>Cibo consumato al secondo dall'esercito.</summary>
         public float Upkeep;
-        public int CapitalRegion;
         public Vec2 CapitalPos;
+        public SimBuilding Municipio;
         public int Tier;
         public float TierTimeLeft;
         public float TierTotalTime;
@@ -55,18 +58,18 @@ namespace Vexillum.Core.Sim
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
     }
 
-    public sealed class SimRegion
+    public sealed class SimBuilding
     {
-        public int Id;
-        public RegionKind Kind;
+        public ushort Id;
+        public int Team;
+        public BuildingKind Kind;
         public Vec2 Pos;
-        public int CapitalOf = -1;
-        /// <summary>Proprietario, -1 se neutrale.</summary>
-        public int Owner = -1;
-        public int CapturingTeam = -1;
-        public float Progress;
-        public int Farms, FarmSlots;
-        public float FarmBuildLeft;
+        public float Hp, MaxHp, Radius;
+        public bool Complete;
+        public float BuildLeft, BuildTime;
+        /// <summary>Indice del giacimento occupato (estrattori), -1 altrimenti.</summary>
+        public int Deposit = -1;
+        public bool Destroyed;
     }
 
     public sealed class SimRegiment
@@ -91,6 +94,12 @@ namespace Vexillum.Core.Sim
         public float VolleySpread;
         public float Age;
         public SimOrder Order;
+        public SimBuilding EnemyBuilding;
+        // Percorso corrente sul terreno
+        public List<Vec2> Path;
+        public int PathIndex;
+        public Vec2 PathGoal;
+        public float PathTimer;
         public bool Destroyed;
         // Somme calcolate ogni passo dai soldati
         public bool AccValid;
@@ -110,7 +119,11 @@ namespace Vexillum.Core.Sim
         public string Reason = "";
         public bool TimedOut;
         public int[] SoldiersLeft = new int[2];
-        public int[] RegionsHeld = new int[2];
+        /// <summary>Estrattori completati posseduti a fine partita.</summary>
+        public int[] ExtractorsHeld = new int[2];
+        public int[] FarmsHeld = new int[2];
+        /// <summary>Punti vita residui del Municipio (0..1).</summary>
+        public float[] MunicipioHp = new float[2];
         public int[] FinalTier = new int[2];
         /// <summary>Danno inflitto, uccisioni, soldati persi e reggimenti reclutati per squadra e classe reclutata.</summary>
         public float[,] Damage = new float[2, UnitClasses.Count];

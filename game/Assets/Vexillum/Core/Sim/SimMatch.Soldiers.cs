@@ -127,7 +127,7 @@ namespace Vexillum.Core.Sim
                         desired = new Vec2(px, py);
                         if (_cd[i] <= 0f)
                         {
-                            float dmg = st.MeleeDamage;
+                            float dmg = st.MeleeDamage * HeightMul(new Vec2(px, py), new Vec2(_px[enemy], _py[enemy]));
                             if (_reg[enemy].Archetype == UnitClass.Cavalleria) dmg *= st.BonusVsCavalry;
                             if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus;
                             _hits.Add(new Hit { Target = enemy, Amount = dmg, Src = reg });
@@ -138,6 +138,31 @@ namespace Vexillum.Core.Sim
                     else if (reg.Mode == RegimentMode.Combattimento || dist < 2.5f)
                     {
                         desired = new Vec2(_px[enemy], _py[enemy]) - face * (st.MeleeRange * 0.85f);
+                    }
+                }
+
+                else if (reg.EnemyBuilding != null && !reg.EnemyBuilding.Destroyed)
+                {
+                    var bd = reg.EnemyBuilding;
+                    float bx = bd.Pos.X - px, by = bd.Pos.Y - py;
+                    float bl = Math.Max((float)Math.Sqrt(bx * bx + by * by), 1e-4f);
+                    float edge = bl - bd.Radius;
+                    if (edge <= st.MeleeRange + 0.5f)
+                    {
+                        inMelee = true;
+                        desired = new Vec2(px, py);
+                        face = new Vec2(bx / bl, by / bl);
+                        if (_cd[i] <= 0f)
+                        {
+                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor;
+                            DamageBuilding(bd, dmg, reg);
+                            _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
+                            _run[i] = 0f;
+                        }
+                    }
+                    else if (reg.Mode == RegimentMode.Combattimento && st.RangedDamage <= 0f)
+                    {
+                        desired = bd.Pos - new Vec2(bx / bl, by / bl) * (bd.Radius + st.MeleeRange * 0.85f);
                     }
                 }
 
@@ -154,7 +179,7 @@ namespace Vexillum.Core.Sim
                         {
                             From = new Vec2(px, py),
                             To = reg.VolleyTarget + new Vec2((float)Math.Sin(ang), (float)Math.Cos(ang)) * rad,
-                            Damage = st.RangedDamage, Delay = Hash.Range(seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg,
+                            Damage = st.RangedDamage * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg,
                         });
                     }
                 }
@@ -172,8 +197,22 @@ namespace Vexillum.Core.Sim
                 }
                 vx += sepX * 3f;
                 vy += sepY * 3f;
-                _px[i] = px + vx * dt;
-                _py[i] = py + vy * dt;
+                float vl0 = (float)Math.Sqrt(vx * vx + vy * vy);
+                if (vl0 > 1e-4f)
+                {
+                    float sf = SlopeFactor(px, py, vx / vl0, vy / vl0);
+                    vx *= sf; vy *= sf;
+                }
+                float nx = px + vx * dt, ny = py + vy * dt;
+                if (Map.IsBlockedAt(nx, ny) && !Map.IsBlockedAt(px, py))
+                {
+                    // Parete o montagna: scivola lungo un asse se possibile, altrimenti resta
+                    if (!Map.IsBlockedAt(nx, py)) ny = py;
+                    else if (!Map.IsBlockedAt(px, ny)) nx = px;
+                    else { nx = px; ny = py; }
+                }
+                _px[i] = nx;
+                _py[i] = ny;
                 float vlen = (float)Math.Sqrt(vx * vx + vy * vy);
                 if (vlen > st.Speed * 0.7f) _run[i] += vlen * dt;
                 else if (!inMelee) _run[i] = 0f;
@@ -211,6 +250,13 @@ namespace Vexillum.Core.Sim
             for (int k = j; k < n; k++) _reg[k] = null;
             // I soldati nati durante questo passo non esistono ancora (i reggimenti si creano a fine passo), quindi n == _n
             _n = j;
+        }
+
+        void DamageBuilding(SimBuilding b, float amount, SimRegiment src)
+        {
+            if (b.Hp <= 0f) return;
+            src.DamageDealt += Math.Min(b.Hp, amount);
+            b.Hp -= amount;
         }
 
         void ApplyHit(int target, float amount, SimRegiment src)
@@ -286,7 +332,14 @@ namespace Vexillum.Core.Sim
                         if (d2 < best) { best = d2; hit = k; }
                     }
                 }
-            if (hit >= 0) ApplyHit(hit, a.Damage, a.Src);
+            if (hit >= 0) { ApplyHit(hit, a.Damage, a.Src); return; }
+            foreach (var b in Buildings)
+            {
+                if (b.Team == a.Team || b.Destroyed) continue;
+                float ddx = b.Pos.X - px, ddz = b.Pos.Y - pz;
+                float rr = b.Radius + 0.5f;
+                if (ddx * ddx + ddz * ddz <= rr * rr) { DamageBuilding(b, a.Damage * GameRules.BuildingArrowFactor, a.Src); break; }
+            }
         }
     }
 }

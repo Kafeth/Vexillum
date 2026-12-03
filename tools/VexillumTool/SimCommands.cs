@@ -40,6 +40,7 @@ namespace VexillumTool
             var settings = new SimSettings
             {
                 Seed = int.Parse(Arg(args, "--seed", "7"), Ci),
+                MapId = Arg(args, "--map", MapLibrary.ValleDelFalco),
                 CivA = civs[0], CivB = civs[1], BattleMode = battle,
                 BattleRegiments = int.Parse(Arg(args, "--regiments", "24"), Ci),
                 MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "900"), Ci),
@@ -115,6 +116,7 @@ namespace VexillumTool
             public string Mode;
             public int CivA, CivB;    // indici in Civilizations.All: A gioca come squadra 0, B come squadra 1
             public int Seed;
+            public string MapId;
             public SimResult Result;
         }
 
@@ -139,14 +141,18 @@ namespace VexillumTool
             if (mode == "both" || mode == "campaign") modes.Add("campaign");
 
             var games = new List<Game>();
+            string mapArg = Arg(args, "--map", "all");
+            var mapIds = new List<string>();
+            foreach (var mp in MapLibrary.All) if (mapArg == "all" || mapArg == mp.Id) mapIds.Add(mp.Id);
             foreach (var m in modes)
+              foreach (var mapId in mapIds)
                 for (int a = 0; a < all.Length; a++)
                     for (int b = a; b < all.Length; b++)
                         for (int s = 0; s < seeds; s++)
                         {
                             int seed = firstSeed + s;
-                            games.Add(new Game { Mode = m, CivA = a, CivB = b, Seed = seed });
-                            if (a != b) games.Add(new Game { Mode = m, CivA = b, CivB = a, Seed = seed }); // stessa mappa a lati scambiati
+                            games.Add(new Game { Mode = m, CivA = a, CivB = b, Seed = seed, MapId = mapId });
+                            if (a != b) games.Add(new Game { Mode = m, CivA = b, CivB = a, Seed = seed, MapId = mapId }); // stessa mappa a lati scambiati
                         }
 
             Console.WriteLine($"Partite: {games.Count}  (seed per accoppiamento: {seeds}, thread: {threads}, reggimenti in battaglia: {regiments})");
@@ -156,7 +162,7 @@ namespace VexillumTool
             {
                 var st = new SimSettings
                 {
-                    Seed = g.Seed, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
+                    Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
                     MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
                 };
@@ -174,7 +180,7 @@ namespace VexillumTool
                 foreach (var g in games)
                 {
                     var r = g.Result;
-                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.RegionsHeld[0]},{r.RegionsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]}\n");
+                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.ExtractorsHeld[0]},{r.ExtractorsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]}\n");
                 }
                 File.WriteAllText(csv, sb.ToString());
                 Console.WriteLine("CSV: " + csv);
@@ -339,7 +345,7 @@ namespace VexillumTool
                 string file = Path.Combine(dir, $"{g.Mode}_{all[g.CivA].Id}_contro_{all[g.CivB].Id}_seed{g.Seed}.vxr");
                 var st = new SimSettings
                 {
-                    Seed = g.Seed, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
+                    Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
                     MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
                 };
@@ -363,7 +369,7 @@ namespace VexillumTool
 
             // Senza morale: un reggimento combatte finché non è annientato, quindi chi vince ha ancora soldati e chi perde nessuno
             int loser = 1 - a.Winner;
-            check(a.SoldiersLeft[a.Winner] > 0 && a.SoldiersLeft[loser] == 0, "battaglia campale: lo sconfitto è annientato");
+            check(a.SoldiersLeft[a.Winner] > 0 && (a.SoldiersLeft[loser] == 0 || a.Reason == "Municipio distrutto"), "battaglia campale: lo sconfitto è annientato o ha perso il Municipio");
 
             // Coerenza: i soldati vivi sono la somma dei reggimenti; a metà battaglia
             var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Selvascura, CivB = Civilizations.Aldria, BattleMode = true, BattleRegiments = 8 });
@@ -378,8 +384,8 @@ namespace VexillumTool
             var c = new SimMatch(new SimSettings { Seed = 3, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 900f });
             int farmsBuilt = 0;
             while (!c.Over && c.Time < 900f) c.Step();
-            foreach (var reg in c.Regions) farmsBuilt += reg.Farms;
-            check(farmsBuilt > GameRules.StartFarms * 2 || c.Over, "partita sul territorio: l'IA costruisce fattorie");
+            foreach (var bd in c.Buildings) if (bd.Kind == BuildingKind.Fattoria) farmsBuilt++;
+            check(farmsBuilt > 4 || c.Over, "partita libera: l'IA costruisce fattorie");
             check(c.Teams[0].Tier > 1 || c.Teams[1].Tier > 1 || c.Over, "partita sul territorio: almeno un municipio evolve");
             var cr = c.BuildResult();
             int raised = 0;

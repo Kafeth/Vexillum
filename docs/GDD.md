@@ -1,39 +1,45 @@
 # Vexillum — Game Design Document
 
-Versione 0.1 (bozza di lavoro). *Vexillum* è un titolo provvisorio.
+Versione 0.2 (bozza di lavoro: sistema libero, mappe fisse simmetriche). *Vexillum* è un titolo provvisorio.
 
 ## 1. Visione
 
-RTS medievale su scala di teatro operativo: decine di migliaia di soldati simulati uno per uno, comandati a livello di reggimento e di armata. Il giocatore pensa da generale, non da caporale: sceglie dove combattere, quali giacimenti tenere e quando evolvere il municipio, e rompe le linee nemiche con cariche e aggiramenti. Il riferimento di genere sono gli RTS "macro" come *Ashes of the Singularity* (territorio diviso in regioni, eserciti come meta-unità, zoom strategico continuo), trasposti in un medioevo dove contano formazioni, composizione dell'esercito ed economia.
+RTS medievale su scala di teatro operativo: decine di migliaia di soldati simulati uno per uno, comandati a livello di reggimento e di armata. Il giocatore pensa da generale, non da caporale: sceglie dove combattere, quali giacimenti tenere e quando evolvere il municipio, e rompe le linee nemiche con cariche e aggiramenti. Il riferimento di genere sono gli RTS "macro" come *Ashes of the Singularity* (eserciti come meta-unità, zoom strategico continuo) e *Planetary Annihilation* (costruzione libera, giacimenti da conquistare e tenere), trasposti in un medioevo dove contano formazioni, composizione dell'esercito ed economia.
 
 ## 2. Pilastri
 
 1. **Scala reale.** Ogni soldato ha posizione, vita e bersaglio propri. Battaglie da 10.000–50.000 soldati.
 2. **Comando, non micro.** Si ordinano reggimenti e armate; i soldati eseguono da soli (formazione, ingaggio, inseguimento, ripiegamento).
-3. **Territorio ed economia.** Ogni regione posseduta produce: il territorio è reddito. Conquistare e tenere i giacimenti decide quanto esercito ci si può permettere.
+3. **Libertà e terreno.** Nessuna zona da conquistare: si costruisce dove si vuole su terreno praticabile. I giacimenti fissi della mappa, le alture e i passi obbligati decidono dove si combatte.
 4. **Niente morale, niente rifornimenti.** Nessun sistema di morale e nessuna rete di rifornimento (scelta di design): un reggimento combatte finché non è annientato. Le battaglie si decidono con composizione, terreno, tempi di carica e numeri.
 
 ## 3. Numeri di riferimento
 
 | Parametro | Prototipo (M0) | Obiettivo |
 |---|---|---|
-| Mappa | 1,6 × 1,6 km | fino a 8 × 8 km |
-| Regioni | ~25 | 60–120 |
+| Mappa | 1,4 × 1,4 km, 3 mappe fisse simmetriche | fino a 8 × 8 km |
+| Giacimenti | 7–9 per mappa | 20–40 |
 | Soldati simultanei | 10–20k | 50k+ |
 | Soldati per reggimento | 60–300 | 60–400 |
 | Reggimenti per giocatore | 10–40 | 30–100 |
 | Giocatori | 1 contro 1 IA | fino a 4 (umani o IA) |
 | Durata partita | 15–25 min | 25–45 min |
 
-## 4. Mappa e territorio
+## 4. Mappe e terreno
 
-- **Regioni (feudi).** La mappa è divisa in regioni generate proceduralmente (diagramma di Voronoi). Ogni regione ha un nodo:
-  - **Villaggio**: terra fertile, 6 posti per fattorie (le altre regioni ne hanno 2, la capitale 4).
-  - **Segheria**: giacimento di legno, infinito.
-  - **Miniera**: giacimento d'oro, infinito.
-  - **Rocca**: poco legno e poco oro.
-- **Cattura.** Un nodo passa al giocatore che lo presidia senza nemici entro il raggio di cattura per un tempo dato. Se il nodo è conteso la cattura si ferma. Catturare un nodo nemico richiede più tempo che uno neutrale.
-- **Capitale.** Una Rocca speciale per giocatore. Perderla significa sconfitta (condizione base; in seguito punti vittoria opzionali).
+Le mappe **non sono casuali**: sono progettate a mano e **simmetriche** per l'1 contro 1 (specchio sull'asse centrale x = 0: altezze, montagne, giacimenti e basi sono identici per i due lati, verificato da test automatici). Ogni mappa è descritta nella sola metà ovest e specchiata.
+
+| Mappa | Carattere |
+|---|---|
+| **Valle del Falco** | Due terrazze di partenza, valle ampia, due creste montuose a V che lasciano un corridoio; una collina sull'asse con l'oro centrale. |
+| **Passo del Corvo** | Un massiccio lungo l'asse con un solo valico stretto e due sentieri esterni; chi tiene le alture di guardia comanda il passo. |
+| **Altopiano** | Basi in conca e un altopiano centrale con l'oro migliore, raggiungibile da rampe ripide. |
+
+- **Altezze.** Le mappe hanno colline, valli, mesas e creste. Il terreno è una griglia di altezze (140 × 140 punti per 1,4 km).
+- **Impraticabile.** Oltre 45 m di quota o con pendenza sopra 0,75 il terreno è invalicabile: montagne e pareti. I reggimenti le aggirano da soli con un percorso A* su griglia da 20 m (costo crescente con la pendenza).
+- **Pendenza.** Salendo si rallenta (fino al 40% della velocità), scendendo si accelera un po' (fino al +20%).
+- **Altura.** Dislivello a favore: fino al +15% di danno (10 m = 15%); a sfavore fino al −15%. Vale per mischia e frecce.
+- **Giacimenti.** Punti fissi di legno o oro, infiniti. Chi vi costruisce sopra un estrattore ne ricava la risorsa.
 
 ## 5. Economia
 
@@ -41,16 +47,18 @@ Tre risorse, con il modello di *Planetary Annihilation*: una risorsa si **costru
 
 | Risorsa | Fonte | Uso |
 |---|---|---|
-| **Cibo** | fattorie, costruibili in qualunque regione propria (come le centrali energetiche di PA), più una piccola rendita della capitale | reclutamento e mantenimento dell'esercito |
-| **Legno** | segherie: giacimenti fissi e infiniti sulla mappa (come il metallo di PA), più poco dalle Rocche e dalla capitale | fattorie, arcieri, picchieri, evoluzioni del municipio |
-| **Oro** | miniere d'oro: giacimenti fissi e infiniti, più poco dalle Rocche e dalla capitale | fanteria pesante, cavalleria, unità speciali, evoluzioni del municipio |
+| **Cibo** | fattorie, costruibili ovunque (come le centrali energetiche di PA), più una piccola rendita del Municipio | reclutamento e mantenimento dell'esercito |
+| **Legno** | segherie sui giacimenti di legno (come il metallo di PA), più poco dal Municipio | fattorie, estrattori, arcieri, picchieri, evoluzioni |
+| **Oro** | miniere sui giacimenti d'oro, più poco dal Municipio | fanteria pesante, cavalleria, unità speciali, evoluzioni |
 
-- **Fattorie.** Costo 60 legno, 15 s di costruzione, +1,5 cibo/s ciascuna. Una costruzione alla volta per regione; posti limitati per regione (villaggio 6, capitale 4, altre 2). Se la regione cade in mano nemica le fattorie vengono distrutte. La capitale parte con 2 fattorie.
-- **Giacimenti.** Non si esauriscono: il valore sta nel prenderli e tenerli. Ogni regione posseduta produce, anche se isolata dal resto del territorio.
-- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo, che si sottrae alla produzione: il numero di fattorie è il tetto naturale dell'esercito, come l'energia in PA. Con il cibo a zero non si può reclutare né evolvere, ma gli eserciti già in campo non ne risentono.
-- **Risorse iniziali**: 600 cibo, 400 legno, 300 oro.
-- **Reclutamento**: nella capitale, con coda e tempo di addestramento. Un reggimento appena reclutato compare davanti alla capitale.
-- **Prestigio** (M2): risorsa globale da Rocche e vittorie, per dottrine e abilità del comandante.
+- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +3 legno/s), miniera (1.500 pv, 100 legno, 20 s, +2 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
+- **Cantiere.** L'edificio parte con il 35% dei punti vita e cresce fino al massimo. Avanza solo se un proprio reggimento (almeno 20 soldati) è entro 45 m; le fattorie entro 110 m dal proprio Municipio avanzano da sole. Distanza minima tra edifici: somma dei raggi + 1 m.
+- **Conquistare e tenere.** Un estrattore ha punti vita: il nemico lo distrugge e ci costruisce il proprio. Non esistono zone né cattura.
+- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo: il numero di fattorie è il tetto naturale dell'esercito. Con il cibo a zero non si può reclutare né evolvere.
+- **Danni agli edifici.** La mischia infligge il 50% del danno, le frecce il 15%: per abbattere un edificio serve fanteria.
+- **Risorse iniziali**: 600 cibo, 400 legno, 300 oro; il Municipio parte con 2 fattorie.
+- **Reclutamento**: al Municipio, con coda e tempo di addestramento; il reggimento compare davanti, verso il nemico.
+- **Vittoria**: distruggere il Municipio avversario.
 
 ### 5.1 Municipio e tier
 
@@ -63,7 +71,7 @@ L'edificio principale della capitale è il **municipio**. Evolverlo sblocca le u
 | 3 | Città murata | cavalleria | 600 / 400 / 300 | 75 s |
 | 4 | Capitale | unità speciale della civiltà | 900 / 600 / 600 | 105 s |
 
-Il costo si paga all'avvio; l'evoluzione si può annullare con rimborso e si ferma se la capitale è contesa. In battaglia campale tutte le unità sono disponibili da subito.
+Il costo si paga all'avvio; l'evoluzione procede finché il Municipio esiste. In battaglia campale tutte le unità sono disponibili da subito.
 
 ## 6. Unità
 
@@ -119,7 +127,7 @@ Ogni civiltà ha le quattro classi base con nomi e modificatori propri e un'unit
 | Cavalleria | Cavalieri del Grifone | Cavalieri cittadini | Cacciatori a cavallo | Cavalleria regia |
 | **Tier 4 (speciale)** | **Cavalieri corazzati** | **Guardia del Carroccio** | **Veterani dell'arco** | **Compagnia d'arme** |
 | Archetipo della speciale | cavalleria | fanteria | arcieri | picchieri |
-| Abilità (M2) | Carica a cuneo | Muro di scudi | Pioggia di frecce | Requisizione (reddito extra dalle regioni conquistate) |
+| Abilità (M2) | Carica a cuneo | Muro di scudi | Pioggia di frecce | Requisizione (reddito extra dagli estrattori) |
 
 ### 7.1 Ordine del Grifone (cavalleria)
 
@@ -137,7 +145,7 @@ Città libere che armano le proprie milizie.
 - Tempo di reclutamento −20%.
 - Cavalleria: danno −20%, costo +20%.
 - **Guardia del Carroccio** (tier 4): 240 fanti scelti, vita 140, danno 15, +30% contro cavalleria. Costo 220 cibo / 40 legno / 160 oro.
-- Gioco tipico: linee profonde e compatte che avanzano regione per regione e non si rompono.
+- Gioco tipico: linee profonde e compatte che avanzano giacimento per giacimento e non si rompono.
 
 ### 7.3 Clan di Selvascura (arcieri)
 
@@ -166,7 +174,7 @@ Regno centralizzato, nessuna punta ma nessun buco.
 | Telecamera | WASD o frecce, rotella per lo zoom fino alla vista strategica, Q/E per ruotare, tasto centrale per trascinare |
 | Gruppi | Ctrl+1…9 salva, 1…9 richiama |
 | Reclutamento | pannello in basso (5 pulsanti, quelli oltre il tier attuale sono bloccati) |
-| Fattoria | F, poi clic su una regione propria (Shift per costruirne più di una) |
+| Edifici | (da portare al nuovo sistema) clic sul terreno per piazzare fattorie; clic su un giacimento libero per segheria o miniera |
 | Evoluzione del municipio | T o pulsante nel pannello |
 | Pausa / velocità | Spazio, + e − |
 
@@ -174,9 +182,10 @@ Allo zoom strategico i soldati spariscono e restano gli stendardi dei reggimenti
 
 ## 9. IA
 
-- **Prototipo**: a regole. Ogni pochi secondi valuta le regioni vicine non possedute, i reggimenti nemici più deboli entro una distanza e la minaccia alla capitale. Economia: costruisce fattorie quando il cibo netto scende sotto una soglia, evolve il municipio quando l'esercito ha almeno 3 + 2 × tier reggimenti, altrimenti recluta seguendo la composizione preferita della civiltà tra le classi sbloccate.
-- **Battaglia campale**: l'IA non costruisce né recluta; marcia verso la capitale nemica e attacca ogni reggimento nemico con forze locali adeguate (almeno l'80% di quelle avversarie entro 250 m).
-- **Obiettivo**: IA a due livelli. Livello operativo (fronti, regioni di confine, priorità dei giacimenti) e livello tattico (posizionamento, aggiramenti).
+- **Prototipo**: a regole. Economia: fattorie dietro al Municipio quando il cibo netto scende sotto una soglia, estrattori sui giacimenti dove un proprio reggimento (≥ 20 soldati) è vicino, evoluzione del Municipio con almeno 3 + 2 × tier reggimenti, altrimenti reclutamento secondo la composizione preferita della civiltà (tetto di 80 reggimenti).
+- **Strategia**: l'obiettivo è il giacimento libero o nemico più conveniente (valore meno distanza meno forze nemiche vicine); con superiorità di almeno 1,3 volte e 400 soldati marcia sul Municipio nemico. Difende il Municipio se minacciato. Limite noto: l'IA è troppo passiva e molte partite finiscono per tempo (vedi 11.1).
+- **Battaglia campale**: l'IA non costruisce né recluta; marcia sul Municipio nemico e attacca ogni reggimento con forze locali adeguate (almeno l'80% di quelle avversarie entro 250 m).
+- **Obiettivo**: IA a due livelli. Livello operativo (fronti, priorità dei giacimenti, alture da tenere) e livello tattico (posizionamento, aggiramenti).
 
 ## 10. Replay
 
@@ -188,9 +197,9 @@ Ogni partita registra automaticamente un replay leggibile **senza il gioco insta
 ## 11. Architettura tecnica
 
 - **Motore**: Unity 6.3 LTS, pacchetti DOTS (Entities 1.5, Burst, Collections, Mathematics). Dal 6.4 i pacchetti ECS sono "core" e legati alla versione dell'editor: l'aggiornamento va fatto in un passo dedicato.
-- **Simulazione (ECS)**: soldati come entità con posizione 2D sul piano (terreno piatto in M0, altezza da M1). Ogni frame si ricostruisce una griglia spaziale (hash multiplo) per la ricerca dei vicini, la separazione e la scelta dei bersagli. Le frecce sono entità balistiche. La logica per reggimento (pochi elementi) gira sul thread principale con Burst; quella per soldato (molti elementi) in job paralleli.
+- **Simulazione (ECS)**: soldati come entità con posizione 2D sul piano, con altezza e pendenza lette dal campo di altezze della mappa. Ogni frame si ricostruisce una griglia spaziale (hash multiplo) per la ricerca dei vicini, la separazione e la scelta dei bersagli. Le frecce sono entità balistiche. La logica per reggimento (pochi elementi) gira sul thread principale con Burst; quella per soldato (molti elementi) in job paralleli.
 - **Rendering**: GPU instancing a lotti (`Graphics.RenderMeshInstanced`), con le matrici calcolate in un job Burst. Sopra una certa quota di telecamera si disegnano solo stendardi e icone.
-- **Percorsi**: M0 su terreno aperto, linea retta. Da M1 *flow field* per reggimento o armata su una griglia di costo (fiumi, guadi, ponti, boschi).
+- **Percorsi**: A* su griglia da 20 m per reggimento (zone impraticabili, costo per pendenza), ripianificato ogni 3 s o se il bersaglio si sposta di oltre 25 m; i soldati seguono l'ancora della formazione e scivolano lungo le pareti. Da M1 *flow field* per le masse.
 - **Determinismo e multiplayer**: il multiplayer lockstep richiederebbe aritmetica a virgola fissa. Decisione da prendere entro M3; il replay a istantanee ne è indipendente.
 - **Budget**: frame da 16 ms; simulazione di 20k soldati entro 4 ms, rendering entro 4 ms su PC di fascia media (obiettivi da misurare con il Profiler).
 
@@ -199,7 +208,7 @@ Ogni partita registra automaticamente un replay leggibile **senza il gioco insta
 Le regole vivono due volte con lo stesso contenuto: nei sistemi ECS del gioco (`game/Assets/Vexillum/Runtime/ECS`, in tempo reale dentro Unity) e nel simulatore headless `game/Assets/Vexillum/Core/Sim` (C# puro, senza Unity, a passo fisso di 0,1 s). Il simulatore usa le stesse costanti e le stesse formule e produce replay `.vxr` identici nel formato; serve a giocare migliaia di partite IA contro IA da riga di comando:
 
 ```sh
-dotnet VexillumTool.dll balance --mode both --games 30 --save-dir anomalie
+dotnet VexillumTool.dll balance --mode both --games 30 --map all --save-dir anomalie
 ```
 
 - Ogni coppia di civiltà (compresi gli specchi) si gioca su ogni seme a lati scambiati, per eliminare il vantaggio di posizione.
@@ -211,8 +220,8 @@ dotnet VexillumTool.dll balance --mode both --games 30 --save-dir anomalie
 
 | Tappa | Contenuto |
 |---|---|
-| **M0 – Prototipo di scala** (questo) | mappa a regioni, 4 classi + unità speciale, municipio a 4 tier, 4 civiltà, combattimento, cattura, economia a 3 risorse con fattorie e giacimenti, reclutamento, IA a regole, registrazione replay |
-| M1 – Terreno e movimento | altezza, fiumi e boschi, flow field, formazioni, colonna di marcia |
+| **M0 – Prototipo di scala** (questo) | mappe fisse simmetriche con rilievo, 4 classi + unità speciale, municipio a 4 tier, 4 civiltà, combattimento con terreno, edifici e giacimenti, economia a 3 risorse, reclutamento, IA a regole, registrazione replay |
+| M1 – Movimento di massa | fiumi e boschi, flow field al posto dei percorsi per reggimento, colonna di marcia (altezza e A* già presenti) |
 | M2 – Civiltà e strategia | abilità, Prestigio e dottrine, assedi alle Rocche, eventuali asimmetrie tra civiltà nei tier |
 | M3 – IA e bilanciamento | IA operativa; **campagne di test automatiche** (IA contro IA con replay): il simulatore headless `Core/Sim` e il comando `balance` dello strumento sono già in piedi (vedi sezione 11.1); scelta su determinismo e multiplayer |
 | M4 – Presentazione | URP, modelli e animazioni via texture (VAT), audio, interfaccia definitiva |
@@ -225,3 +234,5 @@ dotnet VexillumTool.dll balance --mode both --games 30 --save-dir anomalie
 - **Leggibilità**: a questa scala il giocatore deve capire chi sta vincendo a colpo d'occhio. Stendardi, barre di forza residua e vista strategica sono parte del nucleo, non rifinitura.
 - **Masse che si incastrano**: migliaia di soldati che attraversano un ponte. Richiede flow field e colonne di marcia (M1).
 - **Ambito**: il progetto è grande. Ogni tappa deve chiudersi con qualcosa di giocabile.
+
+**Stato (3 dicembre 2026).** Prima prova sul sistema libero: 96 partite di campagna sulle tre mappe, 2 semi per accoppiamento. Il 71% finisce per tempo (limite 1500 s di gioco simulato): l'IA è troppo passiva e le percentuali di vittoria per civiltà non sono ancora significative. Prima di ribilanciare le civiltà va resa più decisa l'IA (assedio del Municipio, uso del terreno). Il limite di durata è un parametro del test, non una regola del gioco.

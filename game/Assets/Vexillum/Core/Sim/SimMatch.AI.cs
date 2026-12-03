@@ -8,13 +8,16 @@ namespace Vexillum.Core.Sim
     {
         const float AiTick = 1.5f;
         const float AiStrategyTick = 10f;
+        const int AiMaxRegiments = 80;
         float _aiTimer;
         readonly float[] _aiStrategyTimer = new float[2];
-        readonly int[] _aiTargetRegion = { -1, -1 };
+        // Obiettivo strategico: giacimento (>= 0), Municipio nemico (-2), nessuno (-1)
+        readonly int[] _aiTarget = { -1, -1 };
 
         /// <summary>
-        /// IA a regole (GDD 9): recluta secondo la composizione della propria civiltà, difende la capitale,
-        /// attacca i reggimenti nemici quando è in vantaggio locale, altrimenti avanza regione per regione.
+        /// IA a regole: economia (fattorie dietro al Municipio, estrattori sui giacimenti vicini all'esercito),
+        /// reclutamento secondo la composizione della civiltà, difesa del Municipio, poi avanza sui giacimenti
+        /// liberi o nemici e attacca il Municipio nemico quando è in superiorità.
         /// </summary>
         void AIUpdate(float dt)
         {
@@ -28,9 +31,6 @@ namespace Vexillum.Core.Sim
             {
                 var td = Teams[t];
                 if (td.Eliminated) continue;
-                // In battaglia campale gli eserciti sono quelli schierati: l'IA non costruisce né recluta
-                if (!Settings.BattleMode) AIRecruit(t, td);
-
                 var own = new List<SimRegiment>();
                 var enemies = new List<SimRegiment>();
                 foreach (var r in Regiments)
@@ -38,46 +38,54 @@ namespace Vexillum.Core.Sim
                     if (r.Alive <= 0) continue;
                     if (r.Team == t) own.Add(r); else enemies.Add(r);
                 }
+
+                if (!Settings.BattleMode)
+                {
+                    AIEconomy(t, td, own);
+                    AIRecruit(t, td);
+                }
                 if (own.Count == 0) continue;
 
-                // 1) Difesa della capitale
-                var threats = enemies.FindAll(e => Vec2.Distance(e.Centroid, td.CapitalPos) < 380f);
+                // 1) Difesa del Municipio
+                var threats = enemies.FindAll(e => Vec2.Distance(e.Centroid, td.CapitalPos) < 300f);
                 var assigned = new HashSet<SimRegiment>();
-                if (threats.Count > 0)
+                if (threats.Count > 0 && !Settings.BattleMode)
                 {
                     own.Sort((a, b) => Vec2.Distance(a.Centroid, td.CapitalPos).CompareTo(Vec2.Distance(b.Centroid, td.CapitalPos)));
                     int defenders = Math.Max(1, (own.Count * 2 + 2) / 3);
                     for (int k = 0; k < own.Count && k < defenders; k++)
                     {
                         var r = own[k];
-                        if (r.Mode == RegimentMode.Combattimento) { assigned.Add(r); continue; }
-                        Attack(r, Nearest(threats, r.Centroid));
+                        if (r.Mode != RegimentMode.Combattimento) Attack(r, Nearest(threats, r.Centroid));
                         assigned.Add(r);
                     }
                 }
 
                 // 2) Obiettivo strategico
-                if (_aiStrategyTimer[t] <= 0f || _aiTargetRegion[t] < 0 || Regions[_aiTargetRegion[t]].Owner == t)
+                if (_aiStrategyTimer[t] <= 0f || !TargetStillGood(t))
                 {
-                    _aiTargetRegion[t] = ChooseTarget(t, own, enemies);
+                    _aiTarget[t] = ChooseTarget(t, own, enemies);
                     _aiStrategyTimer[t] = AiStrategyTick;
                 }
 
-                // 3) Ordini ai reggimenti liberi
                 var armyCenter = Vec2.Zero;
                 foreach (var r in own) armyCenter += r.Centroid;
                 armyCenter = armyCenter / own.Count;
-                var targetPos = _aiTargetRegion[t] >= 0 ? Regions[_aiTargetRegion[t]].Pos : armyCenter;
-                var approach = Vec2.NormalizeSafe(targetPos - armyCenter, new Vec2(0f, 1f));
+                int tg = _aiTarget[t];
+                Vec2 targetPos = tg >= 0 ? new Vec2(Map.Deposits[tg].X, Map.Deposits[tg].Z)
+                               : (tg == -2 ? Teams[1 - t].CapitalPos : armyCenter);
+                var approach = Vec2.NormalizeSafe(targetPos - armyCenter, new Vec2(1f, 0f));
                 var right = Formation.Right(approach);
+                SimBuilding enemyOnTarget = tg >= 0 ? DepositOwner[tg] : null;
+                if (enemyOnTarget != null && enemyOnTarget.Team == t) enemyOnTarget = null;
 
+                // 3) Ordini ai reggimenti liberi
                 int lineIndex = 0;
                 foreach (var r in own)
                 {
                     if (assigned.Contains(r)) continue;
                     if (r.Mode == RegimentMode.Combattimento) continue;
 
-                    // Nemico vicino e forze locali favorevoli: attacca
                     if (enemies.Count > 0)
                     {
                         var near = Nearest(enemies, r.Centroid);
@@ -88,23 +96,48 @@ namespace Vexillum.Core.Sim
                             float enemyForce = LocalForce(enemies, near.Centroid, 250f);
                             if (ownForce >= enemyForce * 0.8f)
                             {
-                                if (!(r.Order.Active && r.Order.Target != null)) Attack(r, near);
+                                if (!(r.Order.Active && (r.Order.Target != null || r.Order.TargetBuilding != null))) Attack(r, near);
                                 continue;
                             }
                         }
                     }
 
+                    if (tg == -2)
+                    {
+                        // Assedio del Municipio
+                        var m = Teams[1 - t].Municipio;
+                        if (!m.Destroyed && r.Order.TargetBuilding != m)
+                            r.Order = new SimOrder { Active = true, Destination = m.Pos, TargetBuilding = m };
+                        continue;
+                    }
+                    if (enemyOnTarget != null && !enemyOnTarget.Destroyed)
+                    {
+                        if (r.Order.TargetBuilding != enemyOnTarget)
+                            r.Order = new SimOrder { Active = true, Destination = enemyOnTarget.Pos, TargetBuilding = enemyOnTarget };
+                        continue;
+                    }
+
                     if (r.Order.Active) continue;
-                    if (_aiTargetRegion[t] < 0) continue;
-                    // Si dispongono in linea davanti all'obiettivo
+                    if (tg == -1) continue;
                     int side = lineIndex % 2 == 0 ? 1 : -1;
-                    float lateral = side * ((lineIndex + 1) / 2) * 44f;
+                    float lateral = side * ((lineIndex + 1) / 2) * 30f;
                     lineIndex++;
-                    var dest = targetPos + right * lateral - approach * 10f;
+                    var dest = targetPos + right * lateral - approach * 12f;
+                    if (Map.IsBlockedAt(dest.X, dest.Y)) dest = targetPos;
                     if (Vec2.Distance(dest, r.Anchor) < 8f) continue;
-                    r.Order = new SimOrder { Active = true, Destination = dest, HasFacing = true, FinalFacing = approach, Target = null };
+                    r.Order = new SimOrder { Active = true, Destination = dest, HasFacing = true, FinalFacing = approach };
                 }
             }
+        }
+
+        bool TargetStillGood(int t)
+        {
+            int tg = _aiTarget[t];
+            if (tg == -1) return false;
+            if (tg == -2) return true;
+            var owner = DepositOwner[tg];
+            // Giacimento già nostro (completato o in costruzione): da cambiare
+            return owner == null || owner.Team != t;
         }
 
         static SimRegiment Nearest(List<SimRegiment> list, Vec2 p)
@@ -132,82 +165,97 @@ namespace Vexillum.Core.Sim
             who.Order = new SimOrder { Active = true, Destination = target.Centroid, Target = target };
         }
 
-        /// <summary>Sceglie la prossima regione da prendere: confinante con il proprio territorio.</summary>
+        /// <summary>
+        /// Giacimento da prendere (libero o con estrattore nemico) oppure il Municipio nemico quando l'esercito è in superiorità.
+        /// In battaglia campale l'unico obiettivo è il Municipio nemico.
+        /// </summary>
         int ChooseTarget(int team, List<SimRegiment> own, List<SimRegiment> enemies)
         {
-            bool battle = Settings.BattleMode;
-            // In battaglia campale l'obiettivo è l'esercito nemico, che difende la propria capitale: si marcia là
-            if (battle)
-                foreach (var def in Map.Regions)
-                    if (def.CapitalOf >= 0 && def.CapitalOf != team) return def.Id;
+            if (Settings.BattleMode) return -2;
             var center = Vec2.Zero;
-            foreach (var r in own) center += r.Centroid;
+            float ownTotal = 0f, enemyTotal = 0f;
+            foreach (var r in own) { center += r.Centroid; ownTotal += r.Alive; }
+            foreach (var e in enemies) enemyTotal += e.Alive;
             center = center / Math.Max(1, own.Count);
+
+            if (ownTotal >= 1.3f * enemyTotal && ownTotal >= 400f) return -2;
 
             int best = -1;
             float bestScore = float.MinValue;
-            foreach (var def in Map.Regions)
+            for (int i = 0; i < Map.Deposits.Length; i++)
             {
-                int owner = Regions[def.Id].Owner;
-                if (owner == team) continue;
-                bool frontier = false;
-                foreach (int nb in def.Neighbors)
-                    if (Regions[nb].Owner == team) { frontier = true; break; }
-                if (!frontier && !battle) continue;
-
-                float value;
-                switch (def.Kind)
-                {
-                    case RegionKind.Villaggio: value = 3f; break;
-                    case RegionKind.Rocca: value = 2.5f; break;
-                    default: value = 2f; break;
-                }
-                if (def.CapitalOf >= 0 && def.CapitalOf != team) value += 4f;
-                if (owner >= 0) value += 1.5f; // togliere territorio al nemico ne riduce la produzione
-                var p = new Vec2(def.X, def.Z);
+                var d = Map.Deposits[i];
+                var owner = DepositOwner[i];
+                if (owner != null && owner.Team == team) continue;
+                var p = new Vec2(d.X, d.Z);
+                float value = d.Kind == DepositKind.Oro ? 3f : 2.5f;
+                if (owner != null) value += 1f;
                 float dist = Vec2.Distance(p, center);
                 float enemyNear = LocalForce(enemies, p, 200f);
-                float ownTotal = 0f;
-                foreach (var r in own) ownTotal += r.Alive;
                 float score = value - dist / 350f - (ownTotal > 0f ? enemyNear / ownTotal * 2f : 0f);
-                if (score > bestScore) { bestScore = score; best = def.Id; }
+                if (score > bestScore) { bestScore = score; best = i; }
             }
-            return best;
+            return best >= 0 ? best : -2;
+        }
+
+        /// <summary>Fattorie dietro al Municipio quando il cibo non basta; estrattori sui giacimenti vicini all'esercito.</summary>
+        void AIEconomy(int team, SimTeam td, List<SimRegiment> own)
+        {
+            // Estrattori: giacimento libero con un proprio reggimento (>= 20 soldati) abbastanza vicino da servire il cantiere
+            for (int i = 0; i < Map.Deposits.Length; i++)
+            {
+                if (DepositOwner[i] != null) continue;
+                var d = Map.Deposits[i];
+                var kind = d.Kind == DepositKind.Legno ? BuildingKind.Segheria : BuildingKind.Miniera;
+                GameRules.BuildingCost(kind, out float wood, out float secs);
+                if (td.Wood < wood) continue;
+                int soldiers = 0;
+                foreach (var r in own)
+                    if (Vec2.Distance(r.Centroid, new Vec2(d.X, d.Z)) <= GameRules.BuilderRadius - 5f) soldiers += r.Alive;
+                if (soldiers < GameRules.BuilderMinSoldiers) continue;
+                if (TryPlace(team, kind, new Vec2(d.X, d.Z)) != null) break;
+            }
+
+            // Fattorie
+            if (td.FoodRate < 2f + td.Upkeep * 0.25f && td.Wood >= GameRules.FarmCostWood)
+            {
+                int building = 0;
+                foreach (var b in Buildings)
+                    if (b.Team == team && b.Kind == BuildingKind.Fattoria && !b.Complete) building++;
+                if (building < 2)
+                {
+                    var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                    float baseAngle = (float)Math.Atan2(-toEnemy.Y, -toEnemy.X); // dietro al Municipio
+                    for (int ring = 0; ring < 5; ring++)
+                    {
+                        float rad = 30f + ring * 11f;
+                        for (int k = 0; k < 16; k++)
+                        {
+                            float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * (0.9f / Math.Max(1f, rad / 30f) * 0.45f);
+                            var p = td.CapitalPos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
+                            if (TryPlace(team, BuildingKind.Fattoria, p) != null) return;
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>
-        /// Economia dell'IA: fattorie quando il cibo non basta, evoluzione del municipio quando l'esercito
-        /// è adeguato al tier, altrimenti reclutamento secondo la composizione della civiltà
-        /// (solo classi sbloccate, pesi rinormalizzati).
+        /// Evoluzione del Municipio quando l'esercito è adeguato al tier, altrimenti reclutamento secondo la composizione
+        /// della civiltà (solo classi sbloccate, pesi rinormalizzati).
         /// </summary>
         void AIRecruit(int team, SimTeam td)
         {
-            // 1) Cibo: se la produzione netta è bassa, costruisce una fattoria nella regione propria con più posti liberi
-            if (td.FoodRate < 2f + td.Upkeep * 0.25f && td.Wood >= GameRules.FarmCostWood)
-            {
-                int best = -1, bestFree = 0, building = 0;
-                foreach (var rd in Regions)
-                {
-                    if (rd.Owner != team) continue;
-                    if (rd.FarmBuildLeft > 0f) { building++; continue; }
-                    int free = rd.FarmSlots - rd.Farms;
-                    if (free > bestFree) { bestFree = free; best = rd.Id; }
-                }
-                if (best >= 0 && building < 2) TryBuildFarm(team, best);
-            }
-
             int army = td.Queue.Count;
             foreach (var r in Regiments) if (r.Team == team && r.Alive > 0) army++;
 
-            // 2) Municipio: con un esercito sufficiente risparmia per il tier successivo
             if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier)
             {
                 TryUpgradeTier(team);
                 return;
             }
 
-            // 3) Reclutamento
-            if (td.Queue.Count >= 2) return;
+            if (td.Queue.Count >= 2 || army >= AiMaxRegiments) return;
             var civ = td.Civ;
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;

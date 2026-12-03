@@ -18,9 +18,13 @@ namespace Vexillum.Core.Sim
         const int ArrowSubsteps = 6;
 
         public readonly SimSettings Settings;
-        public readonly MapDefinition Map;
+        public readonly TerrainMap Map;
+        public readonly NavGrid Nav;
         public readonly SimTeam[] Teams = new SimTeam[2];
-        public readonly SimRegion[] Regions;
+        public readonly List<SimBuilding> Buildings = new List<SimBuilding>();
+        /// <summary>Edificio che occupa ogni giacimento (null se libero).</summary>
+        public readonly SimBuilding[] DepositOwner;
+        ushort _nextBuildingId = 1;
         public readonly List<SimRegiment> Regiments = new List<SimRegiment>();
         readonly List<SimRegiment> _everRaised = new List<SimRegiment>();
         public readonly List<ReplayEvent> Events = new List<ReplayEvent>();
@@ -38,56 +42,78 @@ namespace Vexillum.Core.Sim
         {
             Settings = settings;
             _dt = settings.Dt;
-            Map = MapGenerator.Generate(settings.Seed, 2);
+            Map = MapLibrary.Get(settings.MapId);
+            Nav = new NavGrid(Map);
+            DepositOwner = new SimBuilding[Map.Deposits.Length];
             var civs = new[] { Civilizations.Get(settings.CivA), Civilizations.Get(settings.CivB) };
-
-            Regions = new SimRegion[Map.Regions.Length];
-            foreach (var r in Map.Regions)
-            {
-                Regions[r.Id] = new SimRegion
-                {
-                    Id = r.Id, Kind = r.Kind, Pos = new Vec2(r.X, r.Z), CapitalOf = r.CapitalOf,
-                    Owner = r.CapitalOf >= 0 ? r.CapitalOf : -1,
-                    FarmSlots = GameRules.FarmSlots(r.Kind, r.CapitalOf >= 0),
-                    Farms = r.CapitalOf >= 0 ? GameRules.StartFarms : 0,
-                };
-            }
 
             for (int t = 0; t < 2; t++)
             {
-                var cap = Map.Regions[Map.Capitals[t]];
+                var pos = new Vec2(Map.StartX[t], Map.StartZ[t]);
                 Teams[t] = new SimTeam
                 {
                     Index = t, Civ = civs[t],
                     Food = GameRules.StartFood, Wood = GameRules.StartWood, Gold = GameRules.StartGold,
-                    CapitalRegion = cap.Id, CapitalPos = new Vec2(cap.X, cap.Z),
+                    CapitalPos = pos,
                     Tier = settings.BattleMode ? GameRules.MaxTier : GameRules.StartTier,
                 };
+                Teams[t].Municipio = AddBuilding(t, BuildingKind.Municipio, pos, true, -1);
             }
 
             for (int t = 0; t < 2; t++)
             {
                 var civ = civs[t];
                 var capPos = Teams[t].CapitalPos;
-                var toCenter = Vec2.NormalizeSafe(-capPos, new Vec2(0f, 1f));
+                var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - capPos, new Vec2(1f, 0f));
                 if (settings.BattleMode)
                 {
-                    var armyCenter = toCenter * -230f;
-                    DeployBattleArmy(t, civ, Math.Max(4, settings.BattleRegiments), armyCenter, toCenter);
+                    var armyCenter = new Vec2(capPos.X > 0f ? 100f : -100f, 0f);
+                    DeployBattleArmy(t, civ, Math.Max(4, settings.BattleRegiments), armyCenter, toEnemy);
                 }
                 else
                 {
-                    var front = capPos + toCenter * 70f;
+                    // Due fattorie iniziali dietro al Municipio, esercito davanti
+                    PlaceStartFarms(t, toEnemy);
+                    var front = capPos + toEnemy * 60f;
                     var classes = civ.StartingArmy;
-                    var right = Formation.Right(toCenter);
+                    var right = Formation.Right(toEnemy);
                     for (int i = 0; i < classes.Length; i++)
                     {
                         float lat = (i - (classes.Length - 1) * 0.5f) * 46f;
-                        SpawnRegiment(t, classes[i], front + right * lat, toCenter);
+                        SpawnRegiment(t, classes[i], front + right * lat, toEnemy);
                     }
                 }
             }
         }
+
+        void PlaceStartFarms(int t, Vec2 toEnemy)
+        {
+            var right = Formation.Right(toEnemy);
+            var basePos = Teams[t].CapitalPos;
+            for (int k = 0; k < 2; k++)
+            {
+                var p = basePos - toEnemy * 34f + right * ((k == 0 ? -1 : 1) * 14f);
+                AddBuilding(t, BuildingKind.Fattoria, p, true, -1);
+            }
+        }
+
+        SimBuilding AddBuilding(int team, BuildingKind kind, Vec2 pos, bool complete, int deposit)
+        {
+            GameRules.BuildingCost(kind, out float wood, out float seconds);
+            float maxHp = GameRules.BuildingMaxHp(kind);
+            var b = new SimBuilding
+            {
+                Id = _nextBuildingId++, Team = team, Kind = kind, Pos = pos, MaxHp = maxHp,
+                Radius = GameRules.BuildingRadiusOf(kind), Complete = complete, Deposit = deposit,
+                BuildTime = seconds, BuildLeft = complete ? 0f : seconds,
+                Hp = complete ? maxHp : maxHp * GameRules.BuildingStartHpFraction,
+            };
+            Buildings.Add(b);
+            _everBuilt.Add(b);
+            if (deposit >= 0) DepositOwner[deposit] = b;
+            return b;
+        }
+        readonly List<SimBuilding> _everBuilt = new List<SimBuilding>();
 
         // ───────────────────────── Esecuzione ─────────────────────────
 
@@ -104,7 +130,7 @@ namespace Vexillum.Core.Sim
             Time += _dt;
             RegimentUpdate(_dt);
             SoldierUpdate(_dt);
-            TerritoryUpdate(_dt);
+            EconomyUpdate(_dt);
             AIUpdate(_dt);
             StepCount++;
         }
@@ -130,8 +156,13 @@ namespace Vexillum.Core.Sim
                 res.SoldiersLeft[t] = Teams[t].Soldiers;
                 res.FinalTier[t] = Teams[t].Tier;
             }
-            foreach (var reg in Regions)
-                if (reg.Owner >= 0) res.RegionsHeld[reg.Owner]++;
+            foreach (var b in Buildings)
+            {
+                if (b.Destroyed || !b.Complete) continue;
+                if (b.Kind == BuildingKind.Fattoria) res.FarmsHeld[b.Team]++;
+                else if (b.Kind != BuildingKind.Municipio) res.ExtractorsHeld[b.Team]++;
+                else res.MunicipioHp[b.Team] = b.Hp / b.MaxHp;
+            }
             return res;
         }
 
@@ -210,7 +241,7 @@ namespace Vexillum.Core.Sim
 
             var right = Formation.Right(facing);
             const float frontStep = 46f, backStep = 38f, flankStep = 42f;
-            const int perRow = 12;
+            const int perRow = 8;
             for (int k = 0; k < mixed.Count; k++)
             {
                 int row = k / perRow, col = k % perRow;
@@ -234,47 +265,6 @@ namespace Vexillum.Core.Sim
                 float lat = side * (edge + idx * flankStep);
                 SpawnRegiment(team, flank[k], center + right * lat - facing * 10f, facing);
             }
-        }
-
-        // ───────────────────────── Ordini (giocatore o IA) ─────────────────────────
-
-        /// <summary>Ordina un reclutamento se le risorse bastano.</summary>
-        public bool TryRecruit(int team, UnitClass cls)
-        {
-            var td = Teams[team];
-            var st = td.Civ.Stats(cls);
-            if (st.Tier > td.Tier) return false;
-            if (td.Food < st.CostFood || td.Wood < st.CostWood || td.Gold < st.CostGold) return false;
-            if (td.Queue.Count >= 8) return false;
-            td.Food -= st.CostFood;
-            td.Wood -= st.CostWood;
-            td.Gold -= st.CostGold;
-            td.Queue.Add(new SimRecruit { Class = cls, TimeLeft = st.RecruitTime });
-            return true;
-        }
-
-        /// <summary>Avvia l'evoluzione del municipio al tier successivo (costo pagato subito).</summary>
-        public bool TryUpgradeTier(int team)
-        {
-            var td = Teams[team];
-            if (td.Tier >= GameRules.MaxTier || td.TierTimeLeft > 0f) return false;
-            if (!GameRules.TierUpgrade(td.Tier + 1, out float f, out float w, out float g, out float seconds)) return false;
-            if (td.Food < f || td.Wood < w || td.Gold < g) return false;
-            td.Food -= f; td.Wood -= w; td.Gold -= g;
-            td.TierTimeLeft = td.TierTotalTime = seconds;
-            return true;
-        }
-
-        /// <summary>Avvia una fattoria in una regione propria con posti liberi (una alla volta per regione, legno pagato subito).</summary>
-        public bool TryBuildFarm(int team, int regionId)
-        {
-            var rd = Regions[regionId];
-            if (rd.Owner != team || rd.FarmBuildLeft > 0f || rd.Farms >= rd.FarmSlots) return false;
-            var td = Teams[team];
-            if (td.Wood < GameRules.FarmCostWood) return false;
-            td.Wood -= GameRules.FarmCostWood;
-            rd.FarmBuildLeft = GameRules.FarmBuildTime;
-            return true;
         }
     }
 }

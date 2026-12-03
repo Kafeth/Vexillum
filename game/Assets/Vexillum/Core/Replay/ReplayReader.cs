@@ -121,9 +121,9 @@ namespace Vexillum.Core.Replay
         static ReplayFrame ReadFrame(BinaryReader r, ReplayFrame prev)
         {
             var f = new ReplayFrame { Time = r.ReadSingle() };
-            int regions = r.ReadUInt16();
-            for (int i = 0; i < regions; i++)
-                f.Regions.Add(new RegionSample { Owner = r.ReadByte(), CapturingTeam = r.ReadByte(), Progress = r.ReadByte(), Flags = r.ReadByte() });
+            int buildings = r.ReadUInt16();
+            for (int i = 0; i < buildings; i++)
+                f.Buildings.Add(new BuildingSample { Id = r.ReadUInt16(), Team = r.ReadByte(), Kind = r.ReadByte(), X = r.ReadInt16(), Z = r.ReadInt16(), Hp = r.ReadByte(), Flags = r.ReadByte() });
             int teams = r.ReadByte();
             for (int i = 0; i < teams; i++)
                 f.Teams.Add(new TeamSample { Food = r.ReadSingle(), Wood = r.ReadSingle(), Gold = r.ReadSingle(), Flags = r.ReadByte() });

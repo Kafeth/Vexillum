@@ -200,14 +200,17 @@ namespace Vexillum.Core.Replay
             var w = _recW;
             w.Write(f.Time);
 
-            w.Write((ushort)f.Regions.Count);
-            for (int i = 0; i < f.Regions.Count; i++)
+            w.Write((ushort)f.Buildings.Count);
+            for (int i = 0; i < f.Buildings.Count; i++)
             {
-                var r = f.Regions[i];
-                w.Write(r.Owner);
-                w.Write(r.CapturingTeam);
-                w.Write(r.Progress);
-                w.Write(r.Flags);
+                var b = f.Buildings[i];
+                w.Write(b.Id);
+                w.Write(b.Team);
+                w.Write(b.Kind);
+                w.Write(b.X);
+                w.Write(b.Z);
+                w.Write(b.Hp);
+                w.Write(b.Flags);
             }
 
             w.Write((byte)f.Teams.Count);

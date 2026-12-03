@@ -61,7 +61,8 @@
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  function regionName(id) { return S.regions[id] ? S.regions[id].name : 'regione ' + id; }
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O'];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);
@@ -78,15 +79,15 @@
       S.replay = replay;
       S.header = replay.header;
       S.scale = replay.header.coordScale || 0.1;
-      S.regions = replay.header.map.regions;
+      S.deposits = replay.header.map.deposits || [];
       S.civs = replay.header.civs || [];
       S.teams = replay.header.teams.map((t) => ({
         ...t, rgb: hexToRgb(t.color), civ: S.civs.find((c) => c.id === t.civ) || null,
       }));
       S.cache.clear(); S.pending.clear(); S.segFrames = [];
-      S.selected = -1; S.territoryKey = ''; S.lastFrames = null;
+      S.selected = -1; S.lastFrames = null;
       regimentNames.clear();
-      buildRegionRaster();
+      buildTerrainRaster();
       fitView();
       await scan(name);
       S.t = 0;
@@ -107,7 +108,7 @@
   /** Prima passata: decodifica tutti i segmenti per statistiche ed eventi, tenendo in memoria solo i primi. */
   async function scan(name) {
     const segs = S.replay.segments;
-    const stats = { time: [], soldiers: [], regiments: [], regions: [], res: [], tier: [], farms: [] };
+    const stats = { time: [], soldiers: [], regiments: [], regions: [], res: [], tier: [], farms: [] }; // 'regions' = estrattori
     const events = [];
     const nTeams = S.teams.length;
     let decodedBytes = 0;
@@ -122,9 +123,10 @@
           if (g.team < nTeams) { sol[g.team] += g.soldiers; reg[g.team]++; }
           if (!regimentNames.has(g.id)) regimentNames.set(g.id, { team: g.team, cls: g.unitClass });
         }
-        for (let k = 0; k < f.regions.owner.length; k++) {
-          const o = f.regions.owner[k];
-          if (o < nTeams) { rgn[o]++; farms[o] += f.regions.flags[k] & 7; }
+        for (const b of f.buildings) {
+          if (b.team >= nTeams || (b.flags & 1)) continue;
+          if (b.kind === 1) farms[b.team]++;
+          else if (b.kind >= 2) rgn[b.team]++;
         }
         stats.soldiers.push(sol); stats.regiments.push(reg); stats.regions.push(rgn); stats.farms.push(farms);
         stats.res.push(f.teams.map((t) => [t.food, t.wood, t.gold]));
@@ -217,7 +219,7 @@
   function fitView(keepIfMoved) {
     const w = map.width / map._dpr, h = map.height / map._dpr;
     const m = S.header.map;
-    const fit = Math.min(w / (m.width * 1.04), h / (m.height * 1.04));
+    const fit = Math.min(w / (m.size * 1.04), h / (m.size * 1.04));
     if (keepIfMoved && S.fitZoom && Math.abs(S.cam.zoom - S.fitZoom) > 1e-6) { S.fitZoom = fit; return; }
     S.fitZoom = fit;
     S.cam = { x: 0, z: 0, zoom: fit };
@@ -231,51 +233,54 @@
     return [S.cam.x + (sx - w / 2) / S.cam.zoom, S.cam.z - (sy - h / 2) / S.cam.zoom];
   }
 
-  // ───────────── Territorio ─────────────
-  const RASTER = 512;
-  function buildRegionRaster() {
-    const m = S.header.map;
-    const pix = new Int16Array(RASTER * RASTER);
-    for (let y = 0; y < RASTER; y++) {
-      const z = m.height / 2 - (y + 0.5) / RASTER * m.height;
-      for (let x = 0; x < RASTER; x++) {
-        const wx = -m.width / 2 + (x + 0.5) / RASTER * m.width;
-        let best = 0, bd = Infinity;
-        for (let i = 0; i < S.regions.length; i++) {
-          const r = S.regions[i];
-          const d = (r.x - wx) * (r.x - wx) + (r.z - z) * (r.z - z);
-          if (d < bd) { bd = d; best = i; }
-        }
-        pix[y * RASTER + x] = best;
-      }
+  // ───────────── Terreno ─────────────
+  const RASTER = 700;
+  function decodeHeights(m) {
+    const bin = atob(m.heights);
+    const n = m.grid * m.grid;
+    const h = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+      h[i] = ((v << 16) >> 16) / 10;
     }
-    S.regionOfPixel = pix;
-    S.territory = document.createElement('canvas');
-    S.territory.width = S.territory.height = RASTER;
+    return h;
   }
-  function paintTerritory(frame) {
-    const reg = frame.regions;
-    let key = '';
-    for (let i = 0; i < reg.owner.length; i++) key += reg.owner[i] + ',';
-    if (key === S.territoryKey) return;
-    S.territoryKey = key;
-    const tctx2 = S.territory.getContext('2d');
+  /** Rilievo ombreggiato con curve di livello ogni 10 m; scuro e a tratteggio dove il terreno è impraticabile. */
+  function buildTerrainRaster() {
+    const m = S.header.map, g = m.grid;
+    const H = decodeHeights(m);
+    S.heights = H;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const cell = m.size / g;
+    const at = (x, y) => H[Math.max(0, Math.min(g - 1, y)) * g + Math.max(0, Math.min(g - 1, x))];
+    const mtn = m.mountainHeight || 45;
+    S.terrain = document.createElement('canvas');
+    S.terrain.width = S.terrain.height = RASTER;
+    const tctx2 = S.terrain.getContext('2d');
     const img = tctx2.createImageData(RASTER, RASTER);
-    const d = img.data, pix = S.regionOfPixel;
-    const grass = [86, 112, 64];
-    for (let y = 0; y < RASTER; y++) {
-      for (let x = 0; x < RASTER; x++) {
-        const i = y * RASTER + x;
-        const r = pix[i];
-        const v = ((r * 2654435761) >>> 24) / 255 - 0.5;
-        let c = [grass[0] + v * 14, grass[1] + v * 12, grass[2] + v * 8];
-        const o = reg.owner[r];
-        if (o !== NO_TEAM && S.teams[o]) {
-          c = mix(c, S.teams[o].rgb, 0.38);
-        }
-        const border = (x + 1 < RASTER && pix[i + 1] !== r) || (y + 1 < RASTER && pix[i + RASTER] !== r);
-        if (border) c = c.map((q) => q * 0.5);
-        d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+    const d = img.data;
+    for (let py = 0; py < RASTER; py++) {
+      const gy = Math.min(g - 1, Math.floor((1 - (py + 0.5) / RASTER) * g)); // la riga 0 della griglia è z minima (in basso)
+      for (let px = 0; px < RASTER; px++) {
+        const gx = Math.min(g - 1, Math.floor((px + 0.5) / RASTER * g));
+        const h = at(gx, gy);
+        const dx = (at(gx + 1, gy) - at(gx - 1, gy)) / (2 * cell);
+        const dz = (at(gx, gy + 1) - at(gx, gy - 1)) / (2 * cell);
+        const grade = Math.hypot(dx, dz);
+        const blocked = h >= mtn || grade >= 0.75;
+        // luce da nord-ovest
+        const shade = Math.max(-0.5, Math.min(0.5, (-dx * 0.7 + dz * 0.7) * 1.4));
+        const t = (h - lo) / Math.max(1, hi - lo);
+        let c = mix([78, 104, 60], [168, 150, 110], Math.min(1, t * 1.4));
+        if (h < 0) c = mix(c, [60, 92, 70], 0.4);
+        c = c.map((q) => q * (1 + shade * 0.6));
+        if (blocked) c = mix(c, [86, 82, 78], 0.7);
+        // curve di livello
+        const frac = ((h % 10) + 10) % 10;
+        if (frac < 0.5 && grade < 0.75) c = c.map((q) => q * 0.86);
+        const i = (py * RASTER + px) * 4;
+        d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
       }
     }
     tctx2.putImageData(img, 0, 0);
@@ -300,12 +305,12 @@
     const z = S.cam.zoom;
 
     // Terreno e territorio
-    paintTerritory(k < 0.5 ? a : b);
-    const [x0, y0] = toScreen(-m.width / 2, m.height / 2);
+    const [x0, y0] = toScreen(-m.size / 2, m.size / 2);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(S.territory, x0, y0, m.width * z, m.height * z);
+    ctx.drawImage(S.terrain, x0, y0, m.size * z, m.size * z);
 
-    drawRegions(k < 0.5 ? a : b, z);
+    drawDeposits(z);
+    drawBuildings(k < 0.5 ? a : b, z);
 
     // Classi dei reggimenti nel frame
     for (const g of a.regiments) { classOfReg[g.id] = g.unitClass; teamOfReg[g.id] = g.team; }
@@ -316,67 +321,59 @@
     if (S.show.banners) drawRegiments(a, b, k, z);
   }
 
-  function drawRegions(f, z) {
-    const sc = S.scale;
-    const iconR = Math.max(5, Math.min(14, 9 * Math.sqrt(z / S.fitZoom)));
+  /** Giacimenti: cerchio vuoto con L (legno) o O (oro); coperti dall'edificio quando c'è un estrattore. */
+  function drawDeposits(z) {
+    const r = Math.max(5, Math.min(11, 7 * Math.sqrt(z / S.fitZoom)));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (let i = 0; i < S.regions.length; i++) {
-      const r = S.regions[i];
-      const [sx, sy] = toScreen(r.x, r.z);
-      const owner = f.regions.owner[i];
-      const capRadius = 45 * z;
-      // Raggio di cattura e avanzamento
-      if (capRadius > 10) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, capRadius, 0, Math.PI * 2);
-        ctx.strokeStyle = owner === NO_TEAM ? 'rgba(235,228,210,0.35)' : teamColor(owner, 0.7);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      const cap = f.regions.capturing[i];
-      if (cap !== NO_TEAM && f.regions.progress[i] > 0) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, iconR + 5, -Math.PI / 2, -Math.PI / 2 + (f.regions.progress[i] / 255) * Math.PI * 2);
-        ctx.strokeStyle = teamColor(cap);
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
-      // Fattorie
-      const farms = f.regions.flags[i] & 7;
-      const building = (f.regions.flags[i] & 0x08) !== 0;
-      const total = farms + (building ? 1 : 0);
-      for (let k = 0; k < total; k++) {
-        const ang = (k / 7) * Math.PI * 2 + 0.4;
-        const d = iconR + 9;
-        ctx.fillStyle = k < farms ? '#d8bc5a' : 'rgba(216,188,90,0.35)';
-        ctx.fillRect(sx + Math.sin(ang) * d - 2.5, sy - Math.cos(ang) * d - 2, 5, 4);
-      }
-      // Icona del nodo
-      ctx.fillStyle = owner === NO_TEAM ? '#d9d3c2' : teamColor(owner);
+    for (const d of S.deposits) {
+      const [sx, sy] = toScreen(d.x, d.z);
+      const gold = d.kind === 'oro';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fillStyle = gold ? 'rgba(228,189,76,0.35)' : 'rgba(70,130,70,0.35)';
+      ctx.fill();
+      ctx.strokeStyle = gold ? '#e4bd4c' : '#78b46a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = gold ? '#e4bd4c' : '#a8d89a';
+      ctx.font = `600 ${Math.round(r * 1.1)}px ${UI_FONT}`;
+      ctx.fillText(gold ? 'O' : 'L', sx, sy + 1);
+    }
+  }
+
+  /** Edifici: quadrato (rotondo per il Municipio) nel colore della squadra, barra dei punti vita, tratteggio se in costruzione. */
+  function drawBuildings(f, z) {
+    const base = Math.max(4, Math.min(12, 6 * Math.sqrt(z / S.fitZoom)));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const b of f.buildings) {
+      const [sx, sy] = toScreen(b.x * S.scale, b.z * S.scale);
+      const r = b.kind === 0 ? base * 2 : base;
+      const col = teamColor(b.team);
+      ctx.fillStyle = (b.flags & 1) ? teamColor(b.team, 0.45) : col;
       ctx.strokeStyle = '#1a1712';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (r.kind === 'rocca') ctx.rect(sx - iconR, sy - iconR, iconR * 2, iconR * 2);
-      else if (r.kind === 'miniera') { ctx.moveTo(sx, sy - iconR * 1.1); ctx.lineTo(sx + iconR, sy); ctx.lineTo(sx, sy + iconR * 1.1); ctx.lineTo(sx - iconR, sy); ctx.closePath(); }
-      else if (r.kind === 'segheria') { ctx.moveTo(sx, sy - iconR * 1.1); ctx.lineTo(sx + iconR, sy + iconR * 0.8); ctx.lineTo(sx - iconR, sy + iconR * 0.8); ctx.closePath(); }
-      else ctx.arc(sx, sy, iconR * 0.9, 0, Math.PI * 2);
+      if (b.kind === 0) ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      else if (b.kind === 1) ctx.rect(sx - r, sy - r * 0.7, r * 2, r * 1.4);
+      else if (b.kind === 2) { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy + r * 0.8); ctx.lineTo(sx - r, sy + r * 0.8); ctx.closePath(); }
+      else { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.1); ctx.lineTo(sx - r, sy); ctx.closePath(); }
       ctx.fill();
+      if (b.flags & 1) ctx.setLineDash([3, 3]);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.fillStyle = '#1a1712';
-      ctx.font = `600 ${Math.round(iconR * 1.05)}px ${UI_FONT}`;
-      const glyph = r.capitalOf >= 0 ? '♛' : r.kind === 'miniera' ? 'O' : r.kind === 'segheria' ? 'L' : r.kind === 'rocca' ? 'R' : 'V';
-      ctx.fillText(glyph, sx, sy + 1);
-      if (S.show.names && z > S.fitZoom * 1.3) {
-        ctx.font = `500 12px ${UI_FONT}`;
-        ctx.fillStyle = 'rgba(245,240,226,0.92)';
-        ctx.strokeStyle = 'rgba(20,18,14,0.8)';
-        ctx.lineWidth = 3;
-        ctx.strokeText(r.name, sx, sy + iconR + 14);
-        ctx.fillText(r.name, sx, sy + iconR + 14);
+      ctx.font = `600 ${Math.round(r * 1.0)}px ${UI_FONT}`;
+      ctx.fillText(BUILDING_GLYPH[b.kind] || '?', sx, sy + 1);
+      if (b.hp < 255) {
+        const w = r * 2.2, y = sy + r + 4;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(sx - w / 2, y, w, 3);
+        ctx.fillStyle = b.hp > 120 ? '#7fcf6a' : (b.hp > 60 ? '#e4bd4c' : '#d9483b');
+        ctx.fillRect(sx - w / 2, y, w * b.hp / 255, 3);
       }
     }
-    void sc;
   }
 
   function drawSoldiers(a, b, k, z, w, h) {
@@ -534,7 +531,7 @@
     // marcatori di eventi
     for (const e of S.logEvents) {
       let col = null;
-      if (e.kind === EV.RegionCaptured) col = teamColor(e.team);
+      if (e.kind === EV.BuildingDestroyed) col = teamColor(e.team);
       else if (e.kind === EV.TierReached) col = '#e4bd4c';
       else if (e.kind === EV.MatchEnded) col = '#ffffff';
       if (!col) continue;
@@ -566,7 +563,7 @@
     $('match-title').textContent = S.teams.map((t) => (t.civ ? t.civ.name : t.civ)).join(' contro ');
     $('match-meta').textContent = [
       h.mode === 'battaglia' ? 'Battaglia campale' : 'Partita',
-      'mappa ' + h.map.seed, fmtTime(S.duration),
+      h.map.name, fmtTime(S.duration),
       (r.byteLength / 1e6).toFixed(1).replace('.', ',') + ' MB', outcome,
     ].join(' · ');
     $('file-name').textContent = name;
@@ -585,7 +582,7 @@
         <div class="team-head"><span class="swatch"></span><b>${esc(team.name)}</b><span class="civ">${esc(civ ? civ.name : team.civ)}</span></div>
         <div class="team-row"><span>Soldati</span><b>${st.soldiers[idx][t].toLocaleString('it-IT')}</b></div>
         <div class="team-row"><span>Reggimenti</span><b>${st.regiments[idx][t]}</b></div>
-        <div class="team-row"><span>Regioni</span><b>${st.regions[idx][t]}</b></div>
+        <div class="team-row"><span>Estrattori</span><b>${st.regions[idx][t]}</b></div>
         ${S.header.mode === 'battaglia' ? '' : `
         <div class="team-row"><span>Tier</span><b>${tier ? tier + ' · ' + TIER_NAME[tier] : '–'}</b></div>
         <div class="team-row"><span>Fattorie</span><b>${st.farms[idx][t]}</b></div>
@@ -599,11 +596,11 @@
 
   function describe(e) {
     switch (e.kind) {
-      case EV.RegionCaptured: return `${esc(regionName(e.region))} conquistata da <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>`;
+      case EV.BuildingCompleted: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: ${BUILDING_NAME[e.bkind] || 'edificio'} completato`;
+      case EV.BuildingDestroyed: return `${BUILDING_NAME[e.bkind] || 'Edificio'} di <b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b> distrutto`;
       case EV.RegimentRaised: return `${esc(regimentLabel(e.regiment))} reclutati (${e.soldiers})`;
       case EV.RegimentDestroyed: return `${esc(regimentLabel(e.regiment))} annientati`;
       case EV.TierReached: return `<b style="color:${teamColor(e.team)}">${esc(teamName(e.team))}</b>: municipio al tier ${e.tier} (${TIER_NAME[e.tier] || ''})`;
-      case EV.FarmBuilt: return `Fattoria a ${esc(regionName(e.region))} (${e.farms})`;
       case EV.MatchEnded: return e.team === NO_TEAM ? 'Fine: pareggio' : `Fine: vince <b>${esc(teamName(e.team))}</b>`;
       case EV.Message: return esc(e.text || '');
       default: return 'Evento ' + e.kind;
@@ -621,8 +618,8 @@
     const keep = (e) => {
       if (e.kind === EV.RegimentRaised && e.time < 1) return false;
       if (filter === 'all') return true;
-      if (filter === 'territory') return e.kind === EV.RegionCaptured || e.kind === EV.FarmBuilt || e.kind === EV.TierReached || e.kind === EV.MatchEnded;
-      return e.kind !== EV.FarmBuilt;
+      if (filter === 'territory') return e.kind === EV.BuildingCompleted || e.kind === EV.BuildingDestroyed || e.kind === EV.TierReached || e.kind === EV.MatchEnded;
+      return e.kind !== EV.BuildingCompleted || e.bkind !== 1;
     };
     const items = S.logEvents.filter(keep);
     list.innerHTML = items.map((e, i) => {
