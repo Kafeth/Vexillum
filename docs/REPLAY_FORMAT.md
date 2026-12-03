@@ -41,7 +41,7 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
   "recordedAt": "2026-12-03T12:00:00Z",
   "mode": "partita | battaglia",
   "coordScale": 0.1, "sampleInterval": 0.5, "segmentSeconds": 10,
-  "unitClasses": ["fanteria", "picchieri", "arcieri", "cavalleria", "speciale"],
+  "unitClasses": ["fanteria", "picchieri", "arcieri", "cavalleria", "speciale", "ariete", "mangano", "balista"],
   "regimentModes": ["fermo", "marcia", "combattimento"],
   "buildingKinds": ["Municipio", "Fattoria", "Segheria", "Miniera"],
   "map": {
@@ -57,7 +57,7 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
 }
 ```
 
-`units` ha 5 voci per civiltà, nell'ordine di `unitClasses`. L'ultima è l'unità speciale (tier 4): `archetype` dice quale classe base usa per comportamento e aspetto.
+`units` ha 8 voci per civiltà, nell'ordine di `unitClasses`. La quinta (`speciale`) è l'unità speciale (tier 4): `archetype` dice quale classe base usa per comportamento e aspetto.
 
 La mappa è un campo di altezze: il punto (x, z) cade nella cella `ix = floor((x + size/2) / cell)`, `iz = floor((z + size/2) / cell)` con `cell = size / grid`. Sono **impraticabili** le celle con altezza ≥ `mountainHeight` o pendenza ≥ 0,75 (differenze centrali). I giacimenti sono punti fissi; gli edifici compaiono nei frame.
 
@@ -66,7 +66,7 @@ La mappa è un campo di altezze: il punto (x, z) cade nella cella `ix = floor((x
 ```
 f32 time
 u16 buildingCount
-  per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera),
+  per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera, 4 torre, 5 castello, 6 muro),
                 i16 x, i16 z, u8 hp (0–255 = 0–massimo), u8 flags (bit0 = in costruzione)
 u8  teamCount
   per squadra:  f32 food, f32 wood, f32 gold,
@@ -117,7 +117,7 @@ per evento: f32 time, u8 kind, u8 payloadLength, payload
 | 10 | *riservato* (era «fattoria completata») | — |
 | 11 | Edificio distrutto | `u16 building`, `u8 team`, `u8 kind`, `u8 destroyerTeam` |
 
-`unitClass` (record e evento 2) vale 0–4: il 4 è l'unità speciale della civiltà della squadra.
+`unitClass` (record e evento 2) vale 0–7: il 4 è l'unità speciale della civiltà della squadra; 5 ariete, 6 mangano, 7 balista. I valori 5–7 di `unitClass` e 4–6 di edificio sono estensioni compatibili: la versione del formato resta 3.
 
 Gli eventi di un segmento possono avere un tempo leggermente precedente a `startTime` (sono stati raccolti prima del primo frame del segmento). Il lettore li ordina per tempo.
 

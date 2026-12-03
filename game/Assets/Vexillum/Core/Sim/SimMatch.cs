@@ -19,7 +19,10 @@ namespace Vexillum.Core.Sim
 
         public readonly SimSettings Settings;
         public readonly TerrainMap Map;
-        public readonly NavGrid Nav;
+        /// <summary>Una griglia per squadra: i muri nemici sono ostacoli solo per chi li incontra.</summary>
+        public readonly NavGrid[] NavFor = new NavGrid[2];
+        readonly List<SimBuilding>[] _walls = { new List<SimBuilding>(), new List<SimBuilding>() };
+        bool _wallsDirty;
         public readonly SimTeam[] Teams = new SimTeam[2];
         public readonly List<SimBuilding> Buildings = new List<SimBuilding>();
         /// <summary>Edificio che occupa ogni giacimento (null se libero).</summary>
@@ -43,7 +46,8 @@ namespace Vexillum.Core.Sim
             Settings = settings;
             _dt = settings.Dt;
             Map = MapLibrary.Get(settings.MapId);
-            Nav = new NavGrid(Map);
+            NavFor[0] = new NavGrid(Map);
+            NavFor[1] = new NavGrid(Map);
             DepositOwner = new SimBuilding[Map.Deposits.Length];
             var civs = new[] { Civilizations.Get(settings.CivA), Civilizations.Get(settings.CivB) };
 
@@ -91,7 +95,7 @@ namespace Vexillum.Core.Sim
 
         SimBuilding AddBuilding(int team, BuildingKind kind, Vec2 pos, bool complete, int deposit)
         {
-            GameRules.BuildingCost(kind, out float wood, out float seconds);
+            GameRules.BuildingCostFull(kind, out float wood, out float goldCost, out float seconds);
             float maxHp = GameRules.BuildingMaxHp(kind);
             var b = new SimBuilding
             {
@@ -103,6 +107,7 @@ namespace Vexillum.Core.Sim
             Buildings.Add(b);
             _everBuilt.Add(b);
             if (deposit >= 0) DepositOwner[deposit] = b;
+            if (kind == BuildingKind.Muro) { _walls[team].Add(b); _wallsDirty = true; }
             return b;
         }
         readonly List<SimBuilding> _everBuilt = new List<SimBuilding>();
@@ -148,9 +153,12 @@ namespace Vexillum.Core.Sim
                 res.SoldiersLeft[t] = Teams[t].Soldiers;
                 res.FinalTier[t] = Teams[t].Tier;
             }
+            foreach (var eb in _everBuilt)
+                if (eb.Complete && eb.Kind != BuildingKind.Municipio) res.BuildingsBuilt[eb.Team, (int)eb.Kind]++;
             foreach (var b in Buildings)
             {
                 if (b.Destroyed || !b.Complete) continue;
+                res.Buildings[b.Team, (int)b.Kind]++;
                 if (b.Kind == BuildingKind.Fattoria) res.FarmsHeld[b.Team]++;
                 else if (b.Kind != BuildingKind.Municipio) res.ExtractorsHeld[b.Team]++;
                 else res.MunicipioHp[b.Team] = b.Hp / b.MaxHp;

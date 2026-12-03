@@ -7,14 +7,14 @@ namespace Vexillum.Core.Sim
     public sealed partial class SimMatch
     {
         /// <summary>Parametri per livello: pausa tra le decisioni, coda di addestramento, soglia di superiorità per assediare, cura delle fattorie, ritardo nell'evoluzione.</summary>
-        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget; public int TierExtra; public float RaidBonus; }
+        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget, TowerMax, CastleMax; public int TierExtra; public float RaidBonus; }
         static AiParams ParamsFor(AiLevel l)
         {
             switch (l)
             {
-                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f };
-                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f };
-                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f };
+                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, TowerMax = 2, CastleMax = 0, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f };
+                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, TowerMax = 6, CastleMax = 1, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f };
+                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, TowerMax = 4, CastleMax = 1, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f };
             }
         }
         AiParams[] _ai;
@@ -32,6 +32,7 @@ namespace Vexillum.Core.Sim
         /// </summary>
         void AIUpdate(float dt)
         {
+            if (Settings.NoAi) return;
             if (_ai == null) _ai = new[] { ParamsFor(Settings.LevelA), ParamsFor(Settings.LevelB) };
             for (int i = 0; i < 2; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
             if (Over) return;
@@ -97,7 +98,29 @@ namespace Vexillum.Core.Sim
                     if (assigned.Contains(r)) continue;
                     if (r.Mode == RegimentMode.Combattimento) continue;
 
-                    if (enemies.Count > 0)
+                    if (r.Class == UnitClass.Ariete)
+                    {
+                        // Gli arieti non inseguono i soldati: durante un assedio vanno all'edificio nemico più vicino
+                        bool assault = tg == -2 || (enemyOnTarget != null && !enemyOnTarget.Destroyed);
+                        if (assault)
+                        {
+                            SimBuilding tb = enemyOnTarget;
+                            if (tb == null || tg == -2)
+                            {
+                                float bd = float.MaxValue;
+                                foreach (var eb in Buildings)
+                                {
+                                    if (eb.Team == t || eb.Destroyed) continue;
+                                    float d = Vec2.Distance(eb.Pos, r.Centroid);
+                                    if (d < bd) { bd = d; tb = eb; }
+                                }
+                            }
+                            if (tb != null && r.Order.TargetBuilding != tb)
+                                r.Order = new SimOrder { Active = true, Destination = tb.Pos, TargetBuilding = tb };
+                            if (tb != null) continue;
+                        }
+                    }
+                    else if (enemies.Count > 0)
                     {
                         var near = Nearest(enemies, r.Centroid);
                         float d = Vec2.Distance(near.Centroid, r.Centroid);
@@ -231,6 +254,8 @@ namespace Vexillum.Core.Sim
                 if (TryPlace(team, kind, new Vec2(d.X, d.Z)) != null) break;
             }
 
+            AIFortify(team, td);
+
             // Fattorie
             int farms = 0, building = 0;
             foreach (var b in Buildings)
@@ -253,6 +278,56 @@ namespace Vexillum.Core.Sim
                         }
                     }
                 }
+            }
+        }
+
+        /// <summary>Posizione valida più vicina a <paramref name="center"/> (anelli da minR a maxR); piazza l'edificio se trova posto e risorse.</summary>
+        SimBuilding PlaceNear(int team, BuildingKind kind, Vec2 center, float minR, float maxR, Vec2 toward)
+        {
+            float baseAngle = (float)Math.Atan2(toward.Y, toward.X);
+            for (float rad = minR; rad <= maxR; rad += 8f)
+                for (int k = 0; k < 16; k++)
+                {
+                    float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * 0.4f;
+                    var p = center + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
+                    var b = TryPlace(team, kind, p);
+                    if (b != null) return b;
+                }
+            return null;
+        }
+
+        /// <summary>Fortificazioni: torri accanto agli estrattori propri, castello davanti al Municipio, con una riserva di risorse per non fermare l'esercito.</summary>
+        void AIFortify(int team, SimTeam td)
+        {
+            var ai = _ai[team];
+            int towers = 0, castles = 0;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team) continue;
+                if (b.Kind == BuildingKind.Torre) towers++;
+                else if (b.Kind == BuildingKind.Castello) castles++;
+            }
+            var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            const float reserve = 150f;
+
+            if (td.Tier >= GameRules.BuildingTier(BuildingKind.Castello) && castles < ai.CastleMax && td.Wood >= 500f + reserve && td.Gold >= 400f + reserve)
+            {
+                if (PlaceNear(team, BuildingKind.Castello, td.CapitalPos + toEnemy * 70f, 0f, 40f, toEnemy) != null) return;
+            }
+            if (towers < ai.TowerMax && td.Wood >= 120f + reserve && td.Gold >= 40f + reserve)
+            {
+                // Prima agli estrattori senza torre vicina, poi davanti al Municipio
+                foreach (var e in Buildings)
+                {
+                    if (e.Team != team || e.Destroyed || e.Kind < BuildingKind.Segheria || e.Kind > BuildingKind.Miniera) continue;
+                    bool covered = false;
+                    foreach (var tw in Buildings)
+                        if (tw.Team == team && !tw.Destroyed && tw.Kind == BuildingKind.Torre && Vec2.Distance(tw.Pos, e.Pos) < 45f) { covered = true; break; }
+                    if (covered) continue;
+                    var dir = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - e.Pos, toEnemy);
+                    if (PlaceNear(team, BuildingKind.Torre, e.Pos, 14f, 30f, dir) != null) return;
+                }
+                if (PlaceNear(team, BuildingKind.Torre, td.CapitalPos + toEnemy * 40f, 0f, 40f, toEnemy) != null) return;
             }
         }
 

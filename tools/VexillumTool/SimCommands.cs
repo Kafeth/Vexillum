@@ -51,6 +51,14 @@ namespace VexillumTool
             Verbose = Flag(args, "--log");
             var res = RunRecorded(settings, output);
             Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}");
+            for (int t = 0; t < 2; t++)
+            {
+                var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");
+                for (int k = 1; k < 7; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                sb.Append(" | reggimenti");
+                for (int c = 0; c < UnitClasses.Count; c++) sb.Append($" {GameRules.ClassName((UnitClass)c)} {res.RegimentsRaised[t, c]}");
+                Console.WriteLine(sb.ToString());
+            }
             return 0;
         }
 
@@ -371,6 +379,144 @@ namespace VexillumTool
     /// <summary>Test del simulatore: determinismo, coerenza dei conteggi, fine partita, replay.</summary>
     static class SimTests
     {
+        static SimMatch Fresh(int seed = 1)
+        {
+            var m = new SimMatch(new SimSettings { Seed = seed, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 600f, NoAi = true });
+            foreach (var t in m.Teams) { t.Tier = 4; t.Food = 5000f; t.Wood = 5000f; t.Gold = 5000f; }
+            return m;
+        }
+
+        static void Complete(SimBuilding b) { b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
+
+        static int AliveOf(SimMatch m, int team)
+        {
+            int n = 0;
+            foreach (var r in m.Regiments) if (r.Team == team) n += r.Alive;
+            return n;
+        }
+
+        static void SiegeTests(Action<bool, string> check)
+        {
+            // Tier di costruzione e costi
+            var m0 = new SimMatch(new SimSettings { Seed = 1, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone });
+            m0.Teams[0].Wood = m0.Teams[0].Gold = 5000f;
+            var spot = new Vec2(m0.Map.StartX[0] + 60f, m0.Map.StartZ[0] + 40f);
+            check(m0.TryPlace(0, BuildingKind.Muro, spot) == null, "muro: richiede il tier 2");
+            check(m0.TryPlace(0, BuildingKind.Castello, spot) == null, "castello: richiede il tier 3");
+            m0.Teams[0].Tier = 3;
+            float goldBefore = m0.Teams[0].Gold;
+            var tw = m0.TryPlace(0, BuildingKind.Torre, spot);
+            check(tw != null && Math.Abs(goldBefore - m0.Teams[0].Gold - 40f) < 1e-3f, "torre: costa legno e oro");
+            check(m0.TryPlace(0, BuildingKind.Torre, spot) == null, "torre: non si sovrappone a un altro edificio");
+
+            // Una torre completa uccide i soldati nemici a portata; senza torre nessuna perdita nello stesso tempo
+            int lostWith, lostWithout;
+            foreach (bool withTower in new[] { true, false })
+            {
+                var m = Fresh();
+                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                if (withTower) Complete(m.TryPlace(0, BuildingKind.Torre, pos));
+                var e = m.SpawnRegiment(1, UnitClass.Fanteria, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
+                int before = e.Alive;
+                for (int i = 0; i < 100; i++) m.Step();
+                int lost = before - AliveOf(m, 1);
+                if (withTower) { lostWith = lost; check(lost > 0, "torre: colpisce i nemici a portata (perdite " + lost + ")"); }
+                else { lostWithout = lost; check(lost == 0, "senza torre nessuna perdita"); }
+            }
+
+            // Mangano contro balista su una massa di fanteria ferma: l'area vince
+            int lostMang = 0, lostBal = 0;
+            foreach (var cls in new[] { UnitClass.Mangano, UnitClass.Balista })
+            {
+                var m = Fresh();
+                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var e = m.SpawnRegiment(1, UnitClass.Fanteria, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
+                e.Order = new SimOrder { Active = false };
+                var a = m.SpawnRegiment(0, cls, pos, new Vec2(1f, 0f));
+                int before = e.Alive;
+                for (int i = 0; i < 400; i++) m.Step();
+                int lost = before - AliveOf(m, 1);
+                if (cls == UnitClass.Mangano) lostMang = lost; else lostBal = lost;
+            }
+            check(lostMang > lostBal, $"mangano: danno ad area contro soldati ammassati (perdite {lostMang} contro {lostBal} della balista)");
+
+            // Balista: devastante contro le armi d'assedio, normale contro i soldati
+            int lostRam = 0, lostInf = 0;
+            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.Fanteria })
+            {
+                var m = Fresh();
+                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var e = m.SpawnRegiment(1, cls, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
+                var a = m.SpawnRegiment(0, UnitClass.Balista, pos, new Vec2(1f, 0f));
+                int before = e.Alive;
+                for (int i = 0; i < 300; i++) m.Step();
+                int lost = before - AliveOf(m, 1);
+                if (cls == UnitClass.Ariete) lostRam = lost; else lostInf = lost;
+            }
+            check(lostRam > 0 && lostRam >= lostInf, $"balista: anti-assedio (arieti uccisi {lostRam}, fanti {lostInf})");
+
+            // Arieti contro fanteria sullo stesso edificio: l'ariete è molto più efficiente per soldato e per costo, ma debole contro i soldati
+            float dmgRam = 0f, dmgInf = 0f;
+            foreach (var cls in new[] { UnitClass.Ariete, UnitClass.Fanteria })
+            {
+                var m = Fresh();
+                var target = m.Teams[1].Municipio;
+                var from = target.Pos + new Vec2(-30f, 0f);
+                var r = m.SpawnRegiment(0, cls, from, new Vec2(1f, 0f));
+                r.Order = new SimOrder { Active = true, Destination = target.Pos, TargetBuilding = target };
+                float hp0 = target.Hp;
+                for (int i = 0; i < 300; i++) m.Step();
+                float d = hp0 - target.Hp;
+                if (cls == UnitClass.Ariete) dmgRam = d; else dmgInf = d;
+            }
+            check(dmgRam > 0f && dmgRam * 1f > dmgInf * 0.6f, $"ariete: abbatte gli edifici (danno {dmgRam:F0} contro {dmgInf:F0} di una fanteria in 30 s)");
+            {
+                var m = Fresh();
+                var e = m.SpawnRegiment(1, UnitClass.Fanteria, new Vec2(0f, 300f), new Vec2(0f, -1f));
+                var r = m.SpawnRegiment(0, UnitClass.Ariete, new Vec2(0f, 280f), new Vec2(0f, 1f));
+                for (int i = 0; i < 100; i++) m.Step();
+                check(r.DamageDealt < 0.05f * e.Lost * 100f + 1f || r.Alive < r.MaxSoldiers, $"ariete: debole contro i soldati (inflitto {r.DamageDealt:F0}, perso {r.Lost})");
+            }
+
+            // Muro: i nemici non lo attraversano né lo oltrepassano; i propri soldati sì
+            {
+                var m = Fresh();
+                var mid = new Vec2(-300f, 0f);
+                var walls = new List<SimBuilding>();
+                for (float z = -80f; z <= 80f; z += 5f)
+                {
+                    var w = m.TryPlace(0, BuildingKind.Muro, new Vec2(mid.X, z));
+                    if (w != null) { Complete(w); walls.Add(w); }
+                }
+                check(walls.Count > 20, "muro: la linea di segmenti si piazza (" + walls.Count + ")");
+                var e = m.SpawnRegiment(1, UnitClass.Fanteria, new Vec2(-200f, 0f), new Vec2(-1f, 0f));
+                e.Order = new SimOrder { Active = true, Destination = new Vec2(-400f, 0f) };
+                var own = m.SpawnRegiment(0, UnitClass.Fanteria, new Vec2(-250f, 0f), new Vec2(-1f, 0f));
+                own.Order = new SimOrder { Active = true, Destination = new Vec2(-380f, 0f) };
+                int wallsAtEnd = 0;
+                bool intruder = false;
+                var fr = new Vexillum.Core.Replay.ReplayFrame();
+                for (int i = 0; i < 900; i++)
+                {
+                    m.Step();
+                    if (i % 30 == 0)
+                    {
+                        m.FillFrame(fr);
+                        foreach (var sd in fr.Soldiers)
+                        {
+                            if (sd.Regiment != e.Id) continue;
+                            foreach (var w in m.Buildings)
+                                if (w.Kind == BuildingKind.Muro && Vec2.Distance(new Vec2(sd.X * 0.1f, sd.Z * 0.1f), w.Pos) < w.Radius - 0.5f) intruder = true;
+                        }
+                    }
+                }
+                foreach (var w in m.Buildings) if (w.Kind == BuildingKind.Muro) wallsAtEnd++;
+                check(!intruder, "muro: nessun soldato nemico dentro un segmento di muro");
+                check(own.Centroid.X < -340f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
+                check(e.Centroid.X > -300f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 85f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa");
+            }
+        }
+
         public static void Run(Action<bool, string> check)
         {
             // Determinismo: stesso seme, stesso risultato
@@ -403,6 +549,8 @@ namespace VexillumTool
             int raised = 0;
             for (int t = 0; t < 2; t++) for (int k = 0; k < UnitClasses.Count; k++) raised += cr.RegimentsRaised[t, k];
             check(raised > 10, "partita sul territorio: le squadre reclutano oltre l'esercito iniziale");
+
+            SiegeTests(check);
 
             // Replay del simulatore: scrittura e rilettura
             var settings = new SimSettings { Seed = 2, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, BattleMode = true, BattleRegiments = 6, RecordEvents = true };

@@ -39,11 +39,18 @@ Il Municipio sale di tier pagando risorse e tempo (valori in UNITS.md): Borgo �
 | Tier | Sblocca |
 |---|---|
 | 1 | Fanteria, arcieri |
-| 2 | Picchieri (muro anticavalleria) |
-| 3 | Cavalleria |
+| 2 | Picchieri (muro anticavalleria), arieti, muri |
+| 3 | Cavalleria, mangani, baliste, castelli |
 | 4 | L'unità speciale della civiltà |
 
 Mentre evolve, il Municipio continua a funzionare. Se viene distrutto la partita finisce, quindi non lasciarlo scoperto.
+
+## 5b. Assedio e fortificazioni
+
+- **Ariete**: l'unico modo rapido per abbattere edifici e muri. Contro i soldati vale poco: scortalo.
+- **Mangano**: lancia pietre ad area da lontano; punisce i reggimenti fermi e ammassati. Fragile e impreciso sui bersagli in movimento.
+- **Balista**: dardo singolo preciso; spara per prima alle armi d'assedio nemiche. È la risposta ad arieti e mangani, ma cade se la cavalleria la raggiunge.
+- **Torre** (tier 1): difende gli estrattori. **Muro** (tier 2): sbarra il passo ai nemici, non ai tuoi. **Castello** (tier 3): fortezza che spara e estende il territorio servito di 110 m.
 
 ## 6. Combattere
 

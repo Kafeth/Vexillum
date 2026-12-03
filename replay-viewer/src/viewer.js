@@ -19,8 +19,8 @@
     selected: -1, lastFrames: null, territoryKey: '', territory: null, regionOfPixel: null,
     loading: false,
   };
-  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★'];
-  const CLASS_NAME = ['fanteria', 'picchieri', 'arcieri', 'cavalleria', 'speciale'];
+  const CLASS_GLYPH = ['F', 'P', 'A', 'C', '★', 'R', 'M', 'B'];
+  const CLASS_NAME = ['fanteria', 'picchieri', 'arcieri', 'cavalleria', 'speciale', 'ariete', 'mangano', 'balista'];
   const MODE_NAME = ['fermo', 'in marcia', 'in combattimento'];
   const KIND_LABEL = { villaggio: 'Villaggio', segheria: 'Segheria', miniera: "Miniera d'oro", rocca: 'Rocca' };
   const TIER_NAME = ['', 'Borgo', 'Castello', 'Città murata', 'Capitale'];
@@ -61,8 +61,8 @@
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera'];
-  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O'];
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', ''];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);
@@ -126,7 +126,7 @@
         for (const b of f.buildings) {
           if (b.team >= nTeams || (b.flags & 1)) continue;
           if (b.kind === 1) farms[b.team]++;
-          else if (b.kind >= 2) rgn[b.team]++;
+          else if (b.kind === 2 || b.kind === 3) rgn[b.team]++;
         }
         stats.soldiers.push(sol); stats.regiments.push(reg); stats.regions.push(rgn); stats.farms.push(farms);
         stats.res.push(f.teams.map((t) => [t.food, t.wood, t.gold]));
@@ -349,7 +349,7 @@
     ctx.textBaseline = 'middle';
     for (const b of f.buildings) {
       const [sx, sy] = toScreen(b.x * S.scale, b.z * S.scale);
-      const r = b.kind === 0 ? base * 2 : base;
+      const r = b.kind === 0 ? base * 2 : b.kind === 5 ? base * 1.6 : b.kind === 6 ? base * 0.7 : base;
       const col = teamColor(b.team);
       ctx.fillStyle = (b.flags & 1) ? teamColor(b.team, 0.45) : col;
       ctx.strokeStyle = '#1a1712';
@@ -358,7 +358,10 @@
       if (b.kind === 0) ctx.arc(sx, sy, r, 0, Math.PI * 2);
       else if (b.kind === 1) ctx.rect(sx - r, sy - r * 0.7, r * 2, r * 1.4);
       else if (b.kind === 2) { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy + r * 0.8); ctx.lineTo(sx - r, sy + r * 0.8); ctx.closePath(); }
-      else { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.1); ctx.lineTo(sx - r, sy); ctx.closePath(); }
+      else if (b.kind === 3) { ctx.moveTo(sx, sy - r * 1.1); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r * 1.1); ctx.lineTo(sx - r, sy); ctx.closePath(); }
+      else if (b.kind === 4) ctx.rect(sx - r * 0.8, sy - r * 1.2, r * 1.6, r * 2.4);
+      else if (b.kind === 5) ctx.rect(sx - r, sy - r, r * 2, r * 2);
+      else ctx.rect(sx - r, sy - r * 0.45, r * 2, r * 0.9);
       ctx.fill();
       if (b.flags & 1) ctx.setLineDash([3, 3]);
       ctx.stroke();

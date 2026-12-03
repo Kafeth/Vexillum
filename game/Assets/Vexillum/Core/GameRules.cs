@@ -3,6 +3,7 @@ namespace Vexillum.Core
     /// <summary>Tipo di edificio. Il valore numerico è usato nel formato replay: non cambiarlo.</summary>
     public enum BuildingKind : byte
     {
+        // I valori sono usati nel formato replay: non cambiarli, solo aggiungere in coda.
         /// <summary>Edificio principale: uno per squadra, si evolve di tier. Se cade, la squadra perde.</summary>
         Municipio = 0,
         /// <summary>Produce cibo, costruibile quasi ovunque.</summary>
@@ -11,6 +12,13 @@ namespace Vexillum.Core
         Segheria = 2,
         /// <summary>Estrattore d'oro, solo su un giacimento d'oro.</summary>
         Miniera = 3,
+        /// <summary>Torre di guardia: tira frecce sui nemici a portata.</summary>
+        Torre = 4,
+        /// <summary>Torre con mangano: pietre ad area a lungo raggio.</summary>
+        /// <summary>Fortezza: molti punti vita, tiro forte, rende servito il cantiere nel suo raggio.</summary>
+        Castello = 5,
+        /// <summary>Segmento di muro: i nemici non lo attraversano, i propri soldati sì (cancello).</summary>
+        Muro = 6,
     }
 
     /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
@@ -79,7 +87,7 @@ namespace Vexillum.Core
 
         /// <summary>
         /// Tier del municipio che sblocca una classe. Uguale per tutte le civiltà:
-        /// 1 fanteria e arcieri, 2 picchieri, 3 cavalleria, 4 unità speciale.
+        /// 1 fanteria e arcieri, 2 picchieri e arieti, 3 cavalleria, mangani e baliste, 4 unità speciale.
         /// </summary>
         public static int TierOf(UnitClass c)
         {
@@ -87,8 +95,11 @@ namespace Vexillum.Core
             {
                 case UnitClass.Fanteria:
                 case UnitClass.Arcieri: return 1;
-                case UnitClass.Picchieri: return 2;
-                case UnitClass.Cavalleria: return 3;
+                case UnitClass.Picchieri:
+                case UnitClass.Ariete: return 2;
+                case UnitClass.Cavalleria:
+                case UnitClass.Mangano:
+                case UnitClass.Balista: return 3;
                 default: return 4;
             }
         }
@@ -116,10 +127,59 @@ namespace Vexillum.Core
             }
         }
 
+        // ── Fortificazioni ──
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f;
+        public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f;
+        /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
+        public const float CastleSupportRadius = 110f;
+        /// <summary>Distanza minima (m) tra i centri di due segmenti di muro.</summary>
+        public const float WallSpacing = 5f;
+        /// <summary>Margine (m) oltre il raggio del muro entro cui un soldato nemico viene fermato.</summary>
+        public const float WallMargin = 0.8f;
+
+        /// <summary>Tier del Municipio che sblocca la costruzione di un edificio.</summary>
+        public static int BuildingTier(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Muro: return 2;
+                case BuildingKind.Castello: return 3;
+                default: return 1;
+            }
+        }
+
+        /// <summary>Armamento di un edificio: portata, colpi per raffica, danno per colpo, secondi tra raffiche, raggio ad area (0 = singolo) e portata minima. false se non spara.</summary>
+        public static bool BuildingWeapon(BuildingKind k, out float range, out int shots, out float damage, out float interval, out float splash, out float minRange)
+        {
+            splash = 0f; minRange = 0f;
+            switch (k)
+            {
+                case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f; interval = 1.5f; return true;
+                case BuildingKind.Castello: range = 95f; shots = 8; damage = 12f; interval = 1.5f; return true;
+                default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
+            }
+        }
+
+        /// <summary>Costo completo (legno, oro) e durata di costruzione.</summary>
+        public static void BuildingCostFull(BuildingKind k, out float wood, out float gold, out float seconds)
+        {
+            gold = 0f;
+            switch (k)
+            {
+                case BuildingKind.Torre: wood = 120f; gold = 40f; seconds = 25f; break;
+                case BuildingKind.Castello: wood = 500f; gold = 400f; seconds = 90f; break;
+                case BuildingKind.Muro: wood = 30f; seconds = 6f; break;
+                default: BuildingCost(k, out wood, out seconds); break;
+            }
+        }
+
         public static float BuildingMaxHp(BuildingKind k)
         {
             switch (k)
             {
+                case BuildingKind.Torre: return TorreHp;
+                case BuildingKind.Castello: return CastelloHp;
+                case BuildingKind.Muro: return MuroHp;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;
@@ -127,7 +187,17 @@ namespace Vexillum.Core
             }
         }
 
-        public static float BuildingRadiusOf(BuildingKind k) { return k == BuildingKind.Municipio ? MunicipioRadius : BuildingRadius; }
+        public static float BuildingRadiusOf(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Municipio: return MunicipioRadius;
+                case BuildingKind.Torre: return TorreRadius;
+                case BuildingKind.Castello: return CastelloRadius;
+                case BuildingKind.Muro: return MuroRadius;
+                default: return BuildingRadius;
+            }
+        }
 
         /// <summary>Costo in legno e durata di costruzione (il Municipio non si costruisce: esiste dall'inizio).</summary>
         public static void BuildingCost(BuildingKind k, out float wood, out float seconds)
@@ -148,11 +218,17 @@ namespace Vexillum.Core
                 case BuildingKind.Municipio: return "municipio";
                 case BuildingKind.Fattoria: return "fattoria";
                 case BuildingKind.Segheria: return "segheria";
+                case BuildingKind.Torre: return "torre";
+                case BuildingKind.Castello: return "castello";
+                case BuildingKind.Muro: return "muro";
                 default: return "miniera";
             }
         }
 
         public static string DepositName(DepositKind k) { return k == DepositKind.Legno ? "legno" : "oro"; }
+
+        /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
+        public static bool IsSiegeClass(UnitClass c) { return c == UnitClass.Ariete || c == UnitClass.Mangano || c == UnitClass.Balista; }
 
         public static string ClassName(UnitClass c)
         {
@@ -162,6 +238,9 @@ namespace Vexillum.Core
                 case UnitClass.Picchieri: return "picchieri";
                 case UnitClass.Arcieri: return "arcieri";
                 case UnitClass.Cavalleria: return "cavalleria";
+                case UnitClass.Ariete: return "ariete";
+                case UnitClass.Mangano: return "mangano";
+                case UnitClass.Balista: return "balista";
                 default: return "speciale";
             }
         }

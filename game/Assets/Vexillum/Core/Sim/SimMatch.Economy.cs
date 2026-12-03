@@ -32,13 +32,14 @@ namespace Vexillum.Core.Sim
                 if (deposit < 0) return false;
                 pos = new Vec2(Map.Deposits[deposit].X, Map.Deposits[deposit].Z);
             }
-            else
+            else if (kind == BuildingKind.Fattoria)
             {
                 int farms = 0;
                 foreach (var b in Buildings)
                     if (b.Team == team && b.Kind == BuildingKind.Fattoria) farms++;
                 if (farms >= GameRules.MaxFarms) return false;
             }
+            if (Teams[team].Tier < GameRules.BuildingTier(kind)) return false;
 
             // Terreno: libero e abbastanza piano
             if (Map.IsBlockedAt(pos.X, pos.Y)) return false;
@@ -51,7 +52,11 @@ namespace Vexillum.Core.Sim
             if (gx * gx + gz * gz > 0.30f * 0.30f) return false;
 
             foreach (var b in Buildings)
-                if (!b.Destroyed && Vec2.Distance(b.Pos, pos) < rad + b.Radius + 1f) return false;
+            {
+                if (b.Destroyed) continue;
+                float need = (kind == BuildingKind.Muro && b.Kind == BuildingKind.Muro) ? GameRules.WallSpacing : rad + b.Radius + 1f;
+                if (Vec2.Distance(b.Pos, pos) < need) return false;
+            }
             return true;
         }
 
@@ -60,21 +65,25 @@ namespace Vexillum.Core.Sim
         {
             if (!CanPlace(team, kind, pos, out int deposit)) return null;
             var td = Teams[team];
-            GameRules.BuildingCost(kind, out float wood, out float seconds);
-            if (td.Wood < wood) return null;
+            GameRules.BuildingCostFull(kind, out float wood, out float gold, out float seconds);
+            if (td.Wood < wood || td.Gold < gold) return null;
             td.Wood -= wood;
+            td.Gold -= gold;
             if (deposit >= 0) pos = new Vec2(Map.Deposits[deposit].X, Map.Deposits[deposit].Z);
             return AddBuilding(team, kind, pos, false, deposit);
         }
 
-        /// <summary>Cantiere servito: fattoria vicina al proprio Municipio, oppure truppe amiche (almeno 20 soldati) entro il raggio.</summary>
+        /// <summary>Cantiere servito: entro il raggio sicuro dal proprio Municipio o da un proprio Castello completato, oppure truppe amiche (almeno 20 soldati) entro il raggio.</summary>
         bool IsSupported(SimBuilding b)
         {
-            if (b.Kind == BuildingKind.Fattoria)
             {
                 var m = Teams[b.Team].Municipio;
                 if (m != null && !m.Destroyed && Vec2.Distance(m.Pos, b.Pos) <= GameRules.FarmSafeRadius) return true;
             }
+            if (b.Kind != BuildingKind.Castello && b.Kind != BuildingKind.Municipio)
+                foreach (var c in Buildings)
+                    if (c.Team == b.Team && c.Kind == BuildingKind.Castello && c.Complete && !c.Destroyed
+                        && Vec2.Distance(c.Pos, b.Pos) <= GameRules.CastleSupportRadius) return true;
             int soldiers = 0;
             float r2 = GameRules.BuilderRadius * GameRules.BuilderRadius;
             foreach (var r in Regiments)
@@ -143,10 +152,23 @@ namespace Vexillum.Core.Sim
                 b.Destroyed = true;
                 removed = true;
                 if (b.Deposit >= 0) DepositOwner[b.Deposit] = null;
+                if (b.Kind == BuildingKind.Muro) { _walls[b.Team].Remove(b); _wallsDirty = true; }
                 if (Settings.RecordEvents)
                     Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(1 - b.Team)));
             }
             if (removed) Buildings.RemoveAll(b => b.Destroyed);
+
+            if (_wallsDirty)
+            {
+                _wallsDirty = false;
+                // I muri di una squadra sono ostacoli per la navigazione dell'altra
+                for (int t = 0; t < 2; t++)
+                {
+                    var centers = new List<Vec2>();
+                    foreach (var w in _walls[1 - t]) centers.Add(w.Pos);
+                    NavFor[t].SetObstacles(centers, GameRules.MuroRadius);
+                }
+            }
 
             var spawnClass = new UnitClass[2];
             var spawn = new bool[2];

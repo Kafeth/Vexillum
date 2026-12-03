@@ -15,6 +15,7 @@ namespace Vexillum.Core.Sim
         readonly TerrainMap _map;
         readonly int _n;
         readonly bool[] _blocked;
+        readonly bool[] _extra;
         readonly float[] _g;
         readonly int[] _parent;
         readonly int[] _stamp;
@@ -26,6 +27,7 @@ namespace Vexillum.Core.Sim
             _map = map;
             _n = (int)Math.Round(map.Size / CellSize);
             _blocked = new bool[_n * _n];
+            _extra = new bool[_n * _n];
             _g = new float[_n * _n];
             _parent = new int[_n * _n];
             _stamp = new int[_n * _n];
@@ -45,7 +47,28 @@ namespace Vexillum.Core.Sim
         int IX(float x) { return Math.Max(0, Math.Min(_n - 1, (int)Math.Floor((x + _map.Half) / CellSize))); }
         int IZ(float z) { return Math.Max(0, Math.Min(_n - 1, (int)Math.Floor((z + _map.Half) / CellSize))); }
 
-        public bool IsBlockedCell(int x, int z) { return _blocked[z * _n + x]; }
+        bool B(int i) { return _blocked[i] || _extra[i]; }
+        public bool IsBlockedCell(int x, int z) { return B(z * _n + x); }
+
+        /// <summary>
+        /// Chiude le celle toccate da ostacoli dinamici (muri nemici): ogni punto è un cerchio di raggio <paramref name="radius"/>.
+        /// Sostituisce il disegno precedente. Va richiamato solo quando i muri cambiano.
+        /// </summary>
+        public void SetObstacles(List<Vec2> centers, float radius)
+        {
+            Array.Clear(_extra, 0, _extra.Length);
+            float reach = radius + CellSize * 0.5f;
+            foreach (var c in centers)
+            {
+                int x0 = IX(c.X - reach), x1 = IX(c.X + reach), z0 = IZ(c.Y - reach), z1 = IZ(c.Y + reach);
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = Cx(x) - c.X, dz = Cz(z) - c.Y;
+                        if (Math.Abs(dx) <= reach && Math.Abs(dz) <= reach) _extra[z * _n + x] = true;
+                    }
+            }
+        }
 
         /// <summary>true se il segmento non attraversa zone impraticabili.</summary>
         public bool LineClear(Vec2 a, Vec2 b)
@@ -55,7 +78,8 @@ namespace Vexillum.Core.Sim
             for (int i = 1; i <= steps; i++)
             {
                 float t = (float)i / steps;
-                if (_map.IsBlockedAt(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t)) return false;
+                float px = a.X + (b.X - a.X) * t, pz = a.Y + (b.Y - a.Y) * t;
+                if (_map.IsBlockedAt(px, pz) || _extra[IZ(pz) * _n + IX(px)]) return false;
             }
             return true;
         }
@@ -64,7 +88,7 @@ namespace Vexillum.Core.Sim
         void NearestFree(Vec2 p, out int fx, out int fz)
         {
             int cx = IX(p.X), cz = IZ(p.Y);
-            if (!_blocked[cz * _n + cx]) { fx = cx; fz = cz; return; }
+            if (!B(cz * _n + cx)) { fx = cx; fz = cz; return; }
             for (int r = 1; r < _n; r++)
             {
                 float best = float.MaxValue; fx = -1; fz = -1;
@@ -73,7 +97,7 @@ namespace Vexillum.Core.Sim
                     {
                         if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
                         int x = cx + dx, z = cz + dz;
-                        if (x < 0 || z < 0 || x >= _n || z >= _n || _blocked[z * _n + x]) continue;
+                        if (x < 0 || z < 0 || x >= _n || z >= _n || B(z * _n + x)) continue;
                         float d = (Cx(x) - p.X) * (Cx(x) - p.X) + (Cz(z) - p.Y) * (Cz(z) - p.Y);
                         if (d < best) { best = d; fx = x; fz = z; }
                     }
@@ -128,7 +152,7 @@ namespace Vexillum.Core.Sim
             var path = new List<Vec2>();
             int tx, tz;
             NearestFree(to, out tx, out tz);
-            var goal = _blocked[IZ(to.Y) * _n + IX(to.X)] ? new Vec2(Cx(tx), Cz(tz)) : to;
+            var goal = B(IZ(to.Y) * _n + IX(to.X)) ? new Vec2(Cx(tx), Cz(tz)) : to;
             if (LineClear(from, goal)) { path.Add(goal); return path; }
 
             int sx, sz;
@@ -150,9 +174,9 @@ namespace Vexillum.Core.Sim
                     {
                         if (dx == 0 && dz == 0) continue;
                         int x = cx + dx, z = cz + dz;
-                        if (x < 0 || z < 0 || x >= _n || z >= _n || _blocked[z * _n + x]) continue;
+                        if (x < 0 || z < 0 || x >= _n || z >= _n || B(z * _n + x)) continue;
                         // Niente angoli tagliati attraverso le montagne
-                        if (dx != 0 && dz != 0 && (_blocked[cz * _n + x] || _blocked[z * _n + cx])) continue;
+                        if (dx != 0 && dz != 0 && (B(cz * _n + x) || B(z * _n + cx))) continue;
                         float step = (dx != 0 && dz != 0) ? 1.4142f : 1f;
                         float dh = _map.HeightAt(Cx(x), Cz(z)) - _map.HeightAt(Cx(cx), Cz(cz));
                         float grade = Math.Abs(dh) / (CellSize * step);

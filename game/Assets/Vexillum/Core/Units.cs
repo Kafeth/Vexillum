@@ -12,12 +12,18 @@ namespace Vexillum.Core
         Cavalleria = 3,
         /// <summary>Unità propria della civiltà; si comporta come la classe base indicata da <see cref="UnitStats.Archetype"/>.</summary>
         Speciale = 4,
+        /// <summary>Arma d'assedio: abbatte gli edifici (tier 2). Per comportamento e formazione si comporta come la fanteria.</summary>
+        Ariete = 5,
+        /// <summary>Arma d'assedio a lungo raggio con danno ad area (tier 3).</summary>
+        Mangano = 6,
+        /// <summary>Arma d'assedio anti-assedio: tiro singolo preciso, devastante contro arieti e mangani (tier 3).</summary>
+        Balista = 7,
     }
 
     public static class UnitClasses
     {
         /// <summary>Classi reclutabili per civiltà (4 base + speciale).</summary>
-        public const int Count = 5;
+        public const int Count = 8;
         /// <summary>Classi base, che determinano comportamento e aspetto.</summary>
         public const int BaseCount = 4;
     }
@@ -67,6 +73,20 @@ namespace Vexillum.Core
         public UnitClass Archetype;
         /// <summary>Livello del municipio richiesto (1–4).</summary>
         public int Tier;
+
+        /// <summary>Raggio (m) del danno ad area dei proiettili; 0 = colpo singolo.</summary>
+        public float Splash;
+        /// <summary>Moltiplicatore del danno contro gli edifici (0 = neutro, come 1). Si applica dopo i fattori generali di mischia e frecce.</summary>
+        public float BuildingMul;
+        /// <summary>Moltiplicatore del danno contro i soldati (0 = neutro, come 1).</summary>
+        public float UnitMul;
+        /// <summary>Moltiplicatore del danno contro le armi d'assedio nemiche, a colpo singolo (0 = neutro, come 1).</summary>
+        public float SiegeMul;
+
+        public float BuildingFactor { get { return BuildingMul > 0f ? BuildingMul : 1f; } }
+        public float UnitFactor { get { return UnitMul > 0f ? UnitMul : 1f; } }
+        public float SiegeFactor { get { return SiegeMul > 0f ? SiegeMul : 1f; } }
+        public bool IsSiege { get { return BuildingMul > 1f; } }
 
         public bool IsRanged { get { return RangedDamage > 0f; } }
         public bool IsCavalry { get { return Archetype == UnitClass.Cavalleria; } }

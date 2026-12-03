@@ -107,10 +107,66 @@ namespace Vexillum.Core
             }
         }
 
+        static string SiegeSuffix(string id)
+        {
+            switch (id)
+            {
+                case Grifone: return "dell'Ordine";
+                case Comuni: return "comunali";
+                case Selvascura: return "del clan";
+                default: return "regi";
+            }
+        }
+
+        /// <summary>Arieti (abbattono gli edifici, quasi inutili contro i soldati), mangani (pietre ad area contro i soldati ammassati, lenti e fragili) e baliste (dardo singolo preciso, anti-assedio).</summary>
+        static UnitStats SiegeStats(UnitClass c)
+        {
+            UnitStats s;
+            if (c == UnitClass.Ariete)
+                s = new UnitStats
+                {
+                    RegimentSize = 12, Health = 220f, MeleeDamage = 22f, MeleeInterval = 2.2f, MeleeRange = 3.0f,
+                    Speed = 2.4f, BonusVsCavalry = 1f, BuildingMul = 8f, UnitMul = 0.3f, RecruitTime = 28f,
+                    CostFood = 100f, CostWood = 180f, CostGold = 60f, UpkeepFood = 0.004f,
+                };
+            else if (c == UnitClass.Balista)
+                s = new UnitStats
+                {
+                    RegimentSize = 10, Health = 90f, MeleeDamage = 4f, MeleeInterval = 1.5f, MeleeRange = 1.4f,
+                    Speed = 2.2f, BonusVsCavalry = 1f, RangedDamage = 40f, RangedRange = 130f, RangedInterval = 4f, Spread = 0.03f,
+                    SiegeMul = 5f, RecruitTime = 30f,
+                    CostFood = 80f, CostWood = 200f, CostGold = 100f, UpkeepFood = 0.004f,
+                };
+            else
+                s = new UnitStats
+                {
+                    RegimentSize = 20, Health = 80f, MeleeDamage = 4f, MeleeInterval = 1.5f, MeleeRange = 1.4f,
+                    Speed = 1.9f, BonusVsCavalry = 1f, RangedDamage = 60f, RangedRange = 150f, RangedInterval = 9f, Spread = 0.08f,
+                    Splash = 7f, BuildingMul = 5f, RecruitTime = 34f,
+                    CostFood = 120f, CostWood = 220f, CostGold = 140f, UpkeepFood = 0.004f,
+                };
+            s.Archetype = UnitClass.Fanteria;
+            s.Tier = GameRules.TierOf(c);
+            return s;
+        }
+
         static CivDefinition NewCiv(string id, string name, string specialty, string description, string[] unitNames)
         {
             var civ = new CivDefinition { Id = id, Name = name, Specialty = specialty, Description = description, UnitNames = unitNames };
             for (int i = 0; i < UnitClasses.BaseCount; i++) civ.Units[i] = BaseStats((UnitClass)i);
+            // Armi d'assedio: uguali per tutte le civiltà, con nomi propri
+            civ.Units[(int)UnitClass.Ariete] = SiegeStats(UnitClass.Ariete);
+            civ.Units[(int)UnitClass.Mangano] = SiegeStats(UnitClass.Mangano);
+            civ.Units[(int)UnitClass.Balista] = SiegeStats(UnitClass.Balista);
+            if (unitNames.Length == 5)
+            {
+                var full = new string[UnitClasses.Count];
+                Array.Copy(unitNames, full, 5);
+                full[(int)UnitClass.Ariete] = "Arieti " + SiegeSuffix(id);
+                full[(int)UnitClass.Mangano] = "Mangani " + SiegeSuffix(id);
+                full[(int)UnitClass.Balista] = "Baliste " + SiegeSuffix(id);
+                civ.UnitNames = full;
+            }
             return civ;
         }
 
@@ -211,6 +267,16 @@ namespace Vexillum.Core
             aldria.UpkeepMultiplier = 0.85f;
             aldria.AiComposition = new[] { 0.25f, 0.20f, 0.20f, 0.15f, 0.20f };
 
+            // Composizione dell'IA: l'assedio pesa il 14% (5% arieti, 5% mangani, 4% baliste), il resto si rinormalizza
+            foreach (var cv in new[] { grifone, comuni, selva, aldria })
+            {
+                var w = new float[UnitClasses.Count];
+                for (int i = 0; i < 5; i++) w[i] = cv.AiComposition[i] * 0.86f;
+                w[(int)UnitClass.Ariete] = 0.05f;
+                w[(int)UnitClass.Mangano] = 0.05f;
+                w[(int)UnitClass.Balista] = 0.04f;
+                cv.AiComposition = w;
+            }
             return new[] { grifone, comuni, selva, aldria };
         }
     }

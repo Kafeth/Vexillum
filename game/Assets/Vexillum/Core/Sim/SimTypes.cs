@@ -17,6 +17,8 @@ namespace Vexillum.Core.Sim
         public AiLevel LevelA = AiLevel.Media, LevelB = AiLevel.Media;
         /// <summary>Battaglia campale: eserciti schierati, tutte le unità sbloccate.</summary>
         public bool BattleMode;
+        /// <summary>Se true l'IA non decide nulla: serve alle prove, dove i reggimenti ricevono solo gli ordini dati a mano.</summary>
+        public bool NoAi;
         public int BattleRegiments = 24;
         /// <summary>Passo di simulazione (s). Il gioco in tempo reale usa il passo dei fotogrammi, al massimo 0,1 s.</summary>
         public float Dt = 0.1f;
@@ -74,6 +76,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Indice del giacimento occupato (estrattori), -1 altrimenti.</summary>
         public int Deposit = -1;
         public bool Destroyed;
+        /// <summary>Secondi alla prossima raffica (torri e castelli).</summary>
+        public float FireTimer;
     }
 
     public sealed class SimRegiment
@@ -126,6 +130,10 @@ namespace Vexillum.Core.Sim
         /// <summary>Estrattori completati posseduti a fine partita.</summary>
         public int[] ExtractorsHeld = new int[2];
         public int[] FarmsHeld = new int[2];
+        /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
+        public int[,] Buildings = new int[2, 8];
+        /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
+        public int[,] BuildingsBuilt = new int[2, 8];
         /// <summary>Punti vita residui del Municipio (0..1).</summary>
         public float[] MunicipioHp = new float[2];
         public int[] FinalTier = new int[2];

@@ -92,6 +92,26 @@ Quattro classi base, comuni a tutte le civiltà, più un'**unità speciale** per
 | Arcieri | logoramento a distanza | tutto ciò che sta fermo | cavalleria |
 | Cavalleria | velocità, carica, aggiramento | arcieri | picchieri |
 
+### 6.2.1 Assedio e fortificazioni
+
+Tre armi d'assedio, uguali per tutte le civiltà, con ruoli distinti (numeri in UNITS.md):
+
+| Arma | Tier | Ruolo | Note |
+|---|---|---|---|
+| Ariete | 2 | sfonda gli edifici (×8) | quasi inutile contro i soldati (×0,3); lento, va scortato |
+| Mangano | 3 | distrugge i soldati ammassati | pietra ad area (7 m) a 150 m, ogni 9 s; fragile, impreciso; ×5 contro gli edifici |
+| Balista | 3 | anti-assedio | dardo singolo preciso a 130 m ogni 4 s; ×5 contro arieti e mangani; normale contro i soldati |
+
+Triangolo: fanteria e cavalleria cacciano le baliste (fragili in mischia); le baliste fermano arieti e mangani; mangani e arieti rompono fanteria ammassata e difese. Non esistono torri d'assedio: il danno ad area sta nelle unità, non negli edifici.
+
+Fortificazioni (si costruiscono dentro il territorio servito, cioè entro 110 m dal proprio Municipio o da un proprio Castello completato):
+
+| Edificio | Tier | Costo | Funzione |
+|---|---|---|---|
+| Torre | 1 | 120 legno + 40 oro | spara ai soldati nemici entro 75 m; si mette accanto agli estrattori |
+| Muro | 2 | 30 legno | segmenti da 5 m; i nemici non passano, i propri sì; si abbatte con gli arieti |
+| Castello | 3 | 500 legno + 400 oro | 9000 pv, 8 dardi ogni 1,5 s entro 95 m; estende di 110 m l'area servita |
+
 Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con dispersione e colpiscono chi c'è. Un reggimento compatto e fermo subisce più colpi di uno in movimento.
 
 ### 6.3 Statistiche di partenza (prototipo, da bilanciare)

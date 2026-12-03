@@ -28,7 +28,8 @@ namespace VexillumTool
             sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni soldato. Il danno al secondo è il rapporto.");
             sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni soldato vivo; l'esercito intero consuma la somma.");
             sb.AppendLine("- **Terreno**: tutte le unità rallentano in salita e accelerano un po' in discesa; da un'altura infliggono fino al +15% di danno, da un fondovalle subiscono fino al −15% (10 m di dislivello = 15%).");
-            sb.AppendLine("- **Edifici**: la mischia infligge il 50% del danno agli edifici, le frecce il 15%. Gli edifici si abbattono con la fanteria, non con gli arcieri.");
+            sb.AppendLine("- **Edifici**: la mischia infligge il 50% del danno agli edifici, le frecce il 15%. Per abbatterli servono gli arieti.");
+            sb.AppendLine("- **Armi d'assedio**: arieti (edifici), mangani (soldati ammassati, danno ad area) e baliste (anti-assedio, dardo singolo). Sono deboli da sole: vanno scortate.");
             sb.AppendLine();
 
             sb.AppendLine("## Le quattro classi base");
@@ -77,6 +78,10 @@ namespace VexillumTool
                     if (st.ChargeBonus > 0f) notes.Append("; carica +" + F(st.ChargeBonus * 100f, "0") + "% al primo colpo dopo una corsa");
                     float dps = st.MeleeDamage / st.MeleeInterval * st.RegimentSize;
                     notes.Append("; potenza di mischia teorica del reggimento " + F(dps, "0") + " danni/s");
+                    if (st.BuildingMul > 1f) notes.Append("; ×" + F(st.BuildingMul, "0") + " contro gli edifici");
+                    if (st.UnitMul > 0f && st.UnitMul < 1f) notes.Append("; solo ×" + F(st.UnitMul) + " contro i soldati");
+                    if (st.Splash > 0f) notes.Append("; danno ad area (raggio " + F(st.Splash, "0") + " m)");
+                    if (st.SiegeMul > 1f) notes.Append("; ×" + F(st.SiegeMul, "0") + " contro le armi d'assedio nemiche (colpo singolo preciso)");
                     if (st.RangedDamage > 0f) notes.Append("; potenza a distanza teorica " + F(st.RangedDamage / st.RangedInterval * st.RegimentSize, "0") + " danni/s a bersaglio centrato (le frecce si disperdono con la distanza)");
                     sb.Append("- **" + civ.UnitName((UnitClass)c) + "** (tier " + st.Tier + "): " + notes + ".");
                     if (c == (int)UnitClass.Speciale) sb.Append(" " + civ.SpecialDescription);
@@ -95,22 +100,25 @@ namespace VexillumTool
                 sb.AppendLine($"| Tier {t} | {GameRules.TierName(t)} | {F(f, "0")} | {F(w, "0")} | {F(g, "0")} | {F(secs, "0")} s |");
             }
             sb.AppendLine();
-            sb.AppendLine("Sblocchi: tier 1 fanteria e arcieri; tier 2 picchieri; tier 3 cavalleria; tier 4 l'unità speciale della civiltà.");
+            sb.AppendLine("Sblocchi: tier 1 fanteria e arcieri; tier 2 picchieri e arieti; tier 3 cavalleria, mangani e baliste; tier 4 l'unità speciale della civiltà.");
             sb.AppendLine();
 
             sb.AppendLine("## Edifici");
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
             sb.AppendLine("|---|---|---|---|---|");
-            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera })
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello })
             {
                 string cost = "—", time = "—", prod;
-                if (k != BuildingKind.Municipio) { GameRules.BuildingCost(k, out float wood, out float secs); cost = F(wood, "0") + " legno"; time = F(secs, "0") + " s"; }
+                if (k != BuildingKind.Municipio) { GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs); cost = F(wood, "0") + " legno" + (gold > 0f ? " + " + F(gold, "0") + " oro" : "") + (GameRules.BuildingTier(k) > 1 ? " (tier " + GameRules.BuildingTier(k) + ")" : ""); time = F(secs, "0") + " s"; }
                 switch (k)
                 {
                     case BuildingKind.Municipio: prod = $"base {F(GameRules.TownFood)} cibo, {F(GameRules.TownWood)} legno, {F(GameRules.TownGold)} oro al secondo; addestra e evolve"; break;
                     case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s"; break;
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
+                    case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
+                    case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
+                    case BuildingKind.Muro: prod = "sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti"; break;
                     default: prod = F(GameRules.MineGold) + " oro/s (su un giacimento d'oro)"; break;
                 }
                 sb.AppendLine($"| {GameRules.BuildingName(k)} | {F(GameRules.BuildingMaxHp(k), "0")} | {cost} | {time} | {prod} |");

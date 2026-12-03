@@ -34,12 +34,12 @@ namespace Vexillum.Core.Sim
                 r.PathGoal = goal;
                 r.PathTimer = 3f;
                 r.PathIndex = 0;
-                if (Nav.LineClear(r.Anchor, goal))
+                if (NavFor[r.Team].LineClear(r.Anchor, goal))
                 {
                     if (r.Path == null) r.Path = new List<Vec2>(); else r.Path.Clear();
                     r.Path.Add(goal);
                 }
-                else r.Path = Nav.FindPath(r.Anchor, goal);
+                else r.Path = NavFor[r.Team].FindPath(r.Anchor, goal);
             }
             if (r.PathIndex >= r.Path.Count) return;
             var wp = r.Path[r.PathIndex];
@@ -94,9 +94,12 @@ namespace Vexillum.Core.Sim
                     var e = Regiments[j];
                     if (e.Team == r.Team || e.Alive == 0 || e.Destroyed) continue;
                     float d = Vec2.Distance(e.Centroid, r.Centroid);
+                    // Le baliste scelgono per prime le armi d'assedio nemiche a portata
+                    if (st.SiegeMul > 1f && GameRules.IsSiegeClass(e.Class) && d <= st.RangedRange * 0.95f) d -= 1000f;
                     if (d < nearestDist) { nearestDist = d; nearest = e; }
                 }
                 r.Enemy = nearest;
+                if (nearestDist < 0f) nearestDist += 1000f;
                 r.EnemyPos = nearest != null ? nearest.Centroid : r.Centroid;
                 r.EnemyDistance = nearestDist;
 
@@ -167,6 +170,16 @@ namespace Vexillum.Core.Sim
                         wantFacing = Vec2.NormalizeSafe(moveTo - r.Anchor, r.Facing);
                     }
                 }
+                else if (o.Active && !contact && nearB != null && nearB.Kind == BuildingKind.Muro && nearBDist <= 20f)
+                {
+                    // Un muro nemico sbarra la strada: si abbatte
+                    r.Mode = RegimentMode.Combattimento;
+                    r.EnemyBuilding = nearB;
+                    var toW = Vec2.NormalizeSafe(nearB.Pos - r.Centroid, r.Facing);
+                    wantFacing = toW;
+                    if (ranged && nearBDist > 14f) { fireVolley = true; volleyAt = nearB.Pos; volleyDist = nearBDist + nearB.Radius; }
+                    else { moveTo = nearB.Pos - toW * nearB.Radius; steer = true; }
+                }
                 else if (o.Active && !contact)
                 {
                     r.Mode = RegimentMode.Marcia;
@@ -218,7 +231,7 @@ namespace Vexillum.Core.Sim
                     r.VolleyTimer = st.RangedInterval;
                     r.VolleyCounter++;
                     r.VolleyTarget = volleyAt;
-                    r.VolleySpread = 6f + st.Spread * volleyDist;
+                    r.VolleySpread = (st.SiegeMul > 1f ? 1.5f : 6f) + st.Spread * volleyDist;
                     if (Settings.RecordEvents)
                         Events.Add(ReplayEvent.Volley(Time, r.Id, ReplayFormat.ToCoord(volleyAt.X), ReplayFormat.ToCoord(volleyAt.Y), (ushort)Math.Min(r.Alive, 65535)));
                 }
