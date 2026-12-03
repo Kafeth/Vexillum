@@ -1,0 +1,28 @@
+# Unity
+game/[Ll]ibrary/
+game/[Tt]emp/
+game/[Oo]bj/
+game/[Bb]uild/
+game/[Bb]uilds/
+game/[Ll]ogs/
+game/[Uu]ser[Ss]ettings/
+game/[Mm]emoryCaptures/
+game/*.csproj
+game/*.sln
+game/*.unityproj
+game/*.user
+game/.vs/
+game/.idea/
+game/Packages/packages-lock.json
+
+# .NET (strumenti)
+tools/**/bin/
+tools/**/obj/
+
+# Visualizzatore
+replay-viewer/dist/esempio.vxr
+replay-viewer/node_modules/
+
+# Sistema
+.DS_Store
+Thumbs.db

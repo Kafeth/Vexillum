@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Strumento a riga di comando che compila lo stesso codice "Core" usato da Unity
+    (game/Assets/Vexillum/Core) per testarlo e per generare replay di esempio senza Unity.
+    LangVersion 9 = la versione di C# supportata da Unity 6.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../game/Assets/Vexillum/Core/**/*.cs" LinkBase="Core" />
+  </ItemGroup>
+
+</Project>

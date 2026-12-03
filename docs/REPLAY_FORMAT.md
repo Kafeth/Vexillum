@@ -1,0 +1,140 @@
+# Formato replay Vexillum (`.vxr`), versione 1
+
+Il replay è una sequenza di **istantanee** della partita (non di comandi): si può riprodurre senza il motore di gioco. Scrittore di riferimento: `game/Assets/Vexillum/Core/Replay/ReplayWriter.cs`. Lettori: `ReplayReader.cs` (C#) e `replay-viewer/src/replay.js` (JavaScript). I test incrociati sono in `tools/VexillumTool`.
+
+## Convenzioni
+
+- Tutti gli interi e i float sono **little-endian**. `f32` = IEEE 754 a 32 bit.
+- `varuint` = intero senza segno LEB128 (7 bit per byte, bit alto = continua).
+- `varint` = intero con segno codificato zigzag (`(n << 1) ^ (n >> 31)`) e poi `varuint`.
+- **Coordinate**: `i16` in unità di `coordScale` metri (0,1 m nella v1), origine al centro della mappa, `x` verso est, `z` verso nord. Campo utile ±3276,7 m.
+- **Angoli**: `u8`, 0..255 = 0..2π; 0 = verso +z, crescente in senso orario visto dall'alto (`atan2(x, z)`).
+- **Valori normalizzati**: `u8` 0..255 = 0..massimo (morale: 0..100; vita: 0..vita massima della classe; avanzamento cattura: 0..1).
+- `0xFF` come squadra = nessuna squadra (neutrale, nessuno, pareggio).
+
+## Struttura del file
+
+```
+"VXRP"            4 byte, magic
+u16 version       = 1
+u16 flags         = 0 (riservato)
+u32 headerLength
+headerJson        UTF-8, headerLength byte
+blocchi...        fino a fine file
+```
+
+Ogni blocco: `tag` (4 byte ASCII) + `u32 length` + `length` byte di contenuto. I tag sconosciuti si saltano.
+
+| Tag | Contenuto |
+|---|---|
+| `SEGM` | `f32 startTime`, `f32 endTime`, `u32 frameCount`, `u32 uncompressedLength`, poi i dati del segmento compressi **gzip** (RFC 1952) |
+| `RSLT` | JSON UTF-8 con il risultato: `{"winner": 0, "duration": 812.5, "reason": "..."}` (`winner` = -1 se pareggio) |
+
+Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito: se la partita si interrompe, il file è leggibile fino all'ultimo segmento completo e manca solo `RSLT`. Un lettore che trova un blocco incompleto in coda lo ignora e segnala il replay come troncato.
+
+## Intestazione JSON
+
+```json
+{
+  "format": "vexillum-replay", "formatVersion": 1,
+  "game": "Vexillum", "gameVersion": "0.1.0",
+  "recordedAt": "2026-12-03T12:00:00Z",
+  "mode": "partita | battaglia",
+  "coordScale": 0.1, "sampleInterval": 0.5, "segmentSeconds": 10,
+  "unitClasses": ["fanteria", "picchieri", "arcieri", "cavalleria", "speciale"],
+  "regimentModes": ["fermo", "marcia", "combattimento", "rotta"],
+  "map": {
+    "seed": 7, "width": 1600, "height": 1600,
+    "regions": [ { "id": 0, "name": "Sassonero", "kind": "rocca", "x": -720.3, "z": -686.1, "capitalOf": 0, "neighbors": [1, 5] } ]
+  },
+  "teams": [ { "id": 0, "name": "Giocatore", "civ": "grifone", "color": "#3f7be0", "ai": false } ],
+  "civs": [ { "id": "grifone", "name": "Ordine del Grifone", "specialty": "Cavalleria", "units": [
+      { "name": "Scudieri", "class": "fanteria", "archetype": "fanteria", "tier": 1, "soldiers": 200 },
+      { "name": "Cavalieri corazzati", "class": "speciale", "archetype": "cavalleria", "tier": 4, "soldiers": 60 } ] } ]
+}
+```
+
+`units` ha 5 voci per civiltà, nell'ordine di `unitClasses`. L'ultima è l'unità speciale (tier 4): `archetype` dice quale classe base usa per comportamento e aspetto.
+
+Le regioni sono le **celle di Voronoi** dei punti `(x, z)` dentro il rettangolo della mappa: un punto appartiene alla regione con il nodo più vicino. `kind` ∈ `villaggio` (terra fertile, 6 posti per fattorie), `segheria` (giacimento di legno), `miniera` (giacimento d'oro), `rocca`.
+
+## Contenuto di un segmento (dopo la decompressione)
+
+Sequenza di record: `u8 type`, `u32 length`, `length` byte. I tipi sconosciuti si saltano.
+
+| type | Record |
+|---|---|
+| 1 | Keyframe |
+| 2 | Delta frame (rispetto al frame precedente **dello stesso segmento**) |
+| 3 | Eventi |
+
+Ogni segmento che contiene frame inizia con un keyframe, quindi si può decodificare da solo (accesso casuale alla timeline).
+
+### Frame (keyframe e delta)
+
+```
+f32 time
+u16 regionCount
+  per regione:  u8 owner, u8 capturingTeam, u8 progress,
+                u8 flags (bit0 = collegata alla capitale, bit1–3 = fattorie costruite 0–7, bit4 = fattoria in costruzione)
+u8  teamCount
+  per squadra:  f32 food, f32 wood, f32 gold,
+                u8 flags (bit0 = eliminata, bit1–3 = tier del municipio 1–4, bit4 = evoluzione in corso)
+u16 regimentCount
+  per reggimento: u16 id, u8 team, u8 unitClass, u8 mode, u8 morale, u16 soldiers, u16 maxSoldiers,
+                  i16 x, i16 z (baricentro), u8 facing, i16 targetX, i16 targetZ
+u32 soldierCount
+  soldati in ordine di id crescente (vedi sotto)
+```
+
+Soldati nel **keyframe**:
+
+```
+varuint idDelta      (id - id precedente; per il primo soldato, id - 0)
+i16 x, i16 z
+u16 regiment
+u8  health
+```
+
+Soldati nel **delta frame**:
+
+```
+varuint (idDelta << 1) | isNew
+se isNew = 1:  i16 x, i16 z, u16 regiment, u8 health        (soldato nuovo o cambiato di reggimento)
+se isNew = 0:  varint dx, varint dz, u8 health               (differenza delle coordinate quantizzate rispetto al frame precedente)
+```
+
+Un soldato presente nel frame precedente e assente nel corrente è morto (o rimosso). Le differenze sono calcolate sulle coordinate già quantizzate, quindi la ricostruzione è esatta.
+
+### Eventi
+
+```
+u16 count
+per evento: f32 time, u8 kind, u8 payloadLength, payload
+```
+
+| kind | Evento | Payload |
+|---|---|---|
+| 1 | Regione conquistata | `u16 region`, `u8 newOwner`, `u8 previousOwner` |
+| 2 | Reggimento reclutato | `u16 regiment`, `u8 team`, `u8 unitClass`, `u16 soldiers` |
+| 3 | Reggimento distrutto | `u16 regiment`, `u8 team` |
+| 4 | Reggimento in rotta | `u16 regiment` |
+| 5 | Reggimento riorganizzato | `u16 regiment` |
+| 6 | Salva di frecce | `u16 regiment`, `i16 targetX`, `i16 targetZ`, `u16 arrows` |
+| 7 | Fine partita | `u8 winner` |
+| 8 | Messaggio | testo UTF-8 |
+| 9 | Municipio evoluto | `u8 team`, `u8 tier` |
+| 10 | Fattoria completata | `u16 region`, `u8 team`, `u8 farms` (totale nella regione) |
+
+`unitClass` (record e evento 2) vale 0–4: il 4 è l'unità speciale della civiltà della squadra.
+
+Gli eventi di un segmento possono avere un tempo leggermente precedente a `startTime` (sono stati raccolti prima del primo frame del segmento). Il lettore li ordina per tempo.
+
+## Dimensioni attese
+
+Replay di esempio (`tools/VexillumTool sample`): 240 s, ~7.500 soldati, campionamento 2 Hz → 2,1 MB (11,5 MB prima della compressione). Ordine di grandezza per 20 minuti con 20.000 soldati: 25–35 MB (stima per proporzione, da misurare sul gioco vero).
+
+## Evoluzione
+
+- Campi nuovi si aggiungono **solo** con un nuovo `version`, oppure in nuovi tipi di record o di blocco (che i lettori vecchi saltano).
+- Possibili estensioni: codifica dei soldati relativa allo slot di formazione (molto più compatta), frecce come proiettili, statistiche per reggimento, indice dei segmenti in coda.
