@@ -23,7 +23,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Passo di simulazione (s). Il gioco in tempo reale usa il passo dei fotogrammi, al massimo 0,1 s.</summary>
         public float Dt = 0.1f;
         /// <summary>Durata massima: oltre, la partita finisce in pareggio per tempo.</summary>
-        public float MaxSeconds = 1800f;
+        /// <summary>Limite di durata in secondi simulati; 0 = nessun limite (la partita finisce solo con la distruzione di un Municipio). Solo le prove e le battaglie campali lo usano.</summary>
+        public float MaxSeconds = 0f;
         /// <summary>Se true, raccoglie gli eventi per il replay (costa memoria: spento nelle campagne di test).</summary>
         public bool RecordEvents;
     }

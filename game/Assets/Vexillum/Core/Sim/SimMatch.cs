@@ -117,7 +117,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Esegue la partita fino alla fine o al tempo massimo.</summary>
         public SimResult Run()
         {
-            while (!Over && Time < Settings.MaxSeconds) Step();
+            while (!Over && (Settings.MaxSeconds <= 0f || Time < Settings.MaxSeconds)) Step();
             return BuildResult();
         }
 

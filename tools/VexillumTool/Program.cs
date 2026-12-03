@@ -15,7 +15,7 @@ namespace VexillumTool
             {
                 Console.WriteLine("Uso:");
                 Console.WriteLine("  test                         esegue i test del codice Core");
-                Console.WriteLine("  sample <file.vxr> [--battle] [--regiments N] [--duration S] [--seed N] [--civs a,b]");
+                Console.WriteLine("  sample <file.vxr> [--battle] [--regiments N] [--duration S (0 = nessun limite, predefinito per le partite; 240 per --battle)] [--seed N] [--civs a,b]");
                 Console.WriteLine("                               partita simulata dal simulatore headless, registrata in replay");
                 Console.WriteLine("  balance [--mode battle|campaign|both] [--games N] [--threads T] [--regiments N] [--save-dir D] [--csv F]");
                 Console.WriteLine("                               campagna di partite IA contro IA: tassi di vittoria per civiltà e per classe");

@@ -44,7 +44,7 @@ namespace VexillumTool
                 MapId = Arg(args, "--map", MapLibrary.ValleDelFalco),
                 CivA = civs[0], CivB = civs[1], BattleMode = battle,
                 BattleRegiments = int.Parse(Arg(args, "--regiments", "24"), Ci),
-                MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "900"), Ci),
+                MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "0"), Ci),
                 LevelA = ParseLevel(levels[0]), LevelB = ParseLevel(levels[levels.Length > 1 ? 1 : 0]),
                 RecordEvents = true,
             };
@@ -88,7 +88,7 @@ namespace VexillumTool
             using (var fs = File.Create(path))
             using (var writer = new ReplayWriter(fs, header, GameRules.ReplaySegmentSeconds, ownsStream: false))
             {
-                while (!match.Over && match.Time < settings.MaxSeconds)
+                while (!match.Over && (settings.MaxSeconds <= 0f || match.Time < settings.MaxSeconds))
                 {
                     match.Step();
                     if (Verbose && match.StepCount % 300 == 0) Log(match);
@@ -184,7 +184,7 @@ namespace VexillumTool
                 {
                     Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
-                    MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
+                    MaxSeconds = g.Mode == "battle" ? 600f : 0f,
                 };
                 g.Result = new SimMatch(st).Run();
                 int d = Interlocked.Increment(ref done);
@@ -367,7 +367,7 @@ namespace VexillumTool
                 {
                     Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
-                    MaxSeconds = g.Mode == "battle" ? 600f : 1500f,
+                    MaxSeconds = g.Mode == "battle" ? 600f : 0f,
                 };
                 RunRecorded(st, file);
                 saved++;

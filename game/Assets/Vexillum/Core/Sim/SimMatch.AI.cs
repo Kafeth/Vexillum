@@ -216,7 +216,11 @@ namespace Vexillum.Core.Sim
             var ai = _ai[team];
             float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / 600f));
             float need = ai.Assault - relax * (ai.Assault - 0.9f);
-            if (ownTotal >= need * enemyTotal && ownTotal >= ai.AssaultMin) return -2;
+            // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
+            float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - 600f) / 600f));
+            need -= late * 0.8f;
+            float minForce = ai.AssaultMin * (1f - 0.95f * late);
+            if (ownTotal >= need * enemyTotal && ownTotal >= minForce) return -2;
 
             int best = -1;
             float bestScore = float.MinValue;
