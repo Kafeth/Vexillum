@@ -128,6 +128,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     <label class="btn primary" for="file">Apri replay…</label>
     <input id="file" type="file" accept=".vxr,application/octet-stream">
     <button class="btn" id="sample" type="button">Esempio</button>
+    <select class="btn" id="samplepick" hidden aria-label="Replay di prova"></select>
   </div>
 </header>
 
@@ -177,7 +178,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   <span id="file-name" hidden></span>
 </footer>
 
-<script>window.VEXILLUM_AUTOLOAD = "sample";</script>
+<script>window.VEXILLUM_AUTOLOAD = "sample"; window.VEXILLUM_SAMPLES = [{"base":"ia/difficile-contro-facile","label":"Difficile contro Facile · Altopiano · Grifone–Aldria (vince Difficile, min 14)"},{"base":"ia/difficile-contro-difficile","label":"Difficile contro Difficile · Valle del Falco · Grifone–Comuni (stallo, 15 min)"},{"base":"ia/media-contro-media","label":"Media contro Media · Valle del Falco · Comuni–Aldria (stallo, 15 min)"},{"base":"ia/facile-contro-media","label":"Facile contro Media · Passo del Corvo · Selvascura–Comuni (stallo, 15 min)"}];</script>
 <script>
 /*
  * Lettore del formato replay Vexillum (.vxr), versione 3 — docs/REPLAY_FORMAT.md.
@@ -1173,9 +1174,10 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     S.cam.z += wz - wz2;
   }
 
-  async function loadSample() {
+  async function loadSample(base) {
+    base = typeof base === 'string' ? base : 'esempio';
     // L'esempio può essere servito anche in base64 (.b64.txt) dove l'hosting non serve file binari
-    const candidates = ['esempio.vxr', '../samples/esempio.vxr', '../../samples/esempio.vxr', 'esempio.vxr.b64.txt'];
+    const candidates = [base + '.vxr', '../samples/' + base + '.vxr', '../../samples/' + base + '.vxr', base + '.vxr.b64.txt'];
     for (const url of candidates) {
       try {
         setStatus('Scaricamento del replay di esempio…');
@@ -1200,7 +1202,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
           buf = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
         }
-        await loadBuffer(buf, 'esempio.vxr');
+        await loadBuffer(buf, base.split('/').pop() + '.vxr');
         return;
       } catch (e) { /* prossimo candidato */ }
     }
@@ -1210,7 +1212,16 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   bind();
   resize();
   requestAnimationFrame(frame);
-  if (window.VEXILLUM_AUTOLOAD === 'sample') loadSample();
+  // Elenco di replay incorporati (versione web): menu a tendina accanto al pulsante Esempio
+  const samples = window.VEXILLUM_SAMPLES || [];
+  if (samples.length) {
+    const pick = $('samplepick');
+    pick.hidden = false;
+    $('sample').style.display = 'none';
+    pick.innerHTML = samples.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join('');
+    pick.addEventListener('change', () => loadSample(samples[Number(pick.value)].base));
+  }
+  if (window.VEXILLUM_AUTOLOAD === 'sample') loadSample(samples.length ? samples[0].base : undefined);
 })();
 
 </script>

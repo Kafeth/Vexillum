@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Vexillum.Core.Sim
 {
+    /// <summary>Livello dell'IA: cambia reattività, decisione e cura dell'economia, senza risorse in più.</summary>
+    public enum AiLevel { Facile = 0, Media = 1, Difficile = 2 }
+
     /// <summary>Parametri di una partita simulata senza interfaccia.</summary>
     public sealed class SimSettings
     {
@@ -11,6 +14,7 @@ namespace Vexillum.Core.Sim
         public string MapId = MapLibrary.ValleDelFalco;
         public string CivA = Civilizations.Grifone;
         public string CivB = Civilizations.Comuni;
+        public AiLevel LevelA = AiLevel.Media, LevelB = AiLevel.Media;
         /// <summary>Battaglia campale: eserciti schierati, tutte le unità sbloccate.</summary>
         public bool BattleMode;
         public int BattleRegiments = 24;

@@ -37,6 +37,7 @@ namespace VexillumTool
             string output = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : "esempio.vxr";
             var civs = Arg(args, "--civs", Civilizations.Grifone + "," + Civilizations.Selvascura).Split(',');
             bool battle = Flag(args, "--battle");
+            var levels = Arg(args, "--ai", "media,media").Split(',');
             var settings = new SimSettings
             {
                 Seed = int.Parse(Arg(args, "--seed", "7"), Ci),
@@ -44,12 +45,23 @@ namespace VexillumTool
                 CivA = civs[0], CivB = civs[1], BattleMode = battle,
                 BattleRegiments = int.Parse(Arg(args, "--regiments", "24"), Ci),
                 MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "900"), Ci),
+                LevelA = ParseLevel(levels[0]), LevelB = ParseLevel(levels[levels.Length > 1 ? 1 : 0]),
                 RecordEvents = true,
             };
             Verbose = Flag(args, "--log");
             var res = RunRecorded(settings, output);
             Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}");
             return 0;
+        }
+
+        static AiLevel ParseLevel(string s)
+        {
+            switch (s.Trim().ToLowerInvariant())
+            {
+                case "facile": return AiLevel.Facile;
+                case "difficile": return AiLevel.Difficile;
+                default: return AiLevel.Media;
+            }
         }
 
         /// <summary>Esegue una partita scrivendo il replay (un campione ogni mezzo secondo di gioco).</summary>
@@ -59,8 +71,8 @@ namespace VexillumTool
             var match = new SimMatch(settings);
             var teams = new[]
             {
-                new ReplayTeamInfo { Name = "Squadra A", CivId = settings.CivA, Color = Colors[0], IsAI = true },
-                new ReplayTeamInfo { Name = "Squadra B", CivId = settings.CivB, Color = Colors[1], IsAI = true },
+                new ReplayTeamInfo { Name = "IA " + settings.LevelA, CivId = settings.CivA, Color = Colors[0], IsAI = true },
+                new ReplayTeamInfo { Name = "IA " + settings.LevelB, CivId = settings.CivB, Color = Colors[1], IsAI = true },
             };
             string header = ReplayHeader.Build(match.Map, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc));
             var frame = new ReplayFrame();
@@ -100,7 +112,7 @@ namespace VexillumTool
             if (ra != null) Console.WriteLine($"     distanza minima tra eserciti {minD:F0} m; reggimento {ra.Id} {ra.Class} anchor=({ra.Anchor.X:F0},{ra.Anchor.Y:F0}) centroide=({ra.Centroid.X:F0},{ra.Centroid.Y:F0}) ordine={ra.Order.Active} dest=({ra.Order.Destination.X:F0},{ra.Order.Destination.Y:F0}) modo={ra.Mode}");
             Console.WriteLine($"  t={m.Time,6:F0}s  soldati {m.Teams[0].Soldiers,5}/{m.Teams[1].Soldiers,5}  reggimenti {regs[0],3}/{regs[1],3}  " +
                 $"[fermo/marcia/comb.] A {modes[0, 0]}/{modes[0, 1]}/{modes[0, 2]}  B {modes[1, 0]}/{modes[1, 1]}/{modes[1, 2]}  tier {m.Teams[0].Tier}/{m.Teams[1].Tier}  " +
-                $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0}");
+                $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} coda {m.Teams[0].Queue.Count}/{m.Teams[1].Queue.Count} fattorie {m.Buildings.FindAll(b => b.Team == 0 && b.Kind == BuildingKind.Fattoria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind == BuildingKind.Fattoria).Count} estr. {m.Buildings.FindAll(b => b.Team == 0 && b.Kind >= BuildingKind.Segheria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind >= BuildingKind.Segheria).Count} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
         }
 
         static void Drain(SimMatch match, ReplayWriter writer)

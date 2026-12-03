@@ -801,9 +801,10 @@
     S.cam.z += wz - wz2;
   }
 
-  async function loadSample() {
+  async function loadSample(base) {
+    base = typeof base === 'string' ? base : 'esempio';
     // L'esempio può essere servito anche in base64 (.b64.txt) dove l'hosting non serve file binari
-    const candidates = ['esempio.vxr', '../samples/esempio.vxr', '../../samples/esempio.vxr', 'esempio.vxr.b64.txt'];
+    const candidates = [base + '.vxr', '../samples/' + base + '.vxr', '../../samples/' + base + '.vxr', base + '.vxr.b64.txt'];
     for (const url of candidates) {
       try {
         setStatus('Scaricamento del replay di esempio…');
@@ -828,7 +829,7 @@
           buf = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
         }
-        await loadBuffer(buf, 'esempio.vxr');
+        await loadBuffer(buf, base.split('/').pop() + '.vxr');
         return;
       } catch (e) { /* prossimo candidato */ }
     }
@@ -838,5 +839,14 @@
   bind();
   resize();
   requestAnimationFrame(frame);
-  if (window.VEXILLUM_AUTOLOAD === 'sample') loadSample();
+  // Elenco di replay incorporati (versione web): menu a tendina accanto al pulsante Esempio
+  const samples = window.VEXILLUM_SAMPLES || [];
+  if (samples.length) {
+    const pick = $('samplepick');
+    pick.hidden = false;
+    $('sample').style.display = 'none';
+    pick.innerHTML = samples.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join('');
+    pick.addEventListener('change', () => loadSample(samples[Number(pick.value)].base));
+  }
+  if (window.VEXILLUM_AUTOLOAD === 'sample') loadSample(samples.length ? samples[0].base : undefined);
 })();

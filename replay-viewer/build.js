@@ -11,7 +11,7 @@ let page = src('app.html')
   .replace('<!--VIEWER_JS-->', () => inline(src('viewer.js')));
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
 // La versione web apre subito il replay di esempio pubblicato accanto alla pagina
-fs.writeFileSync(path.join(__dirname, 'dist', 'page.html'), page.replace('<!--AUTOLOAD-->', '<script>window.VEXILLUM_AUTOLOAD = "sample";</script>'));
+fs.writeFileSync(path.join(__dirname, 'dist', 'page.html'), page.replace('<!--AUTOLOAD-->', '<script>window.VEXILLUM_AUTOLOAD = "sample";' + (process.env.VEXILLUM_SAMPLES ? ' window.VEXILLUM_SAMPLES = ' + process.env.VEXILLUM_SAMPLES + ';' : '') + '</script>'));
 
 // Versione autonoma: documento completo in modalità standard
 const head = page.slice(0, page.indexOf('<header>'));

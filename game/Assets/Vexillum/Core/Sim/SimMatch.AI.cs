@@ -6,10 +6,21 @@ namespace Vexillum.Core.Sim
 {
     public sealed partial class SimMatch
     {
-        const float AiTick = 1.5f;
+        /// <summary>Parametri per livello: pausa tra le decisioni, coda di addestramento, soglia di superiorità per assediare, cura delle fattorie, ritardo nell'evoluzione.</summary>
+        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget; public int TierExtra; public float RaidBonus; }
+        static AiParams ParamsFor(AiLevel l)
+        {
+            switch (l)
+            {
+                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f };
+                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f };
+                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f };
+            }
+        }
+        AiParams[] _ai;
+        readonly float[] _aiTimers = new float[2];
         const float AiStrategyTick = 10f;
         const int AiMaxRegiments = 80;
-        float _aiTimer;
         readonly float[] _aiStrategyTimer = new float[2];
         // Obiettivo strategico: giacimento (>= 0), Municipio nemico (-2), nessuno (-1)
         readonly int[] _aiTarget = { -1, -1 };
@@ -21,16 +32,16 @@ namespace Vexillum.Core.Sim
         /// </summary>
         void AIUpdate(float dt)
         {
-            _aiTimer += dt;
-            for (int i = 0; i < 2; i++) _aiStrategyTimer[i] -= dt;
-            if (_aiTimer < AiTick) return;
-            _aiTimer = 0f;
+            if (_ai == null) _ai = new[] { ParamsFor(Settings.LevelA), ParamsFor(Settings.LevelB) };
+            for (int i = 0; i < 2; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
             if (Over) return;
 
             for (int t = 0; t < 2; t++)
             {
                 var td = Teams[t];
                 if (td.Eliminated) continue;
+                if (_aiTimers[t] < _ai[t].Tick) continue;
+                _aiTimers[t] = 0f;
                 var own = new List<SimRegiment>();
                 var enemies = new List<SimRegiment>();
                 foreach (var r in Regiments)
@@ -178,7 +189,11 @@ namespace Vexillum.Core.Sim
             foreach (var e in enemies) enemyTotal += e.Alive;
             center = center / Math.Max(1, own.Count);
 
-            if (ownTotal >= 1.3f * enemyTotal && ownTotal >= 400f) return -2;
+            // La soglia di superiorità cala col tempo: dopo PressureStart l'IA si accontenta di forze pari (fino a 0,9×) e prova l'assedio
+            var ai = _ai[team];
+            float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / 600f));
+            float need = ai.Assault - relax * (ai.Assault - 0.9f);
+            if (ownTotal >= need * enemyTotal && ownTotal >= ai.AssaultMin) return -2;
 
             int best = -1;
             float bestScore = float.MinValue;
@@ -189,7 +204,7 @@ namespace Vexillum.Core.Sim
                 if (owner != null && owner.Team == team) continue;
                 var p = new Vec2(d.X, d.Z);
                 float value = d.Kind == DepositKind.Oro ? 3f : 2.5f;
-                if (owner != null) value += 1f;
+                if (owner != null) value += _ai[team].RaidBonus;
                 float dist = Vec2.Distance(p, center);
                 float enemyNear = LocalForce(enemies, p, 200f);
                 float score = value - dist / 350f - (ownTotal > 0f ? enemyNear / ownTotal * 2f : 0f);
@@ -217,11 +232,12 @@ namespace Vexillum.Core.Sim
             }
 
             // Fattorie
-            if (td.FoodRate < 2f + td.Upkeep * 0.25f && td.Wood >= GameRules.FarmCostWood)
+            int farms = 0, building = 0;
+            foreach (var b in Buildings)
+                if (b.Team == team && b.Kind == BuildingKind.Fattoria) { farms++; if (!b.Complete) building++; }
+            // Il cibo è il tetto dell'esercito: finché il magazzino non è abbondante e le fattorie sono sotto l'obiettivo se ne costruiscono altre
+            if (farms < _ai[team].FarmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood)
             {
-                int building = 0;
-                foreach (var b in Buildings)
-                    if (b.Team == team && b.Kind == BuildingKind.Fattoria && !b.Complete) building++;
                 if (building < 2)
                 {
                     var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
@@ -249,13 +265,13 @@ namespace Vexillum.Core.Sim
             int army = td.Queue.Count;
             foreach (var r in Regiments) if (r.Team == team && r.Alive > 0) army++;
 
-            if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier)
+            if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier + _ai[team].TierExtra)
             {
                 TryUpgradeTier(team);
                 return;
             }
 
-            if (td.Queue.Count >= 2 || army >= AiMaxRegiments) return;
+            if (td.Queue.Count >= _ai[team].Queue || army >= AiMaxRegiments) return;
             var civ = td.Civ;
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
