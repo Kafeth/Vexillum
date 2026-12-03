@@ -24,8 +24,6 @@ namespace Vexillum.Core
         public float UpkeepMultiplier = 1f;
         /// <summary>Pesi della composizione preferita dall'IA, indicizzati per <see cref="UnitClass"/>.</summary>
         public float[] AiComposition = { 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
-        /// <summary>Reggimenti iniziali in una partita normale (solo tier 1, uguali per tutti).</summary>
-        public UnitClass[] StartingArmy = Array.Empty<UnitClass>();
 
         public UnitStats Stats(UnitClass c) { return Units[(int)c]; }
         public string UnitName(UnitClass c) { return UnitNames[(int)c]; }
@@ -113,8 +111,6 @@ namespace Vexillum.Core
         {
             var civ = new CivDefinition { Id = id, Name = name, Specialty = specialty, Description = description, UnitNames = unitNames };
             for (int i = 0; i < UnitClasses.BaseCount; i++) civ.Units[i] = BaseStats((UnitClass)i);
-            // Esercito iniziale identico per tutte le civiltà: solo unità di tier 1
-            civ.StartingArmy = new[] { UnitClass.Fanteria, UnitClass.Fanteria, UnitClass.Fanteria, UnitClass.Arcieri, UnitClass.Arcieri };
             return civ;
         }
 

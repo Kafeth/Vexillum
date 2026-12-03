@@ -11,7 +11,7 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: miglia
 | `game/` | Progetto Unity (prototipo M0, ECS/DOTS) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
-| `samples/` | Replay d'esempio: `esempio.vxr` (battaglia campale), `partita.vxr` (partita libera di 400 s) |
+| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (partita da zero decisa al minuto 12) |
 
 ## Il prototipo in sintesi
 

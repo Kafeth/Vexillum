@@ -6,6 +6,7 @@ Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle 
 
 - Vinci **distruggendo il Municipio nemico** (20.000 punti vita). Se perdi il tuo, perdi la partita.
 - Non ci sono zone da conquistare: costruisci dove vuoi, sul terreno praticabile e abbastanza piano.
+- Si parte **senza soldati**: solo Municipio e due fattorie.
 - Tre risorse: **cibo** (fattorie, e il consumo dell'esercito lo drena), **legno** e **oro** (solo dai giacimenti della mappa, con un estrattore costruito sopra).
 - Comandi **reggimenti**, non singoli soldati: ognuno è un blocco di 80–240 uomini che marcia e combatte in formazione finché non è annientato.
 - La mappa è **simmetrica** (specchio sull'asse centrale): nessun lato è avvantaggiato.
@@ -21,7 +22,7 @@ Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle 
 
 1. Hai 600 cibo, 400 legno, 300 oro. Il Municipio produce una piccola base di tutto.
 2. **Costruisci fattorie** (60 legno, 15 s) vicino al Municipio, entro 110 m: lì si costruiscono da sole, senza scorta. Servono perché l'esercito consuma cibo ogni secondo.
-3. Addestra i primi reggimenti di **fanteria** e **arcieri** (tier 1) dal Municipio. L'esercito iniziale è già schierato davanti alla base.
+3. **Si parte da zero**: nessun soldato. Addestra subito i primi reggimenti di **fanteria** e **arcieri** (tier 1) dal Municipio: ognuno richiede 16–22 s di addestramento e compare davanti alla base. L'oro e il cibo iniziali bastano per i primi due o tre.
 4. Tieni d'occhio il saldo del cibo: se la produzione netta scende sotto zero, il cibo si esaurisce e non puoi più addestrare.
 
 ## 4. Giacimenti: conquistare e tenere

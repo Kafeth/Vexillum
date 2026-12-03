@@ -234,8 +234,6 @@ namespace VexillumTool
                 Check(!string.IsNullOrEmpty(civ.SpecialDescription), "descrizione unità speciale " + civ.Id);
                 float sum = 0; foreach (var w in civ.AiComposition) sum += w;
                 Check(Math.Abs(sum - 1f) < 0.01f, "pesi IA sommano a 1 " + civ.Id);
-                Check(civ.StartingArmy.Length >= 5, "esercito iniziale " + civ.Id);
-                Check(Array.TrueForAll(civ.StartingArmy, c => civ.Stats(c).Tier == GameRules.StartTier), "esercito iniziale solo tier 1 " + civ.Id);
                 for (int i = 0; i < UnitClasses.Count; i++)
                 {
                     var s = civ.Units[i];

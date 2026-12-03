@@ -103,7 +103,7 @@ Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con
 | Picchieri | 2 | 200 | 90 | 10 | 1,4 | 2,6 | 2,8 | 110 / 40 / 30 |
 | Cavalleria | 3 | 80 | 160 | 18 | 1,4 | 1,8 | 8,0 | 160 / 0 / 120 |
 
-Esercito iniziale in partita, uguale per tutti: 3 reggimenti di fanteria e 2 di arcieri.
+Nessun esercito iniziale: tutti partono da zero, con il solo Municipio e due fattorie, e i reggimenti si addestrano mano a mano. La battaglia campale (eserciti già schierati) resta una modalità di prova per il bilanciamento.
 
 ### 6.4 Nessun morale
 

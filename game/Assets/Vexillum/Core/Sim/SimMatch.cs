@@ -72,16 +72,8 @@ namespace Vexillum.Core.Sim
                 }
                 else
                 {
-                    // Due fattorie iniziali dietro al Municipio, esercito davanti
+                    // Si parte da zero: solo il Municipio e due fattorie, nessun soldato
                     PlaceStartFarms(t, toEnemy);
-                    var front = capPos + toEnemy * 60f;
-                    var classes = civ.StartingArmy;
-                    var right = Formation.Right(toEnemy);
-                    for (int i = 0; i < classes.Length; i++)
-                    {
-                        float lat = (i - (classes.Length - 1) * 0.5f) * 46f;
-                        SpawnRegiment(t, classes[i], front + right * lat, toEnemy);
-                    }
                 }
             }
         }

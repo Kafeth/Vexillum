@@ -101,15 +101,7 @@ namespace Vexillum.Runtime
                 }
                 else
                 {
-                    float2 front = capPos + toCenter * 70f;
-                    var classes = civ.StartingArmy;
-                    float step = 46f;
-                    float2 right = Formation.Right(toCenter);
-                    for (int i = 0; i < classes.Length; i++)
-                    {
-                        float lat = (i - (classes.Length - 1) * 0.5f) * step;
-                        Spawner.SpawnRegiment(em, t, classes[i], front + right * lat, toCenter, 0f);
-                    }
+                    // Si parte da zero: nessun reggimento iniziale
                 }
             }
 
