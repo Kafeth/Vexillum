@@ -45,6 +45,7 @@ namespace VexillumTool
                 CivA = civs[0], CivB = civs[1], BattleMode = battle,
                 BattleRegiments = int.Parse(Arg(args, "--regiments", "24"), Ci),
                 MaxSeconds = float.Parse(Arg(args, "--duration", battle ? "240" : "0"), Ci),
+                StyleA = int.Parse(Arg(args, "--build", "-1,-1").Split(',')[0], Ci), StyleB = int.Parse(Arg(args, "--build", "-1,-1").Split(',')[1], Ci),
                 LevelA = ParseLevel(levels[0]), LevelB = ParseLevel(levels[levels.Length > 1 ? 1 : 0]),
                 RecordEvents = true,
             };

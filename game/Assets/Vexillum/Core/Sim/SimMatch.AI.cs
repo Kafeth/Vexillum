@@ -44,6 +44,68 @@ namespace Vexillum.Core.Sim
         readonly int[] _aiBoDone = new int[2];
         readonly float[] _aiBoSince = { -1f, -1f };
         readonly bool[] _aiBoActive = new bool[2];
+        readonly int[] _aiStyle = new int[2];
+        // Strategia per squadra: ordine di apertura (null = quello di stile/civiltà), moltiplicatore d'assalto, torri di avvistamento in più
+        readonly BoStep[][] _aiOrder = new BoStep[2][];
+        readonly float[] _aiAssaultMul = { 1f, 1f };
+        readonly int[] _aiVisionExtra = new int[2];
+
+        /// <summary>Strategia di ogni squadra: genoma esplicito, poi stile esplicito, poi la migliore dell'archivio per la civiltà, altrimenti l'apertura di civiltà.</summary>
+        void InitStrategies()
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                string g = t == 0 ? Settings.GenomeA : Settings.GenomeB;
+                StrategyLibrary.Entry e = null;
+                if (!string.IsNullOrEmpty(g)) e = StrategyLibrary.Entry.Parse(g);
+                else if (_aiStyle[t] < 0) e = StrategyLibrary.Best(Teams[t].Civ.Id);
+                if (e == null) continue;
+                _aiOrder[t] = ParseOrder(e.Order);
+                _aiAssaultMul[t] = e.AssaultMul;
+                _aiVisionExtra[t] = e.VisionExtra;
+            }
+        }
+
+        /// <summary>Apertura come testo: F2 (fattorie), R8x3 (classe 8 × 3), T2 (tier), B8x1 (edificio 8 fino a 1), separati da spazi.</summary>
+        public static string FormatOrder(string civId, int style)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var st in BuildOrderFor(civId, style))
+            {
+                if (sb.Length > 0) sb.Append(' ');
+                switch (st.Kind)
+                {
+                    case BoKind.Farm: sb.Append('F').Append(st.N); break;
+                    case BoKind.Recruit: sb.Append('R').Append((int)st.Class).Append('x').Append(st.N); break;
+                    case BoKind.Tier: sb.Append('T').Append(st.N); break;
+                    default: sb.Append('B').Append((int)st.Building).Append('x').Append(st.N); break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        static BoStep[] ParseOrder(string text)
+        {
+            var list = new List<BoStep>();
+            foreach (var tok in text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    char k = tok[0];
+                    if (k == 'F') list.Add(F(int.Parse(tok.Substring(1))));
+                    else if (k == 'T') list.Add(T(int.Parse(tok.Substring(1))));
+                    else
+                    {
+                        var p = tok.Substring(1).Split('x');
+                        int a = int.Parse(p[0]), n = int.Parse(p[1]);
+                        if (k == 'R' && a >= 0 && a < UnitClasses.Count) list.Add(R((UnitClass)a, n));
+                        else if (k == 'B' && a >= 0 && a <= (int)BuildingKind.Caserma) list.Add(B((BuildingKind)a, n));
+                    }
+                }
+                catch (FormatException) { }
+            }
+            return list.ToArray();
+        }
         // Corsia dell'ondata: punto intermedio scelto al lancio (può aggirare), con il tentativo precedente per variare
         readonly bool[] _aiLaneOn = new bool[2];
         readonly Vec2[] _aiLane = new Vec2[2];
@@ -60,7 +122,7 @@ namespace Vexillum.Core.Sim
         void AIUpdate(float dt)
         {
             if (Settings.NoAi) return;
-            if (_ai == null) _ai = new[] { ParamsFor(Settings.LevelA), ParamsFor(Settings.LevelB) };
+            if (_ai == null) { _ai = new[] { ParamsFor(Settings.LevelA), ParamsFor(Settings.LevelB) }; _aiStyle[0] = Settings.StyleA; _aiStyle[1] = Settings.StyleB; InitStrategies(); }
             for (int i = 0; i < 2; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
             if (Over) return;
 
@@ -425,7 +487,7 @@ namespace Vexillum.Core.Sim
             // La soglia di superiorità cala col tempo: dopo PressureStart l'IA si accontenta di forze pari (fino a 0,9×) e prova l'assedio
             var ai = _ai[team];
             float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / 600f));
-            float need = ai.Assault - relax * (ai.Assault - 0.9f);
+            float need = (ai.Assault - relax * (ai.Assault - 0.9f)) * _aiAssaultMul[team];
             // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
             float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - 600f) / 600f));
             need -= late * 0.5f;
@@ -712,7 +774,7 @@ namespace Vexillum.Core.Sim
 
             // Torri di avvistamento: dove un proprio reggimento sosta fuori dalla visione di ogni edificio proprio, una torre dà visione stabile
             // sul territorio (120 m) anche quando l'esercito se ne va. Si preferisce l'altura. Il cantiere avanza grazie al reggimento presente.
-            if (ai.VisionTowers > 0 && td.Tier >= 2 && towers < ai.TowerMax + ai.VisionTowers && td.Wood >= 120f + 60f && td.Gold >= 40f + 40f)
+            if (ai.VisionTowers + _aiVisionExtra[team] > 0 && td.Tier >= 2 && towers < ai.TowerMax + ai.VisionTowers + _aiVisionExtra[team] && td.Wood >= 120f + 60f && td.Gold >= 40f + 40f)
             {
                 SimRegiment spot = null; float spotScore = float.MinValue;
                 foreach (var r in Regiments)
@@ -755,21 +817,54 @@ namespace Vexillum.Core.Sim
         }
 
         // ───────── Build order: piccole sequenze di apertura per civiltà, poi logica libera ─────────
-        enum BoKind { Farm, Recruit, Tier }
+        enum BoKind { Farm, Recruit, Tier, Build }
         struct BoStep
         {
-            public BoKind Kind; public UnitClass Class; public int N;
-            public BoStep(BoKind k, UnitClass c, int n) { Kind = k; Class = c; N = n; }
+            public BoKind Kind; public UnitClass Class; public int N; public BuildingKind Building;
+            public BoStep(BoKind k, UnitClass c, int n, BuildingKind b = BuildingKind.Torre) { Kind = k; Class = c; N = n; Building = b; }
         }
         static BoStep F(int n) { return new BoStep(BoKind.Farm, UnitClass.FanteriaLeggera, n); }
         static BoStep R(UnitClass c, int n) { return new BoStep(BoKind.Recruit, c, n); }
+        static BoStep B(BuildingKind k, int n) { return new BoStep(BoKind.Build, UnitClass.FanteriaLeggera, n, k); }
         static BoStep T(int n) { return new BoStep(BoKind.Tier, UnitClass.FanteriaLeggera, n); }
+
+        /// <summary>Stili di apertura: ogni passo è fattorie (N = totale), reclutamenti (N = unità del passo), evoluzioni (N = tier da raggiungere) o edifici (N = totale posseduto).</summary>
+        public static readonly string[] BuildStyleNames = { "della civiltà", "assalto rapido", "economia", "produzione", "difesa a torri" };
+        public const int BuildStyleCount = 5;
+
+        /// <summary>Classi principali per civiltà: tier 2 e tier 3.</summary>
+        static void MainClasses(string civId, out UnitClass m2, out UnitClass m3)
+        {
+            if (civId == Civilizations.Grifone) { m2 = UnitClass.CavalleriaLeggera; m3 = UnitClass.CavalleriaPesante; }
+            else if (civId == Civilizations.Selvascura) { m2 = UnitClass.Balestrieri; m3 = UnitClass.ArcieriACavallo; }
+            else if (civId == Civilizations.Aldria) { m2 = UnitClass.FanteriaPesante; m3 = UnitClass.CavalleriaPesante; }
+            else { m2 = UnitClass.FanteriaPesante; m3 = UnitClass.Picchieri; }
+        }
+
+        static BoStep[] BuildOrderFor(string civId, int style)
+        {
+            const UnitClass FL = UnitClass.FanteriaLeggera, A = UnitClass.Arcieri;
+            MainClasses(civId, out UnitClass m2, out UnitClass m3);
+            switch (style)
+            {
+                case 1: // assalto rapido: unità subito, tier 2 tardi
+                    return new[] { F(2), R(FL, 4), R(A, 2), R(FL, 3), T(2), R(m2, 4), R(A, 2), T(3), R(m3, 3), R(m2, 2) };
+                case 2: // economia: fattorie e tier presto, esercito dopo
+                    return new[] { F(3), R(FL, 1), T(2), F(5), R(A, 2), T(3), F(7), R(m2, 3), R(m3, 4), R(A, 2) };
+                case 3: // produzione: caserme presto per addestrare in parallelo
+                    return new[] { F(2), B(BuildingKind.Caserma, 1), R(FL, 3), R(A, 2), T(2), B(BuildingKind.Caserma, 2), R(m2, 4), T(3), R(m3, 3), R(m2, 2) };
+                case 4: // difesa a torri: torri vicino al Municipio, esercito più piccolo
+                    return new[] { F(2), R(FL, 2), B(BuildingKind.Torre, 2), T(2), R(m2, 2), B(BuildingKind.Torre, 3), R(A, 2), T(3), R(m3, 3), R(m2, 2) };
+                default:
+                    return DefaultOrder(civId);
+            }
+        }
 
         /// <summary>
         /// Apertura per civiltà: le fattorie (N = totale), poi reclutamenti (N = unità del passo) e le evoluzioni (N = tier da raggiungere).
         /// Grifone: tier 2 rapido per la cavalleria. Comuni: massa di fanteria. Selvascura: arcieri. Aldria: misto.
         /// </summary>
-        static BoStep[] BuildOrderFor(string civId)
+        static BoStep[] DefaultOrder(string civId)
         {
             const UnitClass FL = UnitClass.FanteriaLeggera, A = UnitClass.Arcieri, FP = UnitClass.FanteriaPesante, P = UnitClass.Picchieri,
                 BA = UnitClass.Balestrieri, CL = UnitClass.CavalleriaLeggera, CP = UnitClass.CavalleriaPesante, MA = UnitClass.ArcieriACavallo;
@@ -789,8 +884,9 @@ namespace Vexillum.Core.Sim
         bool AIBuildOrder(int team, SimTeam td)
         {
             _aiBoActive[team] = false;
-            var steps = BuildOrderFor(td.Civ.Id);
-            int limit = Math.Min(steps.Length, _ai[team].BuildSteps);
+            var steps = _aiOrder[team] ?? BuildOrderFor(td.Civ.Id, _aiStyle[team]);
+            // Le strategie apprese si eseguono per intero (salvo Facile, che ne fa solo l'inizio)
+            int limit = Math.Min(steps.Length, _aiOrder[team] != null && Settings.LevelOf(team) != AiLevel.Facile ? 99 : _ai[team].BuildSteps);
             if (_aiBo[team] >= limit) return false;
             _aiBoActive[team] = true;
             if (_aiBoSince[team] < 0f) _aiBoSince[team] = Time;
@@ -811,6 +907,21 @@ namespace Vexillum.Core.Sim
                     if (td.Civ.Stats(st.Class).Tier > td.Tier && td.TierTimeLeft <= 0f) { done = true; break; }
                     if (_aiBoDone[team] >= st.N) { done = true; break; }
                     if (RegimentBacklog(team) < _ai[team].Queue - 0.01f && TryRecruit(team, st.Class)) _aiBoDone[team]++;
+                    break;
+                }
+                case BoKind.Build:
+                {
+                    int have = 0;
+                    foreach (var b in Buildings) if (b.Team == team && b.Kind == st.Building && !b.Destroyed) have++;
+                    if (have >= st.N) { done = true; break; }
+                    GameRules.BuildingCostFull(st.Building, out float bw, out float bg, out float bs);
+                    if (td.Tier < GameRules.BuildingTier(st.Building)) { done = true; break; }
+                    if (td.Wood >= bw && td.Gold >= bg)
+                    {
+                        var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                        var side = Formation.Right(toB) * (have % 2 == 0 ? 40f : -40f);
+                        PlaceNear(team, st.Building, td.CapitalPos + toB * 35f + side, 0f, 40f, toB);
+                    }
                     break;
                 }
                 case BoKind.Tier:

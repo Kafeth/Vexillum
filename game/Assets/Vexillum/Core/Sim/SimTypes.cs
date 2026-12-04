@@ -15,6 +15,10 @@ namespace Vexillum.Core.Sim
         public string CivA = Civilizations.Grifone;
         public string CivB = Civilizations.Comuni;
         public AiLevel LevelA = AiLevel.Media, LevelB = AiLevel.Media;
+        /// <summary>Stile di apertura dell'IA per squadra (vedi <c>SimMatch.BuildStyles</c>); -1 = quello scelto per la civiltà.</summary>
+        public int StyleA = -1, StyleB = -1;
+        /// <summary>Strategia completa (riga di <see cref="StrategyLibrary.Entry"/>) per squadra; ha la precedenza su stile e archivio. Serve all'evoluzione.</summary>
+        public string GenomeA, GenomeB;
         /// <summary>Battaglia campale: eserciti schierati, tutte le unità sbloccate.</summary>
         public bool BattleMode;
         /// <summary>Se true l'IA non decide nulla: serve alle prove, dove i reggimenti ricevono solo gli ordini dati a mano.</summary>
@@ -27,6 +31,7 @@ namespace Vexillum.Core.Sim
         public float MaxSeconds = 0f;
         /// <summary>Se true, raccoglie gli eventi per il replay (costa memoria: spento nelle campagne di test).</summary>
         public bool RecordEvents;
+        public AiLevel LevelOf(int team) { return team == 0 ? LevelA : LevelB; }
     }
 
     public struct SimRecruit

@@ -32,6 +32,7 @@ namespace VexillumTool
                 case "map": return PrintMap(args.Length > 1 ? args[1] : MapLibrary.ValleDelFalco);
                 case "digest": return Digest(args[1]);
                 case "docs": return DocCommands.Units(args);
+                case "evolve": return EvolveCommands.Run(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
             }
         }
