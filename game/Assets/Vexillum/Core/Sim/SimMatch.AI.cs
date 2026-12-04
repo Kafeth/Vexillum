@@ -163,6 +163,14 @@ namespace Vexillum.Core.Sim
                     }
                 }
 
+                // 1b) Incursioni: reggimenti veloci vanno a distruggere granai e fattorie nemici noti (il cibo è il tetto dell'esercito)
+                if (!Settings.BattleMode)
+                {
+                    AIRaid(t, own, threats.Count > 0);
+                    own.RemoveAll(r => _aiRaiders[t].Contains(r.Id));
+                    if (own.Count == 0) continue;
+                }
+
                 // 2) Obiettivo strategico
                 if (_aiStrategyTimer[t] <= 0f || !TargetStillGood(t))
                 {
@@ -464,6 +472,47 @@ namespace Vexillum.Core.Sim
             foreach (var r in list)
                 if (Vec2.Distance(r.Centroid, p) < radius) f += r.Alive;
             return f;
+        }
+
+        readonly HashSet<ushort>[] _aiRaiders = { new HashSet<ushort>(), new HashSet<ushort>() };
+
+        /// <summary>Squadre d'incursione: Media 1, Difficile 2 reggimenti veloci (fanteria leggera, cavalleria) contro granai e fattorie nemici noti.</summary>
+        void AIRaid(int team, List<SimRegiment> own, bool underThreat)
+        {
+            var set = _aiRaiders[team];
+            int max = Settings.LevelOf(team) == AiLevel.Difficile ? 2 : (Settings.LevelOf(team) == AiLevel.Media ? 1 : 0);
+            set.RemoveWhere(id => !own.Exists(r => r.Id == id));
+            if (underThreat) { set.Clear(); return; }
+            if (max == 0 || Time < 240f) return;
+            // Nuovi incursori: i reggimenti veloci non d'assedio più grandi (non in combattimento) finché c'è posto
+            while (set.Count < max)
+            {
+                SimRegiment pick = null;
+                foreach (var r in own)
+                {
+                    if (set.Contains(r.Id) || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class) || r.St.Speed < 3.9f || r.Alive < 60) continue;
+                    if (pick == null || r.Alive > pick.Alive) pick = r;
+                }
+                if (pick == null) break;
+                set.Add(pick.Id);
+            }
+            foreach (var r in own)
+            {
+                if (!set.Contains(r.Id)) continue;
+                if (r.Order.TargetBuilding != null && !r.Order.TargetBuilding.Destroyed) continue;
+                SimBuilding best = null; float bestScore = float.MinValue;
+                foreach (var b in Buildings)
+                {
+                    if (b.Team == team || b.Destroyed || !IsBuildingKnown(team, b)) continue;
+                    if (b.Kind != BuildingKind.Granaio && b.Kind != BuildingKind.Fattoria) continue;
+                    float guard = IntelForce(team, b.Pos, 150f);
+                    if (guard > r.Alive * 1.2f) continue;
+                    float score = (b.Kind == BuildingKind.Granaio ? 3f : 1f) - Vec2.Distance(b.Pos, r.Centroid) / 300f - guard / Math.Max(1f, r.Alive);
+                    if (score > bestScore) { bestScore = score; best = b; }
+                }
+                if (best == null) { set.Remove(r.Id); continue; }
+                r.Order = new SimOrder { Active = true, Destination = best.Pos, TargetBuilding = best };
+            }
         }
 
         static void Attack(SimRegiment who, SimRegiment target)

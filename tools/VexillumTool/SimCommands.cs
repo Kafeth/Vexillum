@@ -56,6 +56,7 @@ namespace VexillumTool
             {
                 var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");
                 for (int k = 1; k < 10; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                sb.Append($" | fattorie distrutte {res.BuildingsBuilt[t, (int)BuildingKind.Fattoria] + 2 - res.FarmsHeld[t]}, granai distrutti {res.BuildingsBuilt[t, (int)BuildingKind.Granaio] - res.Buildings[t, (int)BuildingKind.Granaio]}");
                 sb.Append(" | potenz."); for (int u = 0; u < GameRules.UpgradeLines; u++) sb.Append(" " + res.Upgrades[t, u]);
                 sb.Append(" | reggimenti");
                 for (int c = 0; c < UnitClasses.Count; c++) sb.Append($" {GameRules.ClassName((UnitClass)c)} {res.RegimentsRaised[t, c]}");
@@ -666,7 +667,7 @@ namespace VexillumTool
                 check(g1 != null, "granaio: si costruisce vicino al Municipio");
                 if (g1 != null)
                 {
-                    for (int i = 0; i < 400 && !g1.Complete; i++) gm.Step();
+                    for (int i = 0; i < 900 && !g1.Complete; i++) gm.Step();
                     check(g1.Complete, "granaio: si completa");
                     int placed = 0;
                     for (int k = 0; k < 60; k++)
@@ -757,9 +758,9 @@ namespace VexillumTool
             check(m.SoldierCount <= initial && m.SoldierCount > 0, "dopo 40 s i soldati non aumentano e l'esercito non è sparito");
 
             // Partita sul territorio: l'economia produce, il municipio evolve, le fattorie si costruiscono
-            var c = new SimMatch(new SimSettings { Seed = 3, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 900f });
+            var c = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.Altopiano, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 1800f });
             int farmsBuilt = 0;
-            while (!c.Over && c.Time < 900f) c.Step();
+            while (!c.Over && c.Time < 1800f) c.Step();
             foreach (var bd in c.Buildings) if (bd.Kind == BuildingKind.Fattoria) farmsBuilt++;
             check(farmsBuilt > 4 || c.Over, "partita libera: l'IA costruisce fattorie");
             check(c.Teams[0].Tier > 1 || c.Teams[1].Tier > 1 || c.Over, "partita sul territorio: almeno un municipio evolve");

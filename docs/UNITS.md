@@ -178,7 +178,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
 |---|---|---|---|---|
 | municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra e evolve |
-| fattoria | 800 | 60 legno | 15 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
+| fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
 | segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
 | miniera | 1500 | 100 legno | 20 s | 0.35 oro/s (su un giacimento d'oro) |
 | torre | 1800 | 120 legno + 40 oro | 25 s | tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m |
@@ -186,7 +186,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
 | fabbro | 2500 | 150 legno + 50 oro (tier 2) | 30 s | sblocca i potenziamenti di attacco e armatura (uno per giocatore) |
 | caserma | 3000 | 150 legno | 30 s | addestra unità singole (una alla volta, con coda e autoproduzione) |
-| granaio | 2500 | 120 legno | 25 s | centro del cibo: serve fino a 6 fattorie entro 55 m (massimo 5 granai) |
+| granaio | 2500 | 120 legno | 50 s | centro del cibo: serve fino a 6 fattorie entro 55 m (massimo 5 granai) |
 
 ## Potenziamenti del fabbro
 
