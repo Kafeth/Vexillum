@@ -137,15 +137,13 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("## Tecnologie dell'università");
             sb.AppendLine();
-            sb.AppendLine("| Tecnologia | Costo | Ricerca | Effetto |");
-            sb.AppendLine("|---|---|---|---|");
+            sb.AppendLine("| Tecnologia | Costo | Ricerca | Requisiti | Effetto |");
+            sb.AppendLine("|---|---|---|---|---|");
             for (int t = 0; t < GameRules.TechCount; t++)
             {
                 GameRules.TechCost(t, out float tw, out float tg, out float ts);
-                string eff = t == GameRules.TechArchitettura ? "gli edifici subiscono " + F((1f - GameRules.ArchitectureDamageMul) * 100f, "0") + "% di danni in meno"
-                    : t == GameRules.TechBalistica ? "+" + F((GameRules.BallisticsMul - 1f) * 100f, "0") + "% di danno a distanza"
-                    : "+" + F((GameRules.EngineeringMul - 1f) * 100f, "0") + "% di danno dell'assedio agli edifici";
-                sb.AppendLine($"| {GameRules.TechName(t)} | {F(tw, "0")} legno + {F(tg, "0")} oro | {F(ts, "0")} s | {eff} |");
+                string eff = GameRules.TechEffect(t);
+                sb.AppendLine($"| {GameRules.TechName(t)} | {F(tw, "0")} legno + {F(tg, "0")} oro | {F(ts, "0")} s | tier {GameRules.TechTier(t)}{(GameRules.TechRequires(t) >= 0 ? ", dopo " + GameRules.TechName(GameRules.TechRequires(t)) : "")} | {eff} |");
             }
             sb.AppendLine();
             sb.AppendLine("## Potenziamenti del fabbro");

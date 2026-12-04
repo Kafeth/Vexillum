@@ -97,7 +97,7 @@ namespace Vexillum.Core.Sim
         SimBuilding AddBuilding(int team, BuildingKind kind, Vec2 pos, bool complete, int deposit)
         {
             GameRules.BuildingCostFull(kind, out float wood, out float goldCost, out float seconds);
-            float maxHp = GameRules.BuildingMaxHp(kind);
+            float maxHp = BuildingMaxHpFor(team, kind, 1);
             var b = new SimBuilding
             {
                 Id = _nextBuildingId++, Team = team, Kind = kind, Pos = pos, MaxHp = maxHp,

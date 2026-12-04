@@ -267,10 +267,17 @@ namespace Vexillum.Core
         }
 
         // ───────── Università: tecnologie maggiori (una alla volta, una volta sola) ─────────
-        public const int TechCount = 3;
-        public const int TechArchitettura = 0, TechBalistica = 1, TechIngegneria = 2;
-        /// <summary>Architettura: i propri edifici subiscono il 20% di danno in meno.</summary>
-        public const float ArchitectureDamageMul = 0.8f;
+        public const int TechCount = 8;
+        public const int TechArchitettura = 0, TechBalistica = 1, TechIngegneria = 2, TechMuratura = 3, TechArgano = 4,
+            TechTorreGuardia = 5, TechTorreFortificata = 6, TechBastione = 7;
+        /// <summary>Muratura e Architettura (ognuna): edifici +10% punti vita e −10% danni subiti.</summary>
+        public const float MasonryHpBonus = 0.10f, MasonryDamageMul = 0.9f;
+        /// <summary>Argano: i cantieri avanzano il 20% più in fretta.</summary>
+        public const float CraneBuildMul = 1.2f;
+        /// <summary>Torri, per livello (0–3): punti vita +25%, danno per dardo +30%, portata +5 m, +1 dardo dal livello 2.</summary>
+        public const float TowerHpStep = 0.25f, TowerDamageStep = 0.30f, TowerRangeStep = 5f;
+        /// <summary>Compatibilità: effetto complessivo di Architettura sul danno subito.</summary>
+        public const float ArchitectureDamageMul = MasonryDamageMul;
         /// <summary>Balistica: +15% al danno di tutti i tiri delle unità.</summary>
         public const float BallisticsMul = 1.15f;
         /// <summary>Ingegneria d'assedio: +25% al danno delle armi d'assedio contro gli edifici.</summary>
@@ -282,6 +289,11 @@ namespace Vexillum.Core
             {
                 case TechArchitettura: return "architettura";
                 case TechBalistica: return "balistica";
+                case TechMuratura: return "muratura";
+                case TechArgano: return "argano";
+                case TechTorreGuardia: return "torre di guardia";
+                case TechTorreFortificata: return "torre fortificata";
+                case TechBastione: return "bastione";
                 default: return "ingegneria d'assedio";
             }
         }
@@ -292,7 +304,49 @@ namespace Vexillum.Core
             {
                 case TechArchitettura: wood = 300f; gold = 200f; seconds = 60f; break;
                 case TechBalistica: wood = 250f; gold = 300f; seconds = 60f; break;
+                case TechMuratura: wood = 175f; gold = 150f; seconds = 50f; break;
+                case TechArgano: wood = 200f; gold = 100f; seconds = 40f; break;
+                case TechTorreGuardia: wood = 100f; gold = 250f; seconds = 40f; break;
+                case TechTorreFortificata: wood = 250f; gold = 400f; seconds = 60f; break;
+                case TechBastione: wood = 400f; gold = 600f; seconds = 80f; break;
                 default: wood = 300f; gold = 300f; seconds = 75f; break;
+            }
+        }
+
+        /// <summary>Tier minimo del Municipio per ricercare una tecnologia.</summary>
+        public static int TechTier(int t)
+        {
+            switch (t)
+            {
+                case TechArchitettura: case TechBastione: return 4;
+                default: return 3;
+            }
+        }
+
+        /// <summary>Tecnologia richiesta prima di questa (−1 nessuna).</summary>
+        public static int TechRequires(int t)
+        {
+            switch (t)
+            {
+                case TechArchitettura: return TechMuratura;
+                case TechTorreFortificata: return TechTorreGuardia;
+                case TechBastione: return TechTorreFortificata;
+                default: return -1;
+            }
+        }
+
+        /// <summary>Descrizione dell'effetto di una tecnologia.</summary>
+        public static string TechEffect(int t)
+        {
+            switch (t)
+            {
+                case TechMuratura: case TechArchitettura: return "edifici +10% punti vita e −10% danni subiti";
+                case TechBalistica: return "+15% di danno a distanza";
+                case TechIngegneria: return "+25% di danno dell'assedio agli edifici";
+                case TechArgano: return "cantieri e miglioramenti degli estrattori +20% più veloci";
+                case TechTorreGuardia: return "torri livello 1: +25% punti vita, +30% danno, +5 m di portata";
+                case TechTorreFortificata: return "torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi";
+                default: return "torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi";
             }
         }
 

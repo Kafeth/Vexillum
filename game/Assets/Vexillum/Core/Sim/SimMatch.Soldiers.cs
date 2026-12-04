@@ -264,7 +264,8 @@ namespace Vexillum.Core.Sim
         void DamageBuilding(SimBuilding b, float amount, SimRegiment src)
         {
             if (b.Hp <= 0f) return;
-            if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.ArchitectureDamageMul;
+            if (Teams[b.Team].Techs[GameRules.TechMuratura]) amount *= GameRules.MasonryDamageMul;
+            if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.MasonryDamageMul;
             if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
             if (src != null) src.DamageDealt += Math.Min(b.Hp, amount);
             b.Hp -= amount;
@@ -329,6 +330,13 @@ namespace Vexillum.Core.Sim
                 var b = Buildings[bi];
                 if (b.Destroyed || !b.Complete) continue;
                 if (!GameRules.BuildingWeapon(b.Kind, out float range, out int shots, out float damage, out float interval, out float splash, out float minRange)) continue;
+                if (b.Kind == BuildingKind.Torre)
+                {
+                    int tl = TowerLevel(b.Team);
+                    damage *= 1f + GameRules.TowerDamageStep * tl;
+                    range += GameRules.TowerRangeStep * tl;
+                    if (tl >= 2) shots += tl - 1;
+                }
                 b.FireTimer -= dt;
                 if (b.FireTimer > 0f) continue;
                 int n = GatherEnemies(b.Pos, range, b.Team, _gather);

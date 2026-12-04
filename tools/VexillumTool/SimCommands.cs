@@ -684,6 +684,26 @@ namespace VexillumTool
                     for (float t0 = 0f; t0 < ts + 1f; t0 += 0.1f) pm.Step();
                     check(pt.Techs[GameRules.TechIngegneria], "università: tecnologia completata");
                     check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechIngegneria)), "università: una tecnologia si ricerca una volta sola");
+                    void finish(int tech) { pm.Apply(GameCommand.ResearchTech(0, tech)); GameRules.TechCost(tech, out _, out _, out float s2); for (float t1 = 0f; t1 < s2 + 1f; t1 += 0.1f) pm.Step(); }
+                    pt.Wood = 9000f; pt.Gold = 9000f;
+                    check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechArchitettura)), "università: l'architettura richiede la muratura");
+                    check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechTorreFortificata)), "università: la torre fortificata richiede la torre di guardia");
+                    float hp0 = pt.Municipio.MaxHp, hpNow = pt.Municipio.Hp;
+                    finish(GameRules.TechMuratura);
+                    check(pt.Techs[GameRules.TechMuratura] && Math.Abs(pt.Municipio.MaxHp - hp0 * 1.1f) < 1f && pt.Municipio.Hp > hpNow * 1.09f, "muratura: +10% punti vita agli edifici esistenti (" + hp0.ToString("F0") + " → " + pt.Municipio.MaxHp.ToString("F0") + ")");
+                    check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechArchitettura)), "università: l'architettura richiede il tier 4");
+                    finish(GameRules.TechArgano);
+                    var tw1 = pm.TryPlace(0, BuildingKind.Torre, pt.CapitalPos + new Vec2(0f, -60f));
+                    check(tw1 != null, "argano: si costruisce una torre di prova");
+                    if (tw1 != null)
+                    {
+                        GameRules.BuildingCostFull(BuildingKind.Torre, out _, out _, out float tsec);
+                        for (float t1 = 0f; t1 < tsec / GameRules.CraneBuildMul + 1f; t1 += 0.1f) pm.Step();
+                        check(tw1.Complete, "argano: il cantiere finisce in " + (tsec / GameRules.CraneBuildMul).ToString("F1") + " s invece di " + tsec.ToString("F0"));
+                        float th0 = tw1.MaxHp;
+                        finish(GameRules.TechTorreGuardia); finish(GameRules.TechTorreFortificata);
+                        check(pm.TowerLevel(0) == 2 && tw1.MaxHp > th0 * 1.4f, "torri: livello 2 e punti vita aumentati (" + th0.ToString("F0") + " → " + tw1.MaxHp.ToString("F0") + ")");
+                    }
                 }
             }
 

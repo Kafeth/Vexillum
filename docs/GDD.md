@@ -137,9 +137,11 @@ Edifici di produzione e ricerca (implementati nel nucleo; ogni classe si addestr
 | Scuderia | 2 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo |
 | Laboratorio d'assedio | 2 | 200 legno + 50 oro, 40 s | arieti, mangani, baliste |
 | Fabbro | 2 | — | potenziamenti di attacco e armatura per linea |
-| Università | 3 | 250 legno + 150 oro, 60 s | tecnologie maggiori: Architettura (edifici −20% danni), Balistica (+15% danno a distanza), Ingegneria d'assedio (+25% danno dell'assedio agli edifici) |
+| Università | 3 | 250 legno + 150 oro, 60 s | tecnologie maggiori (elenco sotto) |
 | Castello | 3 | 500 legno + 400 oro | unica fonte dell'**unità unica** della civiltà, oltre alla difesa |
 | Granaio, segheria, miniera, fattoria | 1 | vedi economia | strutture di raccolta |
+
+Tecnologie dell'Università (tier 3 salvo indicazione; una alla volta, ciascuna una volta sola): **Muratura** e **Architettura** (questa dopo la muratura, tier 4), ognuna +10% punti vita agli edifici, anche quelli già costruiti, e −10% danni subiti; **Argano**, cantieri e miglioramenti degli estrattori +20% più veloci; torri su tre livelli, **Torre di guardia** → **Torre fortificata** → **Bastione** (tier 4), per livello +25% punti vita, +30% danno per dardo, +5 m di portata e un dardo in più dal secondo livello; **Balistica**, +15% danno a distanza; **Ingegneria d'assedio**, +25% danno dell'assedio agli edifici. Ordine di ricerca dell'IA: ingegneria, balistica, muratura, torre di guardia, argano, torre fortificata, architettura, bastione.
 
 Assunzione: il Municipio addestra solo fanteria leggera, così una squadra può sempre ricostruire un esercito minimo. L'IA costruisce l'edificio della classe che vuole addestrare quando manca (vicino al Municipio, rispettando tier e costo) e, nel frattempo, addestra le classi che può già produrre; Media e Difficile costruiscono l'Università al tier 3 quando legno e oro sono in avanzo e ricercano nell'ordine Ingegneria, Balistica, Architettura. Facile non costruisce castelli, quindi non schiera l'unità unica.
 

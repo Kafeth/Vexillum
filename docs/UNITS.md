@@ -196,11 +196,16 @@ L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.
 
 ## Tecnologie dell'università
 
-| Tecnologia | Costo | Ricerca | Effetto |
-|---|---|---|---|
-| architettura | 300 legno + 200 oro | 60 s | gli edifici subiscono 20% di danni in meno |
-| balistica | 250 legno + 300 oro | 60 s | +15% di danno a distanza |
-| ingegneria d'assedio | 300 legno + 300 oro | 75 s | +25% di danno dell'assedio agli edifici |
+| Tecnologia | Costo | Ricerca | Requisiti | Effetto |
+|---|---|---|---|---|
+| architettura | 300 legno + 200 oro | 60 s | tier 4, dopo muratura | edifici +10% punti vita e −10% danni subiti |
+| balistica | 250 legno + 300 oro | 60 s | tier 3 | +15% di danno a distanza |
+| ingegneria d'assedio | 300 legno + 300 oro | 75 s | tier 3 | +25% di danno dell'assedio agli edifici |
+| muratura | 175 legno + 150 oro | 50 s | tier 3 | edifici +10% punti vita e −10% danni subiti |
+| argano | 200 legno + 100 oro | 40 s | tier 3 | cantieri e miglioramenti degli estrattori +20% più veloci |
+| torre di guardia | 100 legno + 250 oro | 40 s | tier 3 | torri livello 1: +25% punti vita, +30% danno, +5 m di portata |
+| torre fortificata | 250 legno + 400 oro | 60 s | tier 3, dopo torre di guardia | torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi |
+| bastione | 400 legno + 600 oro | 80 s | tier 4, dopo torre fortificata | torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi |
 
 ## Potenziamenti del fabbro
 

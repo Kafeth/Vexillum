@@ -785,10 +785,13 @@ namespace Vexillum.Core.Sim
                 }
                 else if (hasUni && td.TechResearch < 0)
                 {
-                    // Ordine: ingegneria d'assedio (chiude le partite), balistica, architettura
-                    foreach (int tech in new[] { GameRules.TechIngegneria, GameRules.TechBalistica, GameRules.TechArchitettura })
+                    // Ordine: ingegneria d'assedio (chiude le partite), balistica, muratura, torri, argano, architettura
+                    foreach (int tech in AiTechOrder)
                     {
                         if (td.Techs[tech]) continue;
+                        if (td.Tier < GameRules.TechTier(tech)) continue;
+                        int req = GameRules.TechRequires(tech);
+                        if (req >= 0 && !td.Techs[req]) continue;
                         GameRules.TechCost(tech, out float tw, out float tg, out float ts);
                         if (td.Wood >= tw + 50f && td.Gold >= tg) TryResearchTech(team, tech);
                         break;
@@ -1139,6 +1142,9 @@ namespace Vexillum.Core.Sim
         /// true se la squadra ha un edificio completo che addestra la classe; altrimenti prova a costruirlo vicino al Municipio
         /// (non il Castello, che segue le fortificazioni) e restituisce false.
         /// </summary>
+        static readonly int[] AiTechOrder = { GameRules.TechIngegneria, GameRules.TechBalistica, GameRules.TechMuratura, GameRules.TechTorreGuardia,
+            GameRules.TechArgano, GameRules.TechTorreFortificata, GameRules.TechArchitettura, GameRules.TechBastione };
+
         bool EnsureProducer(int team, SimTeam td, UnitClass cls)
         {
             if (HasProducer(team, cls)) return true;

@@ -233,12 +233,36 @@ namespace Vexillum.Core.Sim
             return false;
         }
 
+        /// <summary>Livello delle torri della squadra (0–3) dalle tecnologie dell'Università.</summary>
+        public int TowerLevel(int team)
+        {
+            var td = Teams[team];
+            return td.Techs[GameRules.TechBastione] ? 3 : td.Techs[GameRules.TechTorreFortificata] ? 2 : td.Techs[GameRules.TechTorreGuardia] ? 1 : 0;
+        }
+
+        /// <summary>Punti vita massimi di un edificio: base, livello dell'estrattore, muratura/architettura, livello delle torri.</summary>
+        public float BuildingMaxHpFor(SimBuilding b) { return BuildingMaxHpFor(b.Team, b.Kind, b.Level); }
+
+        float BuildingMaxHpFor(int team, BuildingKind kind, int level)
+        {
+            var td = Teams[team];
+            float hp = GameRules.BuildingMaxHp(kind) * (1f + 0.5f * (Math.Max(1, level) - 1));
+            float mul = 1f;
+            if (td.Techs[GameRules.TechMuratura]) mul += GameRules.MasonryHpBonus;
+            if (td.Techs[GameRules.TechArchitettura]) mul += GameRules.MasonryHpBonus;
+            if (kind == BuildingKind.Torre) mul += GameRules.TowerHpStep * TowerLevel(team);
+            return hp * mul;
+        }
+
         /// <summary>Avvia una tecnologia dell'Università (una alla volta, una volta sola). Richiede un'Università completa.</summary>
         public bool TryResearchTech(int team, int tech)
         {
             var td = Teams[team];
             if (tech < 0 || tech >= GameRules.TechCount || td.Techs[tech] || td.TechResearch >= 0) return false;
             if (!HasBuilding(team, BuildingKind.Universita)) return false;
+            if (td.Tier < GameRules.TechTier(tech)) return false;
+            int req = GameRules.TechRequires(tech);
+            if (req >= 0 && !td.Techs[req]) return false;
             GameRules.TechCost(tech, out float wood, out float gold, out float seconds);
             if (td.Wood < wood || td.Gold < gold) return false;
             td.Wood -= wood; td.Gold -= gold;
@@ -297,8 +321,9 @@ namespace Vexillum.Core.Sim
             {
                 if (b.Destroyed || b.Complete) continue;
                 if (!IsSupported(b)) continue;
-                b.BuildLeft -= step;
-                b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * (1f - GameRules.BuildingStartHpFraction) * step / b.BuildTime);
+                float bstep = Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step;
+                b.BuildLeft -= bstep;
+                b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * (1f - GameRules.BuildingStartHpFraction) * bstep / b.BuildTime);
                 if (b.BuildLeft <= 0f)
                 {
                     b.BuildLeft = 0f;
@@ -312,13 +337,13 @@ namespace Vexillum.Core.Sim
             {
                 if (b.Destroyed || b.UpgradeTo == 0) continue;
                 if (!IsSupported(b)) continue;
-                b.UpgradeLeft -= step;
+                b.UpgradeLeft -= Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step;
                 if (b.UpgradeLeft > 0f) continue;
                 b.Level = b.UpgradeTo;
                 b.UpgradeTo = 0;
                 b.UpgradeLeft = 0f;
                 float frac = b.Hp / b.MaxHp;
-                b.MaxHp = GameRules.BuildingMaxHp(b.Kind) * (1f + 0.5f * (b.Level - 1));
+                b.MaxHp = BuildingMaxHpFor(b);
                 b.Hp = b.MaxHp * frac;
                 if (Settings.RecordEvents) Events.Add(ReplayEvent.ExtractorUpgraded(Time, b.Id, (byte)b.Team, (byte)b.Level));
             }
@@ -333,6 +358,15 @@ namespace Vexillum.Core.Sim
                 td.Techs[td.TechResearch] = true;
                 td.TechResearch = -1;
                 td.TechLeft = 0f;
+                // Muratura, architettura e livelli delle torri cambiano i punti vita degli edifici esistenti (in proporzione)
+                foreach (var b in Buildings)
+                {
+                    if (b.Team != t || b.Destroyed) continue;
+                    float mx = BuildingMaxHpFor(b);
+                    if (Math.Abs(mx - b.MaxHp) < 0.01f) continue;
+                    b.Hp *= mx / b.MaxHp;
+                    b.MaxHp = mx;
+                }
             }
 
             // Ricerca del fabbro: avanza finché esiste un Fabbro completo
