@@ -129,6 +129,7 @@ namespace Vexillum.Core.Sim
             SoldierUpdate(_dt);
             EconomyUpdate(_dt);
             IntelUpdate(_dt);
+            CommandUpdate();
             AIUpdate(_dt);
             StepCount++;
         }

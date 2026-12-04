@@ -604,6 +604,52 @@ namespace VexillumTool
             }
         }
 
+        /// <summary>Comandi di giocatore: serializzazione, movimento, pattuglia, tieni la posizione, autoproduzione, validità.</summary>
+        public static void CommandTests(Action<bool, string> check)
+        {
+            var c0 = GameCommand.Patrol(1, new ushort[] { 3, 9 }, new Vec2(12.5f, -7f)); c0.Tick = 77; c0.Arg = 5;
+            var c1 = GameCommand.FromBytes(c0.ToBytes());
+            check(c1.Type == CommandType.Patrol && c1.Team == 1 && c1.Tick == 77 && c1.Regiments.Length == 2 && c1.Regiments[1] == 9 && c1.Pos.X == 12.5f && c1.Pos.Y == -7f && c1.Arg == 5, "comando: serializzazione in byte e ritorno");
+
+            var m = Fresh();
+            var p0 = new Vec2(m.Map.StartX[0] + 60f, 0f);
+            var r = m.SpawnRegiment(0, UnitClass.FanteriaLeggera, p0, new Vec2(1f, 0f));
+            var foe = m.SpawnRegiment(1, UnitClass.FanteriaLeggera, new Vec2(m.Map.StartX[1] - 60f, 0f), new Vec2(-1f, 0f));
+            check(!m.Apply(GameCommand.Move(0, new[] { foe.Id }, p0)), "comando: non si comanda un reggimento avversario");
+            var dest = p0 + new Vec2(80f, 0f);
+            check(m.Apply(GameCommand.Move(0, new[] { r.Id }, dest)), "comando: muovi accettato");
+            for (int i = 0; i < 400; i++) m.Step();
+            check(Vec2.Distance(r.Centroid, dest) < 15f, "comando: muovi porta il reggimento a destinazione (" + Vec2.Distance(r.Centroid, dest).ToString("F0") + " m)");
+
+            // Pattuglia: visita entrambi i punti
+            float minX = float.MaxValue, maxX = float.MinValue;
+            m.Apply(GameCommand.Patrol(0, new[] { r.Id }, p0));
+            for (int i = 0; i < 1200; i++) { m.Step(); minX = Math.Min(minX, r.Centroid.X); maxX = Math.Max(maxX, r.Centroid.X); }
+            check(minX < p0.X + 20f && maxX > dest.X - 20f || (maxX - minX > 50f), "comando: pattuglia avanti e indietro (escursione " + (maxX - minX).ToString("F0") + " m)");
+
+            // Tieni la posizione: nessun ordine attivo e posizione mantenuta
+            m.Apply(GameCommand.Hold(0, new[] { r.Id }));
+            var hp = r.Centroid;
+            for (int i = 0; i < 200; i++) m.Step();
+            check(!r.Order.Active && Vec2.Distance(r.Centroid, hp) < 10f, "comando: tieni la posizione");
+            m.Apply(GameCommand.Stop(0, new[] { r.Id }));
+            check(!r.Hold && !r.Patrol, "comando: stop annulla pattuglia e posizione");
+
+            // Autoproduzione: una unità alla volta, continua
+            var a = Fresh();
+            int before = a.Regiments.Count;
+            check(a.Apply(GameCommand.AutoProduce(0, (int)UnitClass.Arcieri)), "comando: autoproduzione attivata");
+            int maxQueue = 0;
+            for (int i = 0; i < 2400; i++) { a.Step(); maxQueue = Math.Max(maxQueue, a.Teams[0].Queue.Count); }
+            int made = 0; foreach (var x in a.Regiments) if (x.Team == 0) made++;
+            check(maxQueue <= 1 && made >= 5, "comando: autoproduzione continua, una alla volta (coda max " + maxQueue + ", prodotti " + made + ")");
+            a.Apply(GameCommand.AutoProduce(0, -1));
+            int n0 = 0; foreach (var x in a.Regiments) if (x.Team == 0) n0++;
+            for (int i = 0; i < 1200; i++) a.Step();
+            int n1 = 0; foreach (var x in a.Regiments) if (x.Team == 0) n1++;
+            check(n1 <= n0 + 1, "comando: autoproduzione spenta");
+        }
+
         public static void Run(Action<bool, string> check)
         {
             // Determinismo: stesso seme, stesso risultato
@@ -638,6 +684,7 @@ namespace VexillumTool
             check(raised > 10, "partita sul territorio: le squadre reclutano oltre l'esercito iniziale");
 
             SiegeTests(check);
+            CommandTests(check);
             RosterTests(check);
 
             // Replay del simulatore: scrittura e rilettura

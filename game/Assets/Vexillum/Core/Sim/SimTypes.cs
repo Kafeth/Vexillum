@@ -66,6 +66,8 @@ namespace Vexillum.Core.Sim
         public readonly int[] Upgrade = new int[GameRules.UpgradeLines];
         public int ResearchLine = -1;
         public float ResearchLeft, ResearchTotal;
+        /// <summary>Autoproduzione: classe da addestrare di continuo, una unità alla volta (-1 = spenta).</summary>
+        public int AutoClass = -1;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
     }
 
@@ -111,6 +113,9 @@ namespace Vexillum.Core.Sim
         public float VolleySpread;
         public float Age;
         public SimOrder Order;
+        /// <summary>Pattuglia tra due punti, e tieni la posizione (non insegue oltre ~40 m dal punto).</summary>
+        public bool Patrol, PatrolToB, Hold;
+        public Vec2 PatrolA, PatrolB, HoldPos;
         public SimBuilding EnemyBuilding;
         // Percorso corrente sul terreno
         public List<Vec2> Path;
