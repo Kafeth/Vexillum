@@ -62,8 +62,8 @@
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro', 'Caserma', 'Granaio'];
-  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H', 'C', 'G'];
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro', 'Caserma', 'Granaio', "Tiro con l'arco", 'Scuderia', "Laboratorio d'assedio", 'Università'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H', 'C', 'G', 'A', 'S', 'B', 'U'];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);

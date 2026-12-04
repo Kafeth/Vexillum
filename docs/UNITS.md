@@ -177,7 +177,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
 |---|---|---|---|---|
-| municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra e evolve |
+| municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra fanteria leggera e evolve |
 | fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
 | segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
 | miniera | 1500 | 100 legno | 20 s | 0.35 oro/s (su un giacimento d'oro) |
@@ -185,8 +185,22 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | muro | 3000 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
 | fabbro | 2500 | 150 legno + 50 oro (tier 2) | 30 s | sblocca i potenziamenti di attacco e armatura (uno per giocatore) |
-| caserma | 3000 | 150 legno | 30 s | addestra unità singole (una alla volta, con coda e autoproduzione) |
+| caserma | 3000 | 150 legno | 30 s | addestra fanteria leggera, fanteria pesante e picchieri (una unità alla volta, con coda e autoproduzione) |
+| tiro con l'arco | 3000 | 150 legno | 30 s | addestra arcieri e balestrieri |
+| scuderia | 3000 | 175 legno + 25 oro (tier 2) | 35 s | addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo |
+| laboratorio d'assedio | 3000 | 200 legno + 50 oro (tier 2) | 40 s | costruisce arieti, mangani e baliste |
+| università | 3500 | 250 legno + 150 oro (tier 3) | 60 s | ricerca le tecnologie maggiori (una alla volta, ciascuna una volta sola) |
 | granaio | 2500 | 120 legno | 50 s | centro del cibo: serve fino a 6 fattorie entro 55 m (massimo 5 granai) |
+
+L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.
+
+## Tecnologie dell'università
+
+| Tecnologia | Costo | Ricerca | Effetto |
+|---|---|---|---|
+| architettura | 300 legno + 200 oro | 60 s | gli edifici subiscono 20% di danni in meno |
+| balistica | 250 legno + 300 oro | 60 s | +15% di danno a distanza |
+| ingegneria d'assedio | 300 legno + 300 oro | 75 s | +25% di danno dell'assedio agli edifici |
 
 ## Potenziamenti del fabbro
 

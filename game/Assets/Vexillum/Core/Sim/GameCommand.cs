@@ -8,7 +8,7 @@ namespace Vexillum.Core.Sim
     {
         Move = 1, Attack = 2, AttackBuilding = 3, Patrol = 4, Stop = 5, Hold = 6,
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
-        Train = 13, Group = 14, AutoGroup = 15,
+        Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16,
     }
 
     /// <summary>
@@ -39,6 +39,8 @@ namespace Vexillum.Core.Sim
         public static GameCommand UpgradeTier(int team) { return new GameCommand { Type = CommandType.UpgradeTier, Team = team }; }
         public static GameCommand UpgradeExtractor(int team, ushort building) { return new GameCommand { Type = CommandType.UpgradeExtractor, Team = team, Arg = building }; }
         public static GameCommand Research(int team, int line) { return new GameCommand { Type = CommandType.Research, Team = team, Arg = line }; }
+        /// <summary>Tecnologia dell'Università (vedi <see cref="GameRules.TechName"/>).</summary>
+        public static GameCommand ResearchTech(int team, int tech) { return new GameCommand { Type = CommandType.ResearchTech, Team = team, Arg = tech }; }
         /// <summary>Autoproduzione continua di una classe in un edificio (una unità alla volta); -1 la spegne.</summary>
         public static GameCommand AutoProduce(int team, ushort building, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = cls }; }
         /// <summary>Mette in coda <paramref name="count"/> unità singole in un edificio che addestra.</summary>
@@ -88,6 +90,7 @@ namespace Vexillum.Core.Sim
                 case CommandType.Build: return TryPlace(c.Team, (BuildingKind)c.Arg, c.Pos) != null;
                 case CommandType.UpgradeTier: return TryUpgradeTier(c.Team);
                 case CommandType.Research: return TryResearch(c.Team, c.Arg);
+                case CommandType.ResearchTech: return TryResearchTech(c.Team, c.Arg);
                 case CommandType.UpgradeExtractor:
                 {
                     var b = Buildings.Find(x => x.Id == c.Arg && x.Team == c.Team);
@@ -97,7 +100,7 @@ namespace Vexillum.Core.Sim
                 {
                     var b = Buildings.Find(x => x.Id == c.Building && x.Team == c.Team);
                     if (b == null || !IsProducer(b)) return false;
-                    if (c.Arg >= 0 && (c.Arg >= UnitClasses.Count || td.Civ.Stats((UnitClass)c.Arg).Tier > td.Tier)) return false;
+                    if (c.Arg >= 0 && (c.Arg >= UnitClasses.Count || td.Civ.Stats((UnitClass)c.Arg).Tier > td.Tier || !GameRules.CanTrain(b.Kind, (UnitClass)c.Arg))) return false;
                     b.AutoClass = c.Arg;
                     return true;
                 }

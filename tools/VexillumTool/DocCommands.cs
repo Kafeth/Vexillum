@@ -109,24 +109,43 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
             sb.AppendLine("|---|---|---|---|---|");
-            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma, BuildingKind.Granaio })
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma, BuildingKind.TiroConArco, BuildingKind.Scuderia, BuildingKind.LaboratorioAssedio, BuildingKind.Universita, BuildingKind.Granaio })
             {
                 string cost = "—", time = "—", prod;
                 if (k != BuildingKind.Municipio) { GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs); cost = F(wood, "0") + " legno" + (gold > 0f ? " + " + F(gold, "0") + " oro" : "") + (GameRules.BuildingTier(k) > 1 ? " (tier " + GameRules.BuildingTier(k) + ")" : ""); time = F(secs, "0") + " s"; }
                 switch (k)
                 {
-                    case BuildingKind.Municipio: prod = $"base {F(GameRules.TownFood)} cibo, {F(GameRules.TownWood)} legno, {F(GameRules.TownGold)} oro al secondo; addestra e evolve"; break;
+                    case BuildingKind.Municipio: prod = $"base {F(GameRules.TownFood)} cibo, {F(GameRules.TownWood)} legno, {F(GameRules.TownGold)} oro al secondo; addestra fanteria leggera e evolve"; break;
                     case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s, solo se entro " + F(GameRules.GranaryReach, "0") + " m da un granaio o dal Municipio che ne serve al massimo " + GameRules.GranaryCapacity; break;
                     case BuildingKind.Granaio: prod = "centro del cibo: serve fino a " + GameRules.GranaryCapacity + " fattorie entro " + F(GameRules.GranaryReach, "0") + " m (massimo " + GameRules.MaxGranaries + " granai)"; break;
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
                     case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
                     case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
-                    case BuildingKind.Caserma: prod = "addestra unità singole (una alla volta, con coda e autoproduzione)"; break;
+                    case BuildingKind.Caserma: prod = "addestra fanteria leggera, fanteria pesante e picchieri (una unità alla volta, con coda e autoproduzione)"; break;
+                    case BuildingKind.TiroConArco: prod = "addestra arcieri e balestrieri"; break;
+                    case BuildingKind.Scuderia: prod = "addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo"; break;
+                    case BuildingKind.LaboratorioAssedio: prod = "costruisce arieti, mangani e baliste"; break;
+                    case BuildingKind.Universita: prod = "ricerca le tecnologie maggiori (una alla volta, ciascuna una volta sola)"; break;
                     case BuildingKind.Fabbro: prod = "sblocca i potenziamenti di attacco e armatura (uno per giocatore)"; break;
                     case BuildingKind.Muro: prod = "sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti"; break;
                     default: prod = F(GameRules.MineGold) + " oro/s (su un giacimento d'oro)"; break;
                 }
                 sb.AppendLine($"| {GameRules.BuildingName(k)} | {F(GameRules.BuildingMaxHp(k), "0")} | {cost} | {time} | {prod} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine("L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.");
+            sb.AppendLine();
+            sb.AppendLine("## Tecnologie dell'università");
+            sb.AppendLine();
+            sb.AppendLine("| Tecnologia | Costo | Ricerca | Effetto |");
+            sb.AppendLine("|---|---|---|---|");
+            for (int t = 0; t < GameRules.TechCount; t++)
+            {
+                GameRules.TechCost(t, out float tw, out float tg, out float ts);
+                string eff = t == GameRules.TechArchitettura ? "gli edifici subiscono " + F((1f - GameRules.ArchitectureDamageMul) * 100f, "0") + "% di danni in meno"
+                    : t == GameRules.TechBalistica ? "+" + F((GameRules.BallisticsMul - 1f) * 100f, "0") + "% di danno a distanza"
+                    : "+" + F((GameRules.EngineeringMul - 1f) * 100f, "0") + "% di danno dell'assedio agli edifici";
+                sb.AppendLine($"| {GameRules.TechName(t)} | {F(tw, "0")} legno + {F(tg, "0")} oro | {F(ts, "0")} s | {eff} |");
             }
             sb.AppendLine();
             sb.AppendLine("## Potenziamenti del fabbro");

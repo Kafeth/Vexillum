@@ -264,6 +264,8 @@ namespace Vexillum.Core.Sim
         void DamageBuilding(SimBuilding b, float amount, SimRegiment src)
         {
             if (b.Hp <= 0f) return;
+            if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.ArchitectureDamageMul;
+            if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
             if (src != null) src.DamageDealt += Math.Min(b.Hp, amount);
             b.Hp -= amount;
         }
@@ -365,7 +367,12 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>Moltiplicatore di danno del potenziamento della squadra (0 mischia, 1 tiro).</summary>
-        float AttackMul(int team, int line) { return 1f + GameRules.UpgradeAttackStep * Teams[team].Upgrade[line]; }
+        float AttackMul(int team, int line)
+        {
+            float m = 1f + GameRules.UpgradeAttackStep * Teams[team].Upgrade[line];
+            if (line == 1 && Teams[team].Techs[GameRules.TechBalistica]) m *= GameRules.BallisticsMul;
+            return m;
+        }
 
         /// <summary>Corazza effettiva del reggimento (base + potenziamenti del fabbro).</summary>
         float ArmorOf(SimRegiment r)

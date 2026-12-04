@@ -772,6 +772,30 @@ namespace Vexillum.Core.Sim
                 }
             }
 
+            // Università: le tecnologie maggiori sono il modo di spendere legno e oro in avanzo (non consumano cibo)
+            if (_ai[team].ResearchMax >= 2 && !_aiSaving[team] && !_aiBoActive[team] && td.Tier >= GameRules.BuildingTier(BuildingKind.Universita))
+            {
+                bool hasUni = false, uniBuilding = false;
+                foreach (var b in Buildings) if (b.Team == team && b.Kind == BuildingKind.Universita && !b.Destroyed) { if (b.Complete) hasUni = true; else uniBuilding = true; }
+                GameRules.BuildingCostFull(BuildingKind.Universita, out float uw, out float ug, out float us);
+                if (!hasUni && !uniBuilding && td.Wood >= uw + 100f && td.Gold >= ug + 50f)
+                {
+                    var toU = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                    PlaceNear(team, BuildingKind.Universita, td.CapitalPos - toU * 60f, 0f, 45f, -toU);
+                }
+                else if (hasUni && td.TechResearch < 0)
+                {
+                    // Ordine: ingegneria d'assedio (chiude le partite), balistica, architettura
+                    foreach (int tech in new[] { GameRules.TechIngegneria, GameRules.TechBalistica, GameRules.TechArchitettura })
+                    {
+                        if (td.Techs[tech]) continue;
+                        GameRules.TechCost(tech, out float tw, out float tg, out float ts);
+                        if (td.Wood >= tw + 50f && td.Gold >= tg) TryResearchTech(team, tech);
+                        break;
+                    }
+                }
+            }
+
             // Caserme: addestramento in parallelo, dopo l'apertura e con legno in avanzo
             if (_ai[team].BarracksMax > 0 && !_aiSaving[team] && !_aiBoActive[team] && td.Wood >= 150f + 250f)
             {
@@ -1005,6 +1029,7 @@ namespace Vexillum.Core.Sim
                 {
                     if (td.Civ.Stats(st.Class).Tier > td.Tier && td.TierTimeLeft <= 0f) { done = true; break; }
                     if (_aiBoDone[team] >= st.N) { done = true; break; }
+                    if (!EnsureProducer(team, td, st.Class)) break;
                     if (RegimentBacklog(team) < _ai[team].Queue - 0.01f && TryRecruit(team, st.Class)) _aiBoDone[team]++;
                     break;
                 }
@@ -1087,18 +1112,47 @@ namespace Vexillum.Core.Sim
             float siegeNow = 0f;
             for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
             bool siegeFull = siegeNow >= Math.Max(2f, 0.15f * total);
+            int wanted = -1; float wantedDeficit = float.MinValue;
             for (int c = 0; c < UnitClasses.Count; c++)
             {
                 var st = civ.Stats((UnitClass)c);
                 if (st.Tier > td.Tier) continue;
                 if (siegeFull && GameRules.IsSiegeClass((UnitClass)c)) continue;
-                if (td.Food < st.CostFood + 60f || td.Wood < st.CostWood || td.Gold < st.CostGold) continue;
+                float want = wts[c] / weightSum * (total + 1f) - counts[c];
+                if (want > wantedDeficit) { wantedDeficit = want; wanted = c; }
+                if (!HasProducer(team, (UnitClass)c)) continue;
+                // Basta poter pagare un gruppo minimo di unità (il lotto sarà grande quanto le scorte permettono)
+                GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+                float gf = uf * GameRules.MinGroup, gw = uw * GameRules.MinGroup, gg = ug * GameRules.MinGroup;
+                if (td.Food < gf + 60f || td.Wood < gw || td.Gold < gg) continue;
                 // Durante il risparmio per l'evoluzione, solo classi che non intaccano le scorte riservate
-                if ((st.CostWood > 0f && td.Wood - st.CostWood < td.ReserveWood) || (st.CostGold > 0f && td.Gold - st.CostGold < td.ReserveGold)) continue;
+                if ((gw > 0f && td.Wood - gw < td.ReserveWood) || (gg > 0f && td.Gold - gg < td.ReserveGold)) continue;
                 float deficit = wts[c] / weightSum * (total + 1f) - counts[c];
                 if (deficit > bestDeficit) { bestDeficit = deficit; pick = c; }
             }
+            // La classe più richiesta non ha ancora l'edificio che la addestra: si costruisce (intanto si addestra quel che si può)
+            if (wanted >= 0 && wanted != pick) EnsureProducer(team, td, (UnitClass)wanted);
             if (pick >= 0) TryRecruit(team, (UnitClass)pick);
+        }
+
+        /// <summary>
+        /// true se la squadra ha un edificio completo che addestra la classe; altrimenti prova a costruirlo vicino al Municipio
+        /// (non il Castello, che segue le fortificazioni) e restituisce false.
+        /// </summary>
+        bool EnsureProducer(int team, SimTeam td, UnitClass cls)
+        {
+            if (HasProducer(team, cls)) return true;
+            var kind = GameRules.ProducerOf(cls);
+            if (kind == BuildingKind.Castello || kind == BuildingKind.Municipio) return false;
+            if (td.Tier < GameRules.BuildingTier(kind)) return false;
+            foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) return false; // già in costruzione
+            GameRules.BuildingCostFull(kind, out float w, out float g, out float sec);
+            if (td.Wood < w || td.Gold < g) return false;
+            var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var right = Formation.Right(toB);
+            float side = ((int)kind % 2 == 0) ? 1f : -1f;
+            PlaceNear(team, kind, td.CapitalPos - toB * 15f + right * (side * 55f), 0f, 45f, toB);
+            return false;
         }
     }
 }

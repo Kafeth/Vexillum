@@ -70,6 +70,10 @@ namespace Vexillum.Core.Sim
         /// <summary>Livelli dei potenziamenti del fabbro (vedi <see cref="GameRules.UpgradeName"/>) e ricerca in corso (-1 = nessuna).</summary>
         public readonly int[] Upgrade = new int[GameRules.UpgradeLines];
         public int ResearchLine = -1;
+        /// <summary>Tecnologie dell'Università già ricercate e ricerca in corso (-1 = nessuna).</summary>
+        public readonly bool[] Techs = new bool[GameRules.TechCount];
+        public int TechResearch = -1;
+        public float TechLeft, TechTotal;
         public float ResearchLeft, ResearchTotal;
         /// <summary>Unità singole addestrate in attesa di essere raggruppate in un reggimento, per classe.</summary>
         public readonly int[] Pool = new int[UnitClasses.Count];
@@ -171,9 +175,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
         public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
-        public int[,] Buildings = new int[2, 10];
+        public int[,] Buildings = new int[2, 14];
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
-        public int[,] BuildingsBuilt = new int[2, 10];
+        public int[,] BuildingsBuilt = new int[2, 14];
         /// <summary>Punti vita residui del Municipio (0..1).</summary>
         public float[] MunicipioHp = new float[2];
         public int[] FinalTier = new int[2];

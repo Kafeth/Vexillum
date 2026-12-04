@@ -66,7 +66,7 @@ La mappa è un campo di altezze: il punto (x, z) cade nella cella `ix = floor((x
 ```
 f32 time
 u16 buildingCount
-  per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera, 4 torre, 5 castello, 6 muro, 7 fabbro, 8 caserma, 9 granaio),
+  per edificio: u16 id, u8 team, u8 kind (0 Municipio, 1 fattoria, 2 segheria, 3 miniera, 4 torre, 5 castello, 6 muro, 7 fabbro, 8 caserma, 9 granaio, 10 tiro con l'arco, 11 scuderia, 12 laboratorio d'assedio, 13 università),
                 i16 x, i16 z, u8 hp (0–255 = 0–massimo), u8 flags (bit0 = in costruzione, bit1–2 = livello dell'estrattore meno 1, bit3 = miglioramento o ricerca in corso)
 u8  teamCount
   per squadra:  f32 food, f32 wood, f32 gold,

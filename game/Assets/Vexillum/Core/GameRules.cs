@@ -25,6 +25,14 @@ namespace Vexillum.Core
         Caserma = 8,
         /// <summary>Granaio: solo le fattorie entro il suo raggio (fino a un massimo) producono cibo; il Municipio conta come granaio.</summary>
         Granaio = 9,
+        /// <summary>Tiro con l'arco: addestra arcieri e balestrieri.</summary>
+        TiroConArco = 10,
+        /// <summary>Scuderia: addestra la cavalleria (leggera, pesante, arcieri a cavallo).</summary>
+        Scuderia = 11,
+        /// <summary>Laboratorio d'assedio: addestra arieti, mangani e baliste.</summary>
+        LaboratorioAssedio = 12,
+        /// <summary>Università: ricerca le tecnologie maggiori (vedi <see cref="GameRules.TechName"/>).</summary>
+        Universita = 13,
     }
 
     /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
@@ -209,14 +217,96 @@ namespace Vexillum.Core
         /// <summary>Margine (m) oltre il raggio del muro entro cui un soldato nemico viene fermato.</summary>
         public const float WallMargin = 0.8f;
 
+        /// <summary>
+        /// Edificio che addestra una classe. Il Municipio addestra solo la fanteria leggera (per poter iniziare senza edifici);
+        /// fanteria pesante e picchieri la Caserma (che fa anche la fanteria leggera), tiratori il Tiro con l'arco, cavalleria la Scuderia,
+        /// assedio il Laboratorio d'assedio, l'unità unica della civiltà il Castello.
+        /// </summary>
+        public static bool CanTrain(BuildingKind k, UnitClass c)
+        {
+            switch (c)
+            {
+                case UnitClass.FanteriaLeggera: return k == BuildingKind.Municipio || k == BuildingKind.Caserma;
+                case UnitClass.FanteriaPesante:
+                case UnitClass.Picchieri: return k == BuildingKind.Caserma;
+                case UnitClass.Arcieri:
+                case UnitClass.Balestrieri: return k == BuildingKind.TiroConArco;
+                case UnitClass.CavalleriaPesante:
+                case UnitClass.CavalleriaLeggera:
+                case UnitClass.ArcieriACavallo: return k == BuildingKind.Scuderia;
+                case UnitClass.Ariete:
+                case UnitClass.Mangano:
+                case UnitClass.Balista: return k == BuildingKind.LaboratorioAssedio;
+                case UnitClass.Speciale: return k == BuildingKind.Castello;
+                default: return false;
+            }
+        }
+
+        /// <summary>Edificio da costruire per addestrare una classe (il principale, se più d'uno).</summary>
+        public static BuildingKind ProducerOf(UnitClass c)
+        {
+            switch (c)
+            {
+                case UnitClass.FanteriaLeggera: return BuildingKind.Municipio;
+                case UnitClass.FanteriaPesante:
+                case UnitClass.Picchieri: return BuildingKind.Caserma;
+                case UnitClass.Arcieri:
+                case UnitClass.Balestrieri: return BuildingKind.TiroConArco;
+                case UnitClass.CavalleriaPesante:
+                case UnitClass.CavalleriaLeggera:
+                case UnitClass.ArcieriACavallo: return BuildingKind.Scuderia;
+                case UnitClass.Speciale: return BuildingKind.Castello;
+                default: return BuildingKind.LaboratorioAssedio;
+            }
+        }
+
+        public static bool IsTrainingBuilding(BuildingKind k)
+        {
+            return k == BuildingKind.Municipio || k == BuildingKind.Caserma || k == BuildingKind.TiroConArco || k == BuildingKind.Scuderia
+                || k == BuildingKind.LaboratorioAssedio || k == BuildingKind.Castello;
+        }
+
+        // ───────── Università: tecnologie maggiori (una alla volta, una volta sola) ─────────
+        public const int TechCount = 3;
+        public const int TechArchitettura = 0, TechBalistica = 1, TechIngegneria = 2;
+        /// <summary>Architettura: i propri edifici subiscono il 20% di danno in meno.</summary>
+        public const float ArchitectureDamageMul = 0.8f;
+        /// <summary>Balistica: +15% al danno di tutti i tiri delle unità.</summary>
+        public const float BallisticsMul = 1.15f;
+        /// <summary>Ingegneria d'assedio: +25% al danno delle armi d'assedio contro gli edifici.</summary>
+        public const float EngineeringMul = 1.25f;
+
+        public static string TechName(int t)
+        {
+            switch (t)
+            {
+                case TechArchitettura: return "architettura";
+                case TechBalistica: return "balistica";
+                default: return "ingegneria d'assedio";
+            }
+        }
+
+        public static void TechCost(int t, out float wood, out float gold, out float seconds)
+        {
+            switch (t)
+            {
+                case TechArchitettura: wood = 300f; gold = 200f; seconds = 60f; break;
+                case TechBalistica: wood = 250f; gold = 300f; seconds = 60f; break;
+                default: wood = 300f; gold = 300f; seconds = 75f; break;
+            }
+        }
+
         /// <summary>Tier del Municipio che sblocca la costruzione di un edificio.</summary>
         public static int BuildingTier(BuildingKind k)
         {
             switch (k)
             {
                 case BuildingKind.Muro:
-                case BuildingKind.Fabbro: return 2;
-                case BuildingKind.Castello: return 3;
+                case BuildingKind.Fabbro:
+                case BuildingKind.Scuderia:
+                case BuildingKind.LaboratorioAssedio: return 2;
+                case BuildingKind.Castello:
+                case BuildingKind.Universita: return 3;
                 default: return 1;
             }
         }
@@ -245,6 +335,10 @@ namespace Vexillum.Core
                 case BuildingKind.Fabbro: wood = 150f; gold = 50f; seconds = 30f; break;
                 case BuildingKind.Caserma: wood = 150f; gold = 0f; seconds = 30f; break;
                 case BuildingKind.Granaio: wood = 120f; gold = 0f; seconds = 50f; break;
+                case BuildingKind.TiroConArco: wood = 150f; gold = 0f; seconds = 30f; break;
+                case BuildingKind.Scuderia: wood = 175f; gold = 25f; seconds = 35f; break;
+                case BuildingKind.LaboratorioAssedio: wood = 200f; gold = 50f; seconds = 40f; break;
+                case BuildingKind.Universita: wood = 250f; gold = 150f; seconds = 60f; break;
                 default: BuildingCost(k, out wood, out seconds); break;
             }
         }
@@ -259,6 +353,10 @@ namespace Vexillum.Core
                 case BuildingKind.Fabbro: return FabbroHp;
                 case BuildingKind.Caserma: return CasermaHp;
                 case BuildingKind.Granaio: return GranaryHp;
+                case BuildingKind.TiroConArco:
+                case BuildingKind.Scuderia:
+                case BuildingKind.LaboratorioAssedio: return CasermaHp;
+                case BuildingKind.Universita: return 3500f;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;
@@ -277,6 +375,10 @@ namespace Vexillum.Core
                 case BuildingKind.Fabbro: return FabbroRadius;
                 case BuildingKind.Caserma: return CasermaRadius;
                 case BuildingKind.Granaio: return GranaryRadius;
+                case BuildingKind.TiroConArco:
+                case BuildingKind.Scuderia:
+                case BuildingKind.LaboratorioAssedio:
+                case BuildingKind.Universita: return CasermaRadius;
                 default: return BuildingRadius;
             }
         }
@@ -306,6 +408,10 @@ namespace Vexillum.Core
                 case BuildingKind.Fabbro: return "fabbro";
                 case BuildingKind.Caserma: return "caserma";
                 case BuildingKind.Granaio: return "granaio";
+                case BuildingKind.TiroConArco: return "tiro con l'arco";
+                case BuildingKind.Scuderia: return "scuderia";
+                case BuildingKind.LaboratorioAssedio: return "laboratorio d'assedio";
+                case BuildingKind.Universita: return "università";
                 default: return "miniera";
             }
         }

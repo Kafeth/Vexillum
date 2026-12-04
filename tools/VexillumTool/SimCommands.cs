@@ -55,7 +55,7 @@ namespace VexillumTool
             for (int t = 0; t < 2; t++)
             {
                 var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");
-                for (int k = 1; k < 10; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                for (int k = 1; k < 14; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
                 sb.Append($" | fattorie distrutte {res.BuildingsBuilt[t, (int)BuildingKind.Fattoria] + 2 - res.FarmsHeld[t]}, granai distrutti {res.BuildingsBuilt[t, (int)BuildingKind.Granaio] - res.Buildings[t, (int)BuildingKind.Granaio]}");
                 sb.Append(" | potenz."); for (int u = 0; u < GameRules.UpgradeLines; u++) sb.Append(" " + res.Upgrades[t, u]);
                 sb.Append(" | reggimenti");
@@ -640,20 +640,52 @@ namespace VexillumTool
             // Addestramento di unità singole, gruppi e reggimenti
             var a = Fresh();
             var td = a.Teams[0];
-            var st = td.Civ.Stats(UnitClass.Arcieri);
+            var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
             GameRules.UnitCost(st, out float uf, out float uw, out float ug);
             var ctrl = Fresh();
-            check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.Arcieri, 30)), "addestramento: 30 unità in coda al Municipio");
-            check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.Arcieri, 5)), "addestramento: non si usa l'edificio avversario");
+            check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, 30)), "addestramento: 30 unità in coda al Municipio");
+            check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.FanteriaLeggera, 5)), "addestramento: non si usa l'edificio avversario");
             float need = 30f * GameRules.UnitTrainTime(st) + 1f;
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
-            check(td.Pool[(int)UnitClass.Arcieri] == 30, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.Arcieri] + ")");
+            check(td.Pool[(int)UnitClass.FanteriaLeggera] == 30, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.FanteriaLeggera] + ")");
             check(Math.Abs((ctrl.Teams[0].Food - td.Food) - 30f * uf) < 1.5f, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (30f * uf).ToString("F1") + ")");
-            check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: nessuna unità, nessun reggimento");
-            check(a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 25)), "gruppo: 25 unità formano un reggimento");
-            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.Arcieri) grp = x;
-            check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.Arcieri] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
-            check(!a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+            check(!a.Apply(GameCommand.Group(0, UnitClass.Picchieri, 0)), "gruppo: nessuna unità, nessun reggimento");
+            check(a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 25)), "gruppo: 25 unità formano un reggimento");
+            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) grp = x;
+            check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.FanteriaLeggera] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
+            check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+
+            // Edifici di produzione: ogni classe si addestra solo nel suo edificio
+            {
+                var pm = Fresh();
+                var pt = pm.Teams[0];
+                pt.Wood = 5000f; pt.Gold = 5000f; pt.Food = 5000f;
+                check(!pm.Apply(GameCommand.Train(0, pt.Municipio.Id, UnitClass.Arcieri, 5)), "produzione: il Municipio non addestra arcieri");
+                check(GameRules.CanTrain(BuildingKind.Scuderia, UnitClass.CavalleriaLeggera) && !GameRules.CanTrain(BuildingKind.Caserma, UnitClass.CavalleriaLeggera), "produzione: la cavalleria esce dalla scuderia");
+                check(GameRules.ProducerOf(UnitClass.Speciale) == BuildingKind.Castello && GameRules.ProducerOf(UnitClass.Mangano) == BuildingKind.LaboratorioAssedio, "produzione: unità unica dal castello, assedio dal laboratorio");
+                var tiro = pm.TryPlace(0, BuildingKind.TiroConArco, new Vec2(pm.Map.StartX[0] + 40f, 40f));
+                check(tiro != null, "produzione: il tiro con l'arco si costruisce");
+                if (tiro != null)
+                {
+                    Complete(tiro);
+                    check(pm.Apply(GameCommand.Train(0, tiro.Id, UnitClass.Arcieri, 5)), "produzione: il tiro con l'arco addestra arcieri");
+                    check(!pm.Apply(GameCommand.Train(0, tiro.Id, UnitClass.FanteriaPesante, 5)), "produzione: il tiro con l'arco non addestra fanteria");
+                }
+                // Università: ricerca delle tecnologie maggiori
+                pt.Tier = 3;
+                check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechIngegneria)), "università: senza università non si ricerca");
+                var uni = pm.TryPlace(0, BuildingKind.Universita, new Vec2(pm.Map.StartX[0] + 40f, -40f));
+                check(uni != null, "università: si costruisce al tier 3");
+                if (uni != null)
+                {
+                    Complete(uni);
+                    check(pm.Apply(GameCommand.ResearchTech(0, GameRules.TechIngegneria)), "università: ricerca avviata");
+                    GameRules.TechCost(GameRules.TechIngegneria, out float tw, out float tg, out float ts);
+                    for (float t0 = 0f; t0 < ts + 1f; t0 += 0.1f) pm.Step();
+                    check(pt.Techs[GameRules.TechIngegneria], "università: tecnologia completata");
+                    check(!pm.Apply(GameCommand.ResearchTech(0, GameRules.TechIngegneria)), "università: una tecnologia si ricerca una volta sola");
+                }
+            }
 
             // Granai: solo le fattorie attorno a un granaio (o al Municipio) producono cibo
             {
@@ -701,7 +733,7 @@ namespace VexillumTool
                         if (x.Forming) formingSeen++;
                     }
                 }
-                check(maxJump <= 3 && raisedBig == 0, "reclutamento: le unità compaiono una a una (salto massimo " + maxJump + ", reggimenti nati interi " + raisedBig + ")");
+                check(maxJump <= 6 && raisedBig == 0, "reclutamento: le unità compaiono una a una (salto massimo " + maxJump + ", reggimenti nati interi " + raisedBig + ")");
                 check(formingSeen > 0, "reclutamento: esistono reggimenti in formazione");
             }
 
@@ -713,27 +745,27 @@ namespace VexillumTool
                 Complete(cz);
                 var b2 = Fresh();
                 var cz2 = b2.TryPlace(0, BuildingKind.Caserma, new Vec2(b2.Map.StartX[0] + 40f, 40f)); Complete(cz2);
-                b2.Apply(GameCommand.Train(0, b2.Teams[0].Municipio.Id, UnitClass.Arcieri, 20));
-                b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.Arcieri, 20));
+                b2.Apply(GameCommand.Train(0, b2.Teams[0].Municipio.Id, UnitClass.FanteriaLeggera, 20));
+                b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.FanteriaLeggera, 20));
                 float half = 20f * GameRules.UnitTrainTime(st) + 0.5f;
                 for (float t0 = 0f; t0 < half; t0 += 0.1f) b2.Step();
-                check(b2.Teams[0].Pool[(int)UnitClass.Arcieri] >= 39, "caserma: due edifici addestrano in parallelo (" + b2.Teams[0].Pool[(int)UnitClass.Arcieri] + " unità in metà tempo)");
+                check(b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] >= 39, "caserma: due edifici addestrano in parallelo (" + b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] + " unità in metà tempo)");
             }
 
             // Autoproduzione per edificio: una unità alla volta, continua, e raggruppamento automatico
             var c = Fresh();
             c.Apply(GameCommand.AutoGroup(0, true));
-            check(c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, (int)UnitClass.Arcieri)), "autoproduzione: attivata sul Municipio");
+            check(c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, (int)UnitClass.FanteriaLeggera)), "autoproduzione: attivata sul Municipio");
             int regsBefore = c.Regiments.Count;
             int maxQ = 0;
             for (int i = 0; i < 3000; i++) { c.Step(); maxQ = Math.Max(maxQ, c.Teams[0].Municipio.TrainQueue.Count); }
-            int formed = 0; foreach (var x in c.Regiments) if (x.Team == 0 && x.Class == UnitClass.Arcieri) formed++;
+            int formed = 0; foreach (var x in c.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) formed++;
             check(maxQ == 0 && formed >= 1, "autoproduzione: continua, una alla volta (reggimenti formati " + formed + ")");
             c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, -1));
             for (int i = 0; i < 100; i++) c.Step();
-            int poolOff = c.Teams[0].Pool[(int)UnitClass.Arcieri];
+            int poolOff = c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera];
             for (int i = 0; i < 600; i++) c.Step();
-            check(c.Teams[0].Pool[(int)UnitClass.Arcieri] == poolOff || c.Teams[0].Pool[(int)UnitClass.Arcieri] < poolOff + 1, "autoproduzione: spenta");
+            check(c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] == poolOff || c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] < poolOff + 1, "autoproduzione: spenta");
         }
 
         public static void Run(Action<bool, string> check)

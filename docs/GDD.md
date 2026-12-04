@@ -127,6 +127,22 @@ Fortificazioni (si costruiscono dentro il territorio servito, cioè entro 110 m 
 | Muro | 2 | 30 legno | segmenti da 5 m; i nemici non passano, i propri sì; si abbatte con gli arieti |
 | Castello | 3 | 500 legno + 400 oro | 9000 pv, 8 dardi ogni 1,5 s entro 95 m; estende di 110 m l'area servita |
 
+Edifici di produzione e ricerca (implementati nel nucleo; ogni classe si addestra solo nel suo edificio):
+
+| Edificio | Tier | Costo | Addestra / funzione |
+|---|---|---|---|
+| Municipio | — | già costruito | fanteria leggera; evoluzione dei tier |
+| Caserma | 1 | 150 legno, 30 s | fanteria leggera, fanteria pesante, picchieri |
+| Tiro con l'arco | 1 | 150 legno, 30 s | arcieri, balestrieri |
+| Scuderia | 2 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo |
+| Laboratorio d'assedio | 2 | 200 legno + 50 oro, 40 s | arieti, mangani, baliste |
+| Fabbro | 2 | — | potenziamenti di attacco e armatura per linea |
+| Università | 3 | 250 legno + 150 oro, 60 s | tecnologie maggiori: Architettura (edifici −20% danni), Balistica (+15% danno a distanza), Ingegneria d'assedio (+25% danno dell'assedio agli edifici) |
+| Castello | 3 | 500 legno + 400 oro | unica fonte dell'**unità unica** della civiltà, oltre alla difesa |
+| Granaio, segheria, miniera, fattoria | 1 | vedi economia | strutture di raccolta |
+
+Assunzione: il Municipio addestra solo fanteria leggera, così una squadra può sempre ricostruire un esercito minimo. L'IA costruisce l'edificio della classe che vuole addestrare quando manca (vicino al Municipio, rispettando tier e costo) e, nel frattempo, addestra le classi che può già produrre; Media e Difficile costruiscono l'Università al tier 3 quando legno e oro sono in avanzo e ricercano nell'ordine Ingegneria, Balistica, Architettura. Facile non costruisce castelli, quindi non schiera l'unità unica.
+
 Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con dispersione e colpiscono chi c'è. Un reggimento compatto e fermo subisce più colpi di uno in movimento.
 
 ### 6.3 Statistiche di partenza (prototipo, da bilanciare)
@@ -201,7 +217,7 @@ Regno centralizzato, nessuna punta ma nessun buco.
 
 ## 8. Comandi
 
-> **Addestramento e reggimenti (implementato nel nucleo).** I centri di addestramento (Municipio e **Caserma**, tier 1, 150 legno, 30 s) addestrano **unità singole**, una alla volta, ciascuna con la propria coda. Una unità costa il costo del reggimento diviso i suoi soldati e si addestra nel tempo del reggimento diviso i suoi soldati (stessa resa complessiva: più caserme addestrano in parallelo). Il costo si paga unità per unità, quando comincia l'addestramento. Le unità finite restano nel **gruppo** della squadra, per classe, e consumano mantenimento. **I reggimenti nascono solo da un gruppo**: comando *Raggruppa* con almeno 20 unità (al massimo un reggimento pieno), oppure raggruppamento automatico quando il gruppo di una classe raggiunge un reggimento pieno (acceso per le squadre dell'IA). Ogni edificio ha la sua **autoproduzione**: una classe addestrata di continuo, una unità alla volta, finché non si spegne o mancano le risorse. Il comando *Recluta* mette in coda al Municipio le unità di un reggimento intero; anche l'IA recluta così.
+> **Addestramento e reggimenti (implementato nel nucleo).** I centri di addestramento (Municipio, Caserma, Tiro con l'arco, Scuderia, Laboratorio d'assedio e Castello, ognuno per le sue classi) addestrano **unità singole**, una alla volta, ciascuna con la propria coda. Una unità costa il costo del reggimento diviso i suoi soldati e si addestra nel tempo del reggimento diviso i suoi soldati (stessa resa complessiva: più caserme addestrano in parallelo). Il costo si paga unità per unità, quando comincia l'addestramento. Le unità finite restano nel **gruppo** della squadra, per classe, e consumano mantenimento. **I reggimenti nascono solo da un gruppo**: comando *Raggruppa* con almeno 20 unità (al massimo un reggimento pieno), oppure raggruppamento automatico quando il gruppo di una classe raggiunge un reggimento pieno (acceso per le squadre dell'IA). Ogni edificio ha la sua **autoproduzione**: una classe addestrata di continuo, una unità alla volta, finché non si spegne o mancano le risorse. Il comando *Recluta* mette in coda al Municipio le unità di un reggimento intero; anche l'IA recluta così.
 
 
 | Azione | Comando (prototipo) |
@@ -237,10 +253,11 @@ Allo zoom strategico i soldati spariscono e restano gli stendardi dei reggimenti
 - **Granai e territorio.** Una fattoria produce cibo solo se è entro 55 m da un granaio completo (o dal Municipio) che ne serve al massimo 6; le fattorie oltre il limite o senza granaio non producono, e non si possono costruire fuori dalla portata di un granaio con un posto libero. Il granaio (tier 1, 120 legno, 50 s, 2.500 punti vita, massimo 5 per squadra) è un edificio come gli altri: lontano dal Municipio il cantiere avanza solo con un reggimento presente, e se viene distrutto le fattorie attorno smettono di produrre finché non ne ha un altro. Così il cibo, cioè il tetto dell'esercito, si ottiene controllando territorio. L'IA costruisce il primo granaio quando il Municipio ha le fattorie al completo, a 70–100 m dietro il Municipio, verso i giacimenti della propria metà; 
 - **Incursioni.** Fattorie (800 punti vita, 60 legno, 30 s di costruzione) e granai (2.500 punti vita, 120 legno, 50 s) si distruggono e non si ricostruiscono all'istante: così un'incursione costa al nemico cibo, legno e tempo. L'IA ha squadre d'incursione (Media 1, Difficile 2, Facile nessuna; dopo 240 s): i reggimenti non d'assedio più grandi con velocità ≥ 3,9 m/s (fanteria leggera e cavalleria) vanno contro i granai nemici noti, poi le fattorie, scegliendo il bersaglio più vicino e meno presidiato (si evitano i bersagli con forze nemiche note oltre 1,2 volte le proprie); se il Municipio è minacciato tornano alla difesa. Gli incursori non fanno parte dell'ondata d'assalto. In 4 partite di prova (4.000 s, Media contro Difficile) sono state distrutte da 2 a 12 fattorie e fino a 2 granai per squadra.
 
+- **Reggimenti da gruppi di unità.** Si addestrano solo unità singole; il reggimento si forma dopo, raggruppando le unità radunate. L'IA mette in coda lotti di unità grandi quanto le scorte permettono (almeno 20, al massimo un reggimento pieno); quando il lotto di una classe è finito e le unità radunate sono almeno 20, diventano un reggimento (a dimensione piena si raggruppano subito). I reggimenti dell'IA hanno quindi dimensioni diverse (in una partita di prova da 56 a 240 soldati). Il giocatore raggruppa quando vuole con il comando Gruppo (almeno 20 unità).
 - **Correzioni contro gli stalli (diagnosi con `VexillumTool timeline`).** Il comando stampa ogni 100 s soldati, reggimenti, soldati in combattimento, tier, scorte, cibo netto, punti vita dei Municipi, distanza media dal Municipio nemico, obiettivo e ondata (con `--dump T` l'elenco dei reggimenti all'istante T), e a fine partita il legno speso per voce. Cosa è emerso e cosa è cambiato:
   - *Evoluzione bloccata*: l'addestramento a unità singole pagava unità per unità anche mentre l'IA risparmiava per il tier, e le scorte non arrivavano mai al costo. Ora, mentre risparmia, l'IA fissa una **riserva** (`SimTeam.ReserveFood/Wood/Gold`) sotto cui l'addestramento non scende, e recluta solo classi che non intaccano le risorse riservate.
   - *Legno*: è la risorsa che serve a tutto (circa il 70% va in unità, il resto in edifici ed evoluzioni). Con meno segherie che miniere, i giacimenti di legno valgono di più nella scelta degli obiettivi. Aumentare la resa del legno (prova con Municipio 1,2 e segheria 0,65) allungava le partite ed è stato scartato.
-  - *Cibo fermo*: con scorte sopra 1.500 o 3.000 e cibo netto positivo l'IA addestra 1 o 2 reggimenti in più insieme; con cibo netto negativo e meno di 5 minuti di scorte non ne avvia di nuovi (prima un esercito cresciuto troppo moriva di fame).
+  - *Cibo fermo*: con scorte sopra 1.500 o 3.000 e cibo netto positivo l'IA tiene in coda più unità (1 o 2 reggimenti equivalenti in più); con cibo netto negativo e meno di 5 minuti di scorte non ne avvia di nuovi (prima un esercito cresciuto troppo moriva di fame).
   - *Ondate che non arrivano*: i reggimenti nati durante un'ondata restavano al punto di raccolta finché l'ondata non era distrutta; ora la raggiungono. Un'ondata che in 10 minuti non scalfisce il Municipio nemico si chiude e si riparte dal raduno.
   - *Assedio in eccesso*: le armi d'assedio (10–20 serventi per reggimento) contate a reggimenti si moltiplicavano (fino a 15 baliste su 33 reggimenti); tetto al 15% dei reggimenti, almeno 2.
   - Effetto su 16 partite di prova (6 mappe, tutte le civiltà, Facile/Media/Difficile, limite 6.000 s): prima 14 finite, dopo 16, con durate tra 530 e 4.950 s (mediana circa 1.430 s).

@@ -152,24 +152,33 @@ namespace Vexillum.Core.Sim
 
         // ───────────────────────── Ordini ─────────────────────────
 
-        /// <summary>Ordina un reclutamento se le risorse bastano.</summary>
-        public bool TryRecruit(int team, UnitClass cls)
+        /// <summary>
+        /// Mette in coda un lotto di unità singole di una classe (<paramref name="units"/>; ≤ 0 = quante le scorte ne pagano, fino a un reggimento pieno).
+        /// Servono almeno <see cref="GameRules.MinGroup"/> unità pagabili: il lotto, finito l'addestramento, si raggruppa in un reggimento.
+        /// </summary>
+        public bool TryRecruit(int team, UnitClass cls, int units = 0)
         {
             var td = Teams[team];
             var st = td.Civ.Stats(cls);
             if (st.Tier > td.Tier) return false;
-            if (td.Food < st.CostFood || td.Wood < st.CostWood || td.Gold < st.CostGold) return false;
+            GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+            float afford = float.MaxValue;
+            if (uf > 0f) afford = Math.Min(afford, td.Food / uf);
+            if (uw > 0f) afford = Math.Min(afford, td.Wood / uw);
+            if (ug > 0f) afford = Math.Min(afford, td.Gold / ug);
+            int n = units > 0 ? units : (int)Math.Min(st.RegimentSize, Math.Floor(afford));
+            if (n < GameRules.MinGroup || n > afford + 0.001f) return false;
             if (RegimentBacklog(team) >= 8f) return false;
-            // Non esistono reggimenti pronti: il Municipio addestra un reggimento di unità singole, una alla volta, che poi si raggruppano
+            // Non esistono reggimenti pronti: si addestrano unità singole, una alla volta, che poi si raggruppano
             // Va all'edificio meno carico: con più caserme l'addestramento è in parallelo
             SimBuilding best = null; int bestLoad = int.MaxValue;
             foreach (var b in Buildings)
             {
-                if (b.Team != team || !IsProducer(b)) continue;
+                if (b.Team != team || !IsProducer(b) || !GameRules.CanTrain(b.Kind, cls)) continue;
                 int load = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
                 if (load < bestLoad) { bestLoad = load; best = b; }
             }
-            return best != null && TryTrain(team, best.Id, cls, st.RegimentSize);
+            return best != null && TryTrain(team, best.Id, cls, n);
         }
 
         /// <summary>Reggimenti equivalenti ancora da addestrare (in coda o in corso) in tutti gli edifici della squadra.</summary>
@@ -213,6 +222,28 @@ namespace Vexillum.Core.Sim
             td.Wood -= wood; td.Gold -= gold; WoodSpent[team, 11] += wood;
             b.UpgradeTo = to;
             b.UpgradeLeft = b.UpgradeTotal = seconds;
+            return true;
+        }
+
+        /// <summary>true se la squadra ha un edificio completo di questo tipo.</summary>
+        public bool HasBuilding(int team, BuildingKind kind)
+        {
+            foreach (var b in Buildings)
+                if (b.Team == team && b.Kind == kind && b.Complete && !b.Destroyed) return true;
+            return false;
+        }
+
+        /// <summary>Avvia una tecnologia dell'Università (una alla volta, una volta sola). Richiede un'Università completa.</summary>
+        public bool TryResearchTech(int team, int tech)
+        {
+            var td = Teams[team];
+            if (tech < 0 || tech >= GameRules.TechCount || td.Techs[tech] || td.TechResearch >= 0) return false;
+            if (!HasBuilding(team, BuildingKind.Universita)) return false;
+            GameRules.TechCost(tech, out float wood, out float gold, out float seconds);
+            if (td.Wood < wood || td.Gold < gold) return false;
+            td.Wood -= wood; td.Gold -= gold;
+            td.TechResearch = tech;
+            td.TechLeft = td.TechTotal = seconds;
             return true;
         }
 
@@ -290,6 +321,18 @@ namespace Vexillum.Core.Sim
                 b.MaxHp = GameRules.BuildingMaxHp(b.Kind) * (1f + 0.5f * (b.Level - 1));
                 b.Hp = b.MaxHp * frac;
                 if (Settings.RecordEvents) Events.Add(ReplayEvent.ExtractorUpgraded(Time, b.Id, (byte)b.Team, (byte)b.Level));
+            }
+
+            // Ricerca dell'Università: avanza finché esiste un'Università completa
+            for (int t = 0; t < 2; t++)
+            {
+                var td = Teams[t];
+                if (td.TechResearch < 0 || !HasBuilding(t, BuildingKind.Universita)) continue;
+                td.TechLeft -= step;
+                if (td.TechLeft > 0f) continue;
+                td.Techs[td.TechResearch] = true;
+                td.TechResearch = -1;
+                td.TechLeft = 0f;
             }
 
             // Ricerca del fabbro: avanza finché esiste un Fabbro completo
@@ -444,13 +487,20 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>Edificio che addestra: il Municipio o una Caserma completa.</summary>
-        static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && (b.Kind == BuildingKind.Municipio || b.Kind == BuildingKind.Caserma); }
+        static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && GameRules.IsTrainingBuilding(b.Kind); }
+
+        /// <summary>La squadra ha un edificio completo che addestra questa classe?</summary>
+        public bool HasProducer(int team, UnitClass cls)
+        {
+            foreach (var b in Buildings) if (b.Team == team && IsProducer(b) && GameRules.CanTrain(b.Kind, cls)) return true;
+            return false;
+        }
 
         /// <summary>Mette in coda <paramref name="n"/> unità singole di una classe in un edificio che addestra. Il costo si paga unità per unità, quando comincia l'addestramento.</summary>
         public bool TryTrain(int team, ushort building, UnitClass cls, int n)
         {
             var b = Buildings.Find(x => x.Id == building && x.Team == team);
-            if (b == null || !IsProducer(b) || n <= 0) return false;
+            if (b == null || !IsProducer(b) || n <= 0 || !GameRules.CanTrain(b.Kind, cls)) return false;
             if (Teams[team].Civ.Stats(cls).Tier > Teams[team].Tier) return false;
             if (b.TrainQueue.Count + n > 2000) return false;
             for (int i = 0; i < n; i++) b.TrainQueue.Add(cls);
@@ -486,6 +536,18 @@ namespace Vexillum.Core.Sim
             f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype); f.Reform = true;
             td.Pool[c] = f.Alive;
             return grp;
+        }
+
+        /// <summary>Ci sono unità di questa classe in coda o in addestramento in qualche edificio della squadra?</summary>
+        bool ClassInTraining(int team, int c)
+        {
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed) continue;
+                if (b.Training == c) return true;
+                foreach (var q in b.TrainQueue) if ((int)q == c) return true;
+            }
+            return false;
         }
 
         void SyncForming(SimTeam td, int c)
@@ -572,9 +634,12 @@ namespace Vexillum.Core.Sim
                         b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st);
                     }
                 }
+                // Raggruppamento automatico: le unità radunate diventano un reggimento quando sono almeno MinGroup
+                // e il lotto di quella classe è finito (nessuna in coda o in addestramento), oppure a reggimento pieno
                 if (td.AutoGroup)
                     for (int c = 0; c < UnitClasses.Count; c++)
-                        if (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize) TryGroup(t, (UnitClass)c, 0);
+                        if (td.Pool[c] >= GameRules.MinGroup && (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize || !ClassInTraining(t, c)))
+                            TryGroup(t, (UnitClass)c, 0);
             }
         }
 
