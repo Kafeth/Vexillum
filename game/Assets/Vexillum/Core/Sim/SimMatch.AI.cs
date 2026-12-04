@@ -7,14 +7,14 @@ namespace Vexillum.Core.Sim
     public sealed partial class SimMatch
     {
         /// <summary>Parametri per livello: pausa tra le decisioni, coda di addestramento, soglia di superiorità per assediare, cura delle fattorie, ritardo nell'evoluzione.</summary>
-        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget, TowerMax, CastleMax; public int TierExtra; public float RaidBonus; public float Adapt; public int UpgradeMax; public int ResearchMax; public float IntelFresh; public int BuildSteps; public int BarracksMax; }
+        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget, TowerMax, CastleMax; public int TierExtra; public float RaidBonus; public float Adapt; public int UpgradeMax; public int ResearchMax; public float IntelFresh; public int BuildSteps; public int BarracksMax; public int VisionTowers; }
         static AiParams ParamsFor(AiLevel l)
         {
             switch (l)
             {
-                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, TowerMax = 2, CastleMax = 0, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f, Adapt = 0.6f, UpgradeMax = 2, ResearchMax = 1, IntelFresh = 240f, BuildSteps = 6, BarracksMax = 0 };
-                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, TowerMax = 6, CastleMax = 1, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f, Adapt = 3f, UpgradeMax = 3, ResearchMax = 3, IntelFresh = 120f, BuildSteps = 99, BarracksMax = 2 };
-                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, TowerMax = 4, CastleMax = 1, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f, Adapt = 1.5f, UpgradeMax = 3, ResearchMax = 2, IntelFresh = 180f, BuildSteps = 8, BarracksMax = 1 };
+                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, TowerMax = 2, CastleMax = 0, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f, Adapt = 0.6f, UpgradeMax = 2, ResearchMax = 1, IntelFresh = 240f, BuildSteps = 6, BarracksMax = 0, VisionTowers = 0 };
+                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, TowerMax = 6, CastleMax = 1, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f, Adapt = 3f, UpgradeMax = 3, ResearchMax = 3, IntelFresh = 120f, BuildSteps = 99, BarracksMax = 2, VisionTowers = 2 };
+                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, TowerMax = 4, CastleMax = 1, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f, Adapt = 1.5f, UpgradeMax = 3, ResearchMax = 2, IntelFresh = 180f, BuildSteps = 8, BarracksMax = 1, VisionTowers = 1 };
             }
         }
         AiParams[] _ai;
@@ -625,7 +625,7 @@ namespace Vexillum.Core.Sim
         void AIFortify(int team, SimTeam td)
         {
             var ai = _ai[team];
-            if (_aiSaving[team] || _aiBoActive[team]) return;
+            if (_aiBoActive[team]) return;
             int towers = 0, castles = 0;
             foreach (var b in Buildings)
             {
@@ -635,6 +635,29 @@ namespace Vexillum.Core.Sim
             }
             var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
             const float reserve = 150f;
+
+            // Torri di avvistamento: dove un proprio reggimento sosta fuori dalla visione di ogni edificio proprio, una torre dà visione stabile
+            // sul territorio (120 m) anche quando l'esercito se ne va. Si preferisce l'altura. Il cantiere avanza grazie al reggimento presente.
+            if (ai.VisionTowers > 0 && td.Tier >= 2 && towers < ai.TowerMax + ai.VisionTowers && td.Wood >= 120f + 60f && td.Gold >= 40f + 40f)
+            {
+                SimRegiment spot = null; float spotScore = float.MinValue;
+                foreach (var r in Regiments)
+                {
+                    if (r.Team != team || r.Alive < GameRules.BuilderMinSoldiers || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class)) continue;
+                    if (Vec2.Distance(r.Centroid, td.CapitalPos) < 120f) continue;
+                    float nearest = float.MaxValue;
+                    foreach (var vb in Buildings)
+                        if (vb.Team == team && !vb.Destroyed && vb.Kind != BuildingKind.Muro && vb.Kind != BuildingKind.Fattoria)
+                            nearest = Math.Min(nearest, Vec2.Distance(vb.Pos, r.Centroid) - VisionOfBuilding(vb.Kind));
+                    if (nearest < 30f) continue; // già coperto
+                    float sc = Map.HeightAt(r.Centroid.X, r.Centroid.Y) * 0.05f + nearest * 0.01f;
+                    if (sc > spotScore) { spotScore = sc; spot = r; }
+                }
+                if (spot != null && PlaceNear(team, BuildingKind.Torre, spot.Centroid, 0f, 30f, toEnemy) != null) return;
+            }
+
+            if (_aiSaving[team]) return;
+
 
             if (td.Tier >= GameRules.BuildingTier(BuildingKind.Castello) && castles < ai.CastleMax && td.Wood >= 500f + reserve && td.Gold >= 400f + reserve)
             {
