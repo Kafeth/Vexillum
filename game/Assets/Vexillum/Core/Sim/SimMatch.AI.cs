@@ -354,8 +354,14 @@ namespace Vexillum.Core.Sim
             float need = ai.Assault - relax * (ai.Assault - 0.9f);
             // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
             float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - 600f) / 600f));
-            need -= late * 0.8f;
-            float minForce = ai.AssaultMin * (1f - 0.95f * late);
+            need -= late * 0.5f;
+            float minForce = ai.AssaultMin * (1f - 0.5f * late);
+            // Un Municipio fortificato (torri e castello visti) chiede una superiorità maggiore: attaccarlo alla pari logora l'attaccante
+            float fort = 0f;
+            foreach (var kb in Buildings)
+                if (kb.Team != team && !kb.Destroyed && kb.Complete && IsBuildingKnown(team, kb) && Vec2.Distance(kb.Pos, Teams[1 - team].CapitalPos) < 150f)
+                    fort += kb.Kind == BuildingKind.Castello ? 0.5f : (kb.Kind == BuildingKind.Torre ? 0.1f : 0f);
+            need += fort;
             // L'assalto al Municipio parte solo dal tier 2 (o a partita molto avanzata): prima si costruisce l'esercito vero
             bool ready = Teams[team].Tier >= 2 || Time > ai.PressureStart + 600f;
             // Senza informazioni recenti sul Municipio nemico non si attacca alla cieca (salvo a partita molto lunga)
