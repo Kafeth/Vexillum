@@ -24,11 +24,19 @@ namespace Vexillum.Core.Sim
         readonly float[] _aiStrategyTimer = new float[2];
         // Obiettivo strategico: giacimento (>= 0), Municipio nemico (-2), nessuno (-1)
         readonly int[] _aiTarget = { -1, -1 };
+        /// <summary>Diagnostica: obiettivo strategico corrente (giacimento ≥ 0, Municipio nemico -2, nessuno -1) e ondata in corso.</summary>
+        public int AiTargetOf(int t) { return _aiTarget[t]; }
+        public bool AiWaveOf(int t) { return _aiWave[t]; }
+        public bool AiInWave(int t, ushort id) { return _aiWaveSet[t].Contains(id); }
+        public bool AiLaneOn(int t) { return _aiLaneOn[t]; }
+        public Vec2 AiLane(int t) { return _aiLane[t]; }
+        public bool AiRaider(int t, ushort id) { return _aiRaiders[t].Contains(id); }
         // Giacimenti in ordine di interesse: i reggimenti si ripartiscono su più punti (gruppi da 3), non marciano in blocco
         // Ondata d'assalto: i reggimenti si radunano in un punto di raccolta e partono insieme, invece di arrivare a rivoli
         // Risparmio per l'evoluzione del Municipio: niente miniere, fortificazioni né ricerche finché non è pagata
         readonly bool[] _aiSaving = new bool[2];
         readonly bool[] _aiWave = new bool[2];
+        readonly float[] _aiWaveStart = new float[2], _aiWaveHp = new float[2];
         // Reggimenti impegnati nell'ondata in corso (gli altri aspettano al punto di raccolta) e velocità di marcia comune
         readonly HashSet<ushort>[] _aiWaveSet = { new HashSet<ushort>(), new HashSet<ushort>() };
         readonly float[] _aiWaveSpeed = new float[2];
@@ -206,6 +214,7 @@ namespace Vexillum.Core.Sim
                         if (atStage >= 0.7f * total || Time - _aiWaitSince[t] > 240f)
                         {
                             _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f;
+                            _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[1 - t].Municipio.Hp;
                             _aiWaveSet[t].Clear();
                             float slow = float.MaxValue;
                             foreach (var r in own) { _aiWaveSet[t].Add(r.Id); if (r.St.Speed < slow) slow = r.St.Speed; }
@@ -218,7 +227,13 @@ namespace Vexillum.Core.Sim
                         // L'ondata finisce quando i reggimenti impegnati sono ridotti sotto il 35% della forza di partenza
                         float committed = 0f;
                         foreach (var r in own) if (_aiWaveSet[t].Contains(r.Id)) committed += r.Alive;
-                        if (committed < 0.35f * _aiWaveSize[t]) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
+                        // Rinforzi: chi arriva al punto di raccolta durante l'ondata la raggiunge invece di aspettare la prossima
+                        foreach (var r in own)
+                            if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f)
+                            { _aiWaveSet[t].Add(r.Id); _aiWaveSize[t] += r.Alive; committed += r.Alive; _aiWaveSpeed[t] = Math.Min(_aiWaveSpeed[t], r.St.Speed); }
+                        // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
+                        bool stale = Time - _aiWaveStart[t] > 600f && Teams[1 - t].Municipio.Hp >= _aiWaveHp[t] - 1f;
+                        if (committed < 0.35f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
                 }
@@ -556,13 +571,18 @@ namespace Vexillum.Core.Sim
             var ranked = _aiRanked[team];
             ranked.Clear();
             var scored = new List<KeyValuePair<float, int>>();
+            // Il legno serve a tutto (edifici, evoluzioni, molte unità): con meno segherie che miniere i giacimenti di legno valgono di più
+            int saws = 0, mines = 0;
+            foreach (var ob in Buildings)
+                if (ob.Team == team && !ob.Destroyed) { if (ob.Kind == BuildingKind.Segheria) saws++; else if (ob.Kind == BuildingKind.Miniera) mines++; }
+            float woodBonus = saws < mines || saws == 0 ? 1f : 0f;
             for (int i = 0; i < Map.Deposits.Length; i++)
             {
                 var d = Map.Deposits[i];
                 var owner = KnownOwner(team, i);
                 if (owner != null && owner.Team == team) continue;
                 var p = new Vec2(d.X, d.Z);
-                float value = d.Kind == DepositKind.Oro ? 3f : 2.5f;
+                float value = d.Kind == DepositKind.Oro ? 3f : 2.5f + woodBonus;
                 if (owner != null) value += _ai[team].RaidBonus;
                 float dist = Vec2.Distance(p, center);
                 float enemyNear = IntelForce(team, p, 200f);
@@ -1026,14 +1046,23 @@ namespace Vexillum.Core.Sim
             foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army++;
 
             _aiSaving[team] = false;
-            if (AIBuildOrder(team, td)) return;
-            if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier + _ai[team].TierExtra)
-            {
+            bool bo = AIBuildOrder(team, td);
+            if (!bo && td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier + _ai[team].TierExtra)
                 if (!TryUpgradeTier(team)) _aiSaving[team] = true;
-                return;
-            }
+            // Mentre risparmia per l'evoluzione, l'addestramento in coda non consuma le scorte che servono
+            if (_aiSaving[team] && GameRules.TierUpgrade(td.Tier + 1, out float rf, out float rw, out float rg, out _))
+            { td.ReserveFood = rf; td.ReserveWood = rw; td.ReserveGold = rg; }
+            else td.ReserveFood = td.ReserveWood = td.ReserveGold = 0f;
+            if (bo) return;
 
-            if (RegimentBacklog(team) >= _ai[team].Queue - 0.01f || army >= AiMaxRegiments) return;
+            // Scorte di cibo abbondanti: più reggimenti in addestramento insieme (il cibo fermo non serve a niente)
+            int queue = _ai[team].Queue;
+            // ...ma solo se il cibo netto resta positivo: un esercito che non si può mantenere muore di fame
+            if (td.Food > 3000f && td.FoodRate > 3f) queue += 2;
+            else if (td.Food > 1500f && td.FoodRate > 1.5f) queue += 1;
+            // Cibo netto negativo e scorte in esaurimento (meno di 5 minuti): niente reggimenti nuovi
+            if (td.FoodRate < 0f && td.Food < -td.FoodRate * 300f) return;
+            if (RegimentBacklog(team) >= queue - 0.01f || army >= AiMaxRegiments) return;
             var civ = td.Civ;
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
@@ -1054,11 +1083,18 @@ namespace Vexillum.Core.Sim
 
             int pick = -1;
             float bestDeficit = float.MinValue;
+            // Le armi d'assedio hanno reggimenti piccoli (10–20 serventi): contarle a reggimenti le farebbe moltiplicare. Tetto: 15% dei reggimenti, almeno 2
+            float siegeNow = 0f;
+            for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
+            bool siegeFull = siegeNow >= Math.Max(2f, 0.15f * total);
             for (int c = 0; c < UnitClasses.Count; c++)
             {
                 var st = civ.Stats((UnitClass)c);
                 if (st.Tier > td.Tier) continue;
+                if (siegeFull && GameRules.IsSiegeClass((UnitClass)c)) continue;
                 if (td.Food < st.CostFood + 60f || td.Wood < st.CostWood || td.Gold < st.CostGold) continue;
+                // Durante il risparmio per l'evoluzione, solo classi che non intaccano le scorte riservate
+                if ((st.CostWood > 0f && td.Wood - st.CostWood < td.ReserveWood) || (st.CostGold > 0f && td.Gold - st.CostGold < td.ReserveGold)) continue;
                 float deficit = wts[c] / weightSum * (total + 1f) - counts[c];
                 if (deficit > bestDeficit) { bestDeficit = deficit; pick = c; }
             }

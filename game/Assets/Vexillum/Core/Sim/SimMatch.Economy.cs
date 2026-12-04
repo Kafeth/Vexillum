@@ -6,6 +6,8 @@ namespace Vexillum.Core.Sim
 {
     public sealed partial class SimMatch
     {
+        /// <summary>Diagnostica: legno speso per squadra; indici 0–9 edifici per tipo, 10 unità, 11 miglioramenti degli estrattori, 12 evoluzioni del Municipio.</summary>
+        public readonly float[,] WoodSpent = new float[2, 14];
         const float EconomyTick = 0.2f;
         float _economyAccum;
 
@@ -124,7 +126,7 @@ namespace Vexillum.Core.Sim
             var td = Teams[team];
             GameRules.BuildingCostFull(kind, out float wood, out float gold, out float seconds);
             if (td.Wood < wood || td.Gold < gold) return null;
-            td.Wood -= wood;
+            td.Wood -= wood; WoodSpent[team, (int)kind] += wood;
             td.Gold -= gold;
             if (deposit >= 0) pos = new Vec2(Map.Deposits[deposit].X, Map.Deposits[deposit].Z);
             return AddBuilding(team, kind, pos, false, deposit);
@@ -208,7 +210,7 @@ namespace Vexillum.Core.Sim
             if (td.Tier < to) return false;
             if (!GameRules.ExtractorUpgrade(to, out float wood, out float gold, out float seconds)) return false;
             if (td.Wood < wood || td.Gold < gold) return false;
-            td.Wood -= wood; td.Gold -= gold;
+            td.Wood -= wood; td.Gold -= gold; WoodSpent[team, 11] += wood;
             b.UpgradeTo = to;
             b.UpgradeLeft = b.UpgradeTotal = seconds;
             return true;
@@ -245,7 +247,7 @@ namespace Vexillum.Core.Sim
             if (td.Tier >= GameRules.MaxTier || td.TierTimeLeft > 0f) return false;
             if (!GameRules.TierUpgrade(td.Tier + 1, out float f, out float w, out float g, out float seconds)) return false;
             if (td.Food < f || td.Wood < w || td.Gold < g) return false;
-            td.Food -= f; td.Wood -= w; td.Gold -= g;
+            td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[team, 12] += w;
             td.TierTimeLeft = td.TierTotalTime = seconds;
             return true;
         }
@@ -564,7 +566,8 @@ namespace Vexillum.Core.Sim
                         if (st.Tier > td.Tier) break;
                         GameRules.UnitCost(st, out float f, out float w, out float g);
                         if (td.Food < f || td.Wood < w || td.Gold < g) break;
-                        td.Food -= f; td.Wood -= w; td.Gold -= g;
+                        if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
+                        td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, 10] += w;
                         if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
                         b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st);
                     }

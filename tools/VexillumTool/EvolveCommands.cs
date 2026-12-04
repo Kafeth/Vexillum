@@ -172,7 +172,7 @@ namespace VexillumTool
             var st = new SimSettings { Seed = 7, MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
             var m = new SimMatch(st);
             float next = 0f;
-            while (!m.Over)
+            while (!m.Over && m.Time < st.MaxSeconds)
             {
                 m.Step();
                 if (m.Time >= next)
@@ -180,10 +180,34 @@ namespace VexillumTool
                     next += 100f;
                     int[] sol = new int[2], reg = new int[2], fight = new int[2];
                     foreach (var r in m.Regiments) if (r.Alive > 0) { sol[r.Team] += r.Alive; reg[r.Team]++; if (r.Mode == RegimentMode.Combattimento) fight[r.Team] += r.Alive; }
-                    Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
+                    float dumpAt = float.Parse(Arg(args, "--dump", "-1"), Ci);
+                    if (dumpAt > 0f && Math.Abs(m.Time - dumpAt) < 50f)
+                        for (int dt2 = 0; dt2 < 2; dt2++)
+                        {
+                            Console.WriteLine($"  squadra {dt2}: corsia {(m.AiLaneOn(dt2) ? "attiva" : "no")} {m.AiLane(dt2).X:F0},{m.AiLane(dt2).Y:F0}");
+                            foreach (var r in m.Regiments)
+                                if (r.Team == dt2 && r.Alive > 0)
+                                    Console.WriteLine($"    {r.Id} {r.Class} n={r.Alive} pos {r.Centroid.X:F0},{r.Centroid.Y:F0} modo {r.Mode} ondata {m.AiInWave(dt2, r.Id)} incursore {m.AiRaider(dt2, r.Id)} ordine {(r.Order.Active ? r.Order.Destination.X.ToString("F0") + "," + r.Order.Destination.Y.ToString("F0") : "-")} bersaglio {(r.Order.TargetBuilding != null ? r.Order.TargetBuilding.Kind.ToString() : (r.Order.Target != null ? "reggimento" : "-"))} forming {r.Forming}");
+                        }
+                    Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1} municipio {m.Teams[0].Municipio.Hp:F0}/{m.Teams[1].Municipio.Hp:F0} dist {DistToEnemyTown(m, 0):F0}/{DistToEnemyTown(m, 1):F0} obiettivo {m.AiTargetOf(0)}{(m.AiWaveOf(0) ? "*" : "")}/{m.AiTargetOf(1)}{(m.AiWaveOf(1) ? "*" : "")}");
                 }
             }
+            for (int t = 0; t < 2; t++)
+            {
+                var sb = new StringBuilder("legno speso squadra " + t + ":");
+                for (int k = 0; k < 10; k++) if (m.WoodSpent[t, k] > 0) sb.Append(" " + GameRules.BuildingName((BuildingKind)k) + " " + m.WoodSpent[t, k].ToString("F0"));
+                sb.Append(" unità " + m.WoodSpent[t, 10].ToString("F0") + " estrattori+ " + m.WoodSpent[t, 11].ToString("F0") + " tier " + m.WoodSpent[t, 12].ToString("F0"));
+                Console.WriteLine(sb.ToString());
+            }
             return 0;
+        }
+
+        /// <summary>Distanza media dal Municipio nemico dei soldati della squadra (m).</summary>
+        static float DistToEnemyTown(SimMatch m, int t)
+        {
+            float sum = 0f; int n = 0;
+            foreach (var r in m.Regiments) if (r.Team == t && r.Alive > 0) { sum += Vec2.Distance(r.Centroid, m.Teams[1 - t].CapitalPos) * r.Alive; n += r.Alive; }
+            return n > 0 ? sum / n : 0f;
         }
 
         static int TierBefore(List<string> steps, int pos)

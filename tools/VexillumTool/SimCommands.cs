@@ -50,7 +50,7 @@ namespace VexillumTool
                 RecordEvents = true,
             };
             Verbose = Flag(args, "--log");
-            var res = RunRecorded(settings, output);
+            var res = RunRecorded(settings, output, float.Parse(Arg(args, "--interval", "0.5"), System.Globalization.CultureInfo.InvariantCulture));
             Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}  aggiramenti {res.Flanks[0]}/{res.Flanks[1]}");
             for (int t = 0; t < 2; t++)
             {
@@ -75,8 +75,8 @@ namespace VexillumTool
             }
         }
 
-        /// <summary>Esegue una partita scrivendo il replay (un campione ogni mezzo secondo di gioco).</summary>
-        public static SimResult RunRecorded(SimSettings settings, string path)
+        /// <summary>Esegue una partita scrivendo il replay (un campione ogni <paramref name="interval"/> secondi di gioco, predefinito mezzo secondo).</summary>
+        public static SimResult RunRecorded(SimSettings settings, string path, float interval = GameRules.ReplaySampleInterval)
         {
             settings.RecordEvents = true;
             var match = new SimMatch(settings);
@@ -85,7 +85,7 @@ namespace VexillumTool
                 new ReplayTeamInfo { Name = "IA " + settings.LevelA, CivId = settings.CivA, Color = Colors[0], IsAI = true },
                 new ReplayTeamInfo { Name = "IA " + settings.LevelB, CivId = settings.CivB, Color = Colors[1], IsAI = true },
             };
-            string header = ReplayHeader.Build(match.Map, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc));
+            string header = ReplayHeader.Build(match.Map, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), interval);
             var frame = new ReplayFrame();
             float nextSample = 0f;
             using (var fs = File.Create(path))
@@ -100,7 +100,7 @@ namespace VexillumTool
                         Drain(match, writer);
                         match.FillFrame(frame);
                         writer.WriteFrame(frame);
-                        nextSample += GameRules.ReplaySampleInterval;
+                        nextSample += interval;
                     }
                 }
                 Drain(match, writer);

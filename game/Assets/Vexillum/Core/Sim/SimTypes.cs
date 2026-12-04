@@ -73,6 +73,8 @@ namespace Vexillum.Core.Sim
         public float ResearchLeft, ResearchTotal;
         /// <summary>Unità singole addestrate in attesa di essere raggruppate in un reggimento, per classe.</summary>
         public readonly int[] Pool = new int[UnitClasses.Count];
+        /// <summary>Riserva: l'addestramento non scende sotto queste scorte (l'IA la usa quando risparmia per l'evoluzione del Municipio).</summary>
+        public float ReserveFood, ReserveWood, ReserveGold;
         /// <summary>Reggimento in formazione per classe: le unità addestrate compaiono una a una e restano qui finché non si raggruppano.</summary>
         public readonly SimRegiment[] Forming = new SimRegiment[UnitClasses.Count];
         /// <summary>Se vero, quando il gruppo di una classe raggiunge un reggimento pieno questo si forma da solo.</summary>
