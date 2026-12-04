@@ -41,14 +41,16 @@ namespace Vexillum.Core
         public const float StartGold = 300f;
 
         // Produzione di base del Municipio (al secondo)
-        public const float TownFood = 2f, TownWood = 1.5f, TownGold = 1.5f;
+        public const float TownFood = 1.5f, TownWood = 0.8f, TownGold = 0.6f;
+        /// <summary>Moltiplicatore del consumo di cibo dei soldati: l'esercito pesa di più sull'economia e si autolimita.</summary>
+        public const float UpkeepScale = 3f;
 
         // ───────── Edifici ─────────
         public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
-        public const float FarmCostWood = 60f, FarmBuildTime = 15f, FarmFood = 1.5f;
-        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 1.2f;
-        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 1.0f;
+        public const float FarmCostWood = 60f, FarmBuildTime = 15f, FarmFood = 1.0f;
+        public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 0.45f;
+        public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.35f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
         public const int MaxFarms = 24;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>

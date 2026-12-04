@@ -412,7 +412,7 @@ namespace VexillumTool
             double perSoldier(UnitClass shooter, UnitClass target)
             {
                 var m = Fresh();
-                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var pos = new Vec2(m.Map.StartX[0] + 120f, m.Map.StartZ[0] + 40f);
                 var e = m.SpawnRegiment(1, target, pos + new Vec2(60f, 0f), new Vec2(-1f, 0f));
                 var s = m.SpawnRegiment(0, shooter, pos, new Vec2(1f, 0f));
                 for (int i = 0; i < 120; i++) m.Step();
@@ -453,7 +453,7 @@ namespace VexillumTool
         {
             var m = Fresh();
             m.Teams[1].Upgrade[2] = armorLevel;
-            var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+            var pos = new Vec2(m.Map.StartX[0] + 120f, m.Map.StartZ[0] + 40f);
             var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(60f, 0f), new Vec2(-1f, 0f));
             var s = m.SpawnRegiment(0, UnitClass.Arcieri, pos, new Vec2(1f, 0f));
             for (int i = 0; i < 120; i++) m.Step();
@@ -479,7 +479,7 @@ namespace VexillumTool
             foreach (bool withTower in new[] { true, false })
             {
                 var m = Fresh();
-                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var pos = new Vec2(m.Map.StartX[0] + 120f, m.Map.StartZ[0] + 40f);
                 if (withTower) Complete(m.TryPlace(0, BuildingKind.Torre, pos));
                 var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
                 int before = e.Alive;
@@ -516,7 +516,7 @@ namespace VexillumTool
             foreach (var cls in new[] { UnitClass.Mangano, UnitClass.Balista })
             {
                 var m = Fresh();
-                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var pos = new Vec2(m.Map.StartX[0] + 120f, m.Map.StartZ[0] + 40f);
                 var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
                 e.Order = new SimOrder { Active = false };
                 var a = m.SpawnRegiment(0, cls, pos, new Vec2(1f, 0f));
@@ -528,19 +528,19 @@ namespace VexillumTool
             check(lostMang > lostBal, $"mangano: danno ad area contro soldati ammassati (perdite {lostMang} contro {lostBal} della balista)");
 
             // Balista: devastante contro le armi d'assedio, normale contro i soldati
-            int lostRam = 0, lostInf = 0;
+            float lostRam = 0, lostInf = 0;
             foreach (var cls in new[] { UnitClass.Ariete, UnitClass.FanteriaPesante })
             {
                 var m = Fresh();
-                var pos = new Vec2(m.Map.StartX[0] + 60f, m.Map.StartZ[0] + 40f);
+                var pos = new Vec2(m.Map.StartX[0] + 120f, m.Map.StartZ[0] + 40f);
                 var e = m.SpawnRegiment(1, cls, pos + new Vec2(100f, 0f), new Vec2(-1f, 0f));
                 var a = m.SpawnRegiment(0, UnitClass.Balista, pos, new Vec2(1f, 0f));
                 int before = e.Alive;
                 for (int i = 0; i < 300; i++) m.Step();
                 int lost = before - AliveOf(m, 1);
-                if (cls == UnitClass.Ariete) lostRam = lost; else lostInf = lost;
+                if (cls == UnitClass.Ariete) lostRam = lost / (float)before; else lostInf = lost / (float)before;
             }
-            check(lostRam > 0 && lostRam >= lostInf, $"balista: anti-assedio (arieti uccisi {lostRam}, fanti {lostInf})");
+            check(lostRam > 0 && lostRam >= lostInf, $"balista: anti-assedio (quota di arieti uccisi {lostRam:P0}, di fanti {lostInf:P0})");
 
             // Arieti contro fanteria sullo stesso edificio: l'ariete è molto più efficiente per soldato e per costo, ma debole contro i soldati
             float dmgRam = 0f, dmgInf = 0f;
@@ -568,18 +568,18 @@ namespace VexillumTool
             // Muro: i nemici non lo attraversano né lo oltrepassano; i propri soldati sì
             {
                 var m = Fresh();
-                var mid = new Vec2(-300f, 0f);
+                var mid = new Vec2(-220f, 0f);
                 var walls = new List<SimBuilding>();
-                for (float z = -80f; z <= 80f; z += 5f)
+                for (float z = -60f; z <= 60f; z += 5f)
                 {
                     var w = m.TryPlace(0, BuildingKind.Muro, new Vec2(mid.X, z));
                     if (w != null) { Complete(w); walls.Add(w); }
                 }
                 check(walls.Count > 20, "muro: la linea di segmenti si piazza (" + walls.Count + ")");
-                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, new Vec2(-200f, 0f), new Vec2(-1f, 0f));
-                e.Order = new SimOrder { Active = true, Destination = new Vec2(-400f, 0f) };
-                var own = m.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(-250f, 0f), new Vec2(-1f, 0f));
-                own.Order = new SimOrder { Active = true, Destination = new Vec2(-380f, 0f) };
+                var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, new Vec2(-120f, 0f), new Vec2(-1f, 0f));
+                e.Order = new SimOrder { Active = true, Destination = new Vec2(-320f, 0f) };
+                var own = m.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(-170f, 0f), new Vec2(-1f, 0f));
+                own.Order = new SimOrder { Active = true, Destination = new Vec2(-300f, 0f) };
                 int wallsAtEnd = 0;
                 bool intruder = false;
                 var fr = new Vexillum.Core.Replay.ReplayFrame();
@@ -599,8 +599,8 @@ namespace VexillumTool
                 }
                 foreach (var w in m.Buildings) if (w.Kind == BuildingKind.Muro) wallsAtEnd++;
                 check(!intruder, "muro: nessun soldato nemico dentro un segmento di muro");
-                check(own.Centroid.X < -340f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
-                check(e.Centroid.X > -300f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 85f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa");
+                check(own.Centroid.X < -260f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
+                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 65f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa");
             }
         }
 

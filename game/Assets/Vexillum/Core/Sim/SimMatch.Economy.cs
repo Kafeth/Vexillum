@@ -271,7 +271,7 @@ namespace Vexillum.Core.Sim
                 foreach (var r in Regiments)
                 {
                     if (r.Team != t) continue;
-                    upkeep += r.Alive * r.St.UpkeepFood * r.UpkeepMul;
+                    upkeep += r.Alive * r.St.UpkeepFood * r.UpkeepMul * GameRules.UpkeepScale;
                     soldiers += r.Alive;
                     regiments++;
                 }

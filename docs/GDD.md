@@ -17,7 +17,7 @@ RTS medievale su scala di teatro operativo: decine di migliaia di soldati simula
 
 | Parametro | Prototipo (M0) | Obiettivo |
 |---|---|---|
-| Mappa | 1,4 × 1,4 km, 3 mappe fisse simmetriche | fino a 8 × 8 km |
+| Mappa | 1 × 1 km, 3 mappe fisse simmetriche | fino a 8 × 8 km |
 | Giacimenti | 7–9 per mappa | 20–40 |
 | Soldati simultanei | 10–20k | 50k+ |
 | Soldati per reggimento | 60–300 | 60–400 |
@@ -35,8 +35,8 @@ Le mappe **non sono casuali**: sono progettate a mano e **simmetriche** per l'1 
 | **Passo del Corvo** | Un massiccio lungo l'asse con un solo valico stretto e due sentieri esterni; chi tiene le alture di guardia comanda il passo. |
 | **Altopiano** | Basi in conca e un altopiano centrale con l'oro migliore, raggiungibile da rampe ripide. |
 
-- **Altezze.** Le mappe hanno colline, valli, mesas e creste. Il terreno è una griglia di altezze (140 × 140 punti per 1,4 km).
-- **Impraticabile.** Oltre 45 m di quota o con pendenza sopra 0,75 il terreno è invalicabile: montagne e pareti. I reggimenti le aggirano da soli con un percorso A* su griglia da 20 m (costo crescente con la pendenza).
+- **Altezze.** Le mappe hanno colline, valli, mesas e creste. Il terreno è una griglia di altezze (100 × 100 punti per 1 km: celle da 10 m).
+- **Impraticabile.** Oltre 45 m di quota o con pendenza sopra 0,75 il terreno è invalicabile: montagne e pareti. I reggimenti le aggirano da soli con un percorso A* su griglia da 20 m (le mappe misurano 1 km per lato, basi a ±380 m) (costo crescente con la pendenza).
 - **Pendenza.** Salendo si rallenta (fino al 40% della velocità), scendendo si accelera un po' (fino al +20%).
 - **Altura.** Dislivello a favore: fino al +15% di danno (10 m = 15%); a sfavore fino al −15%. Vale per mischia e frecce.
 - **Giacimenti.** Punti fissi di legno o oro, infiniti. Chi vi costruisce sopra un estrattore ne ricava la risorsa.
@@ -51,12 +51,12 @@ Tre risorse, con il modello di *Planetary Annihilation*: una risorsa si **costru
 | **Legno** | segherie sui giacimenti di legno (come il metallo di PA), più poco dal Municipio | fattorie, estrattori, arcieri, picchieri, evoluzioni |
 | **Oro** | miniere sui giacimenti d'oro, più poco dal Municipio | fanteria pesante, cavalleria, unità speciali, evoluzioni |
 
-- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1,5 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +1,2 legno/s), miniera (1.500 pv, 100 legno, 20 s, +1 oro/s). Gli estrattori si piazzano solo su un giacimento libero.
-- **Molti punti, poca resa.** Ogni mappa ha 14–15 giacimenti per lato (22–30 in tutto): ciascuno rende poco, quindi conta controllare molti punti, non tenerne pochi fermi.
+- **Edifici.** Municipio (20.000 pv, uno per giocatore, già costruito), fattoria (800 pv, 60 legno, 15 s, +1 cibo/s, al massimo 24), segheria (1.500 pv, 80 legno, 20 s, +0,45 legno/s), miniera (1.500 pv, 100 legno, 20 s, +0,35 oro/s); il Municipio dà 1,5 cibo, 0,8 legno e 0,6 oro al secondo. Gli estrattori si piazzano solo su un giacimento libero.
+- **Molti punti, poca resa.** Ogni mappa ha circa 26 giacimenti per lato (circa 50 in tutto: quelli disegnati a mano più altri generati in posti piani, a distanza minima di 55 m, i primi quattro a 60–110 m dal Municipio): ciascuno rende poco, quindi conta controllare molti punti, non tenerne pochi fermi.
 - **Miglioramenti degli estrattori** (stile Planetary Annihilation): livello 2 (Municipio tier 2, 200 legno + 120 oro, 30 s, resa ×2,2) e livello 3 (Municipio tier 3, 500 legno + 400 oro, 60 s, resa ×4). I punti vita crescono del 50% per livello. Durante il miglioramento l'estrattore produce al livello vecchio e il lavoro avanza solo se il cantiere è servito. Perdere un estrattore migliorato è un danno economico pesante.
 - **Cantiere.** L'edificio parte con il 35% dei punti vita e cresce fino al massimo. Avanza solo se un proprio reggimento (almeno 20 soldati) è entro 45 m; le fattorie entro 110 m dal proprio Municipio avanzano da sole. Distanza minima tra edifici: somma dei raggi + 1 m.
 - **Conquistare e tenere.** Un estrattore ha punti vita: il nemico lo distrugge e ci costruisce il proprio. Non esistono zone né cattura.
-- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo: il numero di fattorie è il tetto naturale dell'esercito. Con il cibo a zero non si può reclutare né evolvere.
+- **Mantenimento.** Ogni soldato vivo consuma cibo al secondo (il consumo base è moltiplicato per 3: l'esercito si autolimita e le risorse non crescono più senza freno): il numero di fattorie è il tetto naturale dell'esercito. Con il cibo a zero non si può reclutare né evolvere.
 - **Danni agli edifici.** La mischia infligge il 50% del danno, le frecce il 15%: per abbattere un edificio serve fanteria.
 - **Risorse iniziali**: 600 cibo, 400 legno, 300 oro; il Municipio parte con 2 fattorie.
 - **Reclutamento**: al Municipio, con coda e tempo di addestramento; il reggimento compare davanti, verso il nemico.
@@ -198,6 +198,9 @@ Regno centralizzato, nessuna punta ma nessun buco.
 
 ## 8. Comandi
 
+> **Direzione di progetto (richiesta dell'utente, da implementare):** i comandi devono essere quelli di un RTS classico, con **scorciatoie da tastiera** e **pannello comandi** (attacca, muovi, pattuglia, stop, tieni la posizione, ecc.). Gli edifici di addestramento producono **unità singole**; i **reggimenti nascono quando si raggruppano abbastanza unità** (gruppi di controllo o raggruppamento esplicito). Ogni edificio può avere l'**autoproduzione** di un solo tipo di unità, sempre **una unità alla volta**. Oggi il simulatore addestra reggimenti interi dal Municipio: il passaggio richiede di separare l'unità singola dal reggimento (formazione e ordini restano del reggimento), un livello di comandi serializzabili e l'interfaccia dei comandi. Non ancora fatto.
+
+
 | Azione | Comando (prototipo) |
 |---|---|
 | Selezione | clic sinistro su uno stendardo; trascinamento per selezione multipla; Shift aggiunge |
@@ -219,12 +222,20 @@ Allo zoom strategico i soldati spariscono e restano gli stendardi dei reggimenti
 - **Battaglia campale**: l'IA non costruisce né recluta; marcia sul Municipio nemico e attacca ogni reggimento con forze locali adeguate (almeno l'80% di quelle avversarie entro 250 m).
 - **Obiettivo**: IA a due livelli. Livello operativo (fronti, priorità dei giacimenti, alture da tenere) e livello tattico (posizionamento, aggiramenti).
 
+- **Nebbia di guerra e scouting.** L'IA non conosce l'esercito nemico per magia. Si vede solo nel raggio di visione di propri reggimenti (90 m; cavalleria 130 m; assedio 60 m) e di propri edifici (Municipio 150 m, castello 180 m, torre 120 m, altri 55 m), senza occlusione del terreno. Ipotesi: terreno, giacimenti e posizioni di partenza sono noti (mappe fisse e simmetriche); ciò che va visto sono reggimenti ed edifici nemici. Ogni reggimento nemico visto lascia un avvistamento (classe, soldati, posizione) che scade dopo 150 s; gli edifici visti restano noti. La stima delle forze nemiche, l'adattamento della composizione e la scelta dei giacimenti usano solo questa conoscenza. L'assalto al Municipio parte solo con un avvistamento recente del Municipio nemico (Facile 240 s, Media 180 s, Difficile 120 s), salvo a partita molto lunga. Un **esploratore** (il reggimento non d'assedio più veloce, dopo 90 s) gira tra la zona del Municipio nemico e i giacimenti della sua metà; se muore ne parte un altro dopo 45 s. Il modulo di visione (`IsVisibleTo`) è pensato per riusarsi come nebbia di un giocatore umano.
+- **Adattamento a sé e al nemico.** I pesi di composizione tengono conto delle classi nemiche viste (contromisure) e di ciò che l'IA ha già: quote obiettivo per ruolo (fronte 40%, tiratori 30%, cavalleria 20%, assedio 10%) e potenziamenti del Fabbro già ricercati.
+- **Build order.** Ogni civiltà ha un'apertura di 10 passi (fattorie, reclutamenti, evoluzioni), eseguita finché dura: Grifone tier 2 rapido e cavalleria leggera; Comuni massa di fanteria; Selvascura arcieri; Aldria misto. Un passo non riuscito entro 120 s si salta; durante l'apertura fortificazioni, ricerche e miglioramenti sono fermi. Facile esegue 6 passi, Media 8, Difficile tutti; poi segue la logica libera.
+
 ## 10. Replay
 
 Ogni partita registra automaticamente un replay leggibile **senza il gioco installato**, con un visualizzatore web separato (`replay-viewer/`).
 - Il replay è a **istantanee** (posizioni e stato a intervalli regolari), non a comandi. Un replay a comandi richiederebbe di rieseguire la simulazione, cioè avere il motore nel visualizzatore e una simulazione deterministica identica su tutte le piattaforme; con la fisica in virgola mobile compilata da Burst non è garantito.
 - Il formato è specificato in [`REPLAY_FORMAT.md`](REPLAY_FORMAT.md).
 - Usi: rivedere le partite dal telefono, analisi post-partita (andamento delle forze, territorio, perdite), bilanciamento, debug, in futuro condivisione e commento.
+
+## 10.1 Multigiocatore 1 contro 1 (progetto)
+
+Il simulatore è deterministico a passo fisso e produce un hash di stato: si presta al **lockstep**. Ogni giocatore invia solo i propri comandi (ordini, reclutamenti, costruzioni) etichettati con il passo di esecuzione; tutti i client simulano la stessa partita e confrontano l'hash di tanto in tanto per rilevare le divergenze. Servono: un livello di comandi serializzabili (oggi l'IA modifica lo stato direttamente), un relay semplice o peer-to-peer, la nebbia per giocatore (riuso del modulo di visione) e una lobby. Da decidere dopo che l'utente avrà giocato il prototipo.
 
 ## 11. Architettura tecnica
 

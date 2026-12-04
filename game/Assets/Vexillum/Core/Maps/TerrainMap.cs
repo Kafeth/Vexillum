@@ -137,6 +137,28 @@ namespace Vexillum.Core
             return this;
         }
 
+        int _autoCount; float _autoSpacing = 55f; uint _autoSeed = 1u;
+
+        /// <summary>
+        /// Aggiunge fino a <paramref name="perHalf"/> giacimenti in più per metà mappa, in posti validi (piani, non bloccati), distanziati
+        /// almeno <paramref name="spacing"/> m tra loro; i primi stanno a 60–110 m dal Municipio. Deterministico dal seme; poi specchiati.
+        /// </summary>
+        public TerrainBuilder AutoDeposits(int perHalf, float spacing, uint seed)
+        {
+            _autoCount = perHalf; _autoSpacing = spacing; _autoSeed = seed;
+            return this;
+        }
+
+        /// <summary>Un estrattore ci sta: punto e angoli non bloccati, gradiente ≤ 0,28 (la soglia di costruzione è 0,30).</summary>
+        static bool Buildable(TerrainMap map, float x, float z)
+        {
+            if (map.IsBlockedAt(x, z)) return false;
+            for (int k = 0; k < 4; k++)
+                if (map.IsBlockedAt(x + ((k & 1) == 0 ? -6f : 6f), z + ((k & 2) == 0 ? -6f : 6f))) return false;
+            map.GradientAt(x, z, out float gx, out float gz);
+            return gx * gx + gz * gz <= 0.28f * 0.28f;
+        }
+
         static float Eval(Feature f, float x, float z)
         {
             switch (f.Shape)
@@ -183,8 +205,60 @@ namespace Vexillum.Core
                 }
             map.ComputeBlocked();
 
+            // Giacimenti disegnati a mano: se cadono su un punto non edificabile si spostano nel punto valido più vicino (entro 40 m)
+            var half = new List<MapDeposit>();
+            foreach (var d0 in _deposits)
+            {
+                var d = d0;
+                if (!Buildable(map, d.X, d.Z))
+                {
+                    bool found = false;
+                    for (float r = 5f; r <= 40f && !found; r += 5f)
+                        for (int k = 0; k < 16 && !found; k++)
+                        {
+                            float a = k * (float)Math.PI / 8f;
+                            float nx = d0.X + (float)Math.Cos(a) * r, nz = d0.Z + (float)Math.Sin(a) * r;
+                            if (d0.X == 0f) nx = 0f;
+                            if (d0.X != 0f && nx >= -20f) continue;
+                            if (Buildable(map, nx, nz)) { d.X = nx; d.Z = nz; found = true; }
+                        }
+                }
+                half.Add(d);
+            }
+            // Giacimenti in più, generati
+            uint rng = _autoSeed * 2654435761u + 12345u;
+            Func<float> next = () => { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng & 0xFFFFFF) / 16777216f; };
+            float sx = -Math.Abs(startX);
+            Func<float, float, bool> free = (x, z) =>
+            {
+                foreach (var e in half)
+                {
+                    float dx = e.X - x, dz = e.Z - z, mx = -e.X - x;
+                    if (dx * dx + dz * dz < _autoSpacing * _autoSpacing || mx * mx + dz * dz < _autoSpacing * _autoSpacing) return false;
+                }
+                float bx = x - sx, bz = z - startZ;
+                return bx * bx + bz * bz > 55f * 55f;
+            };
+            int added = 0, tries = 0;
+            while (added < _autoCount && tries++ < 20000)
+            {
+                float x, z;
+                if (added < 4)
+                {
+                    float ang = next() * 6.2831853f, rad = 60f + next() * 50f;
+                    x = sx + (float)Math.Cos(ang) * rad; z = startZ + (float)Math.Sin(ang) * rad;
+                }
+                else
+                {
+                    x = -(36f + next() * (map.Half - 36f - 40f)); z = (next() * 2f - 1f) * (map.Half - 40f);
+                }
+                if (x > -36f || !Buildable(map, x, z) || !free(x, z)) continue;
+                half.Add(new MapDeposit { Kind = added % 2 == 0 ? DepositKind.Oro : DepositKind.Legno, X = x, Z = z });
+                added++;
+            }
+
             var deps = new List<MapDeposit>();
-            foreach (var d in _deposits)
+            foreach (var d in half)
             {
                 deps.Add(d);
                 if (d.X != 0f) deps.Add(new MapDeposit { Kind = d.Kind, X = -d.X, Z = d.Z });

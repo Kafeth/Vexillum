@@ -29,18 +29,18 @@ La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: 
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Scudieri | 2 | 200 | 85 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0015 |
-| Lancieri feudali | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0015 |
-| Arcieri feudali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0015 |
-| Cavalieri del Grifone | 3 | 80 | 160 | 18 / 1.4 | — | 8.8 m/s | 160 / 0 / 102 | 30 s | 0.0052 |
-| Cavalieri corazzati | 4 | 60 | 260 | 26 / 1.4 | — | 7.6 m/s | 220 / 0 / 200 | 40 s | 0.006 |
-| Arieti dell'Ordine | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.004 |
-| Mangani dell'Ordine | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.004 |
-| Baliste dell'Ordine | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.004 |
-| Fanti di scorta | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0012 |
-| Balestrieri del Grifone | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0015 |
-| Cavalleggeri dell'Ordine | 2 | 100 | 100 | 12 / 1.3 | — | 10.45 m/s | 120 / 0 / 51 | 22 s | 0.0039 |
-| Arcieri a cavallo dell'Ordine | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 9.35 m/s | 110 / 100 / 68 | 28 s | 0.0039 |
+| Scudieri | 2 | 200 | 85 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
+| Lancieri feudali | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
+| Arcieri feudali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
+| Cavalieri del Grifone | 3 | 80 | 160 | 18 / 1.4 | — | 8.8 m/s | 160 / 0 / 102 | 30 s | 0.0156 |
+| Cavalieri corazzati | 4 | 60 | 260 | 26 / 1.4 | — | 7.6 m/s | 220 / 0 / 200 | 40 s | 0.018 |
+| Arieti dell'Ordine | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
+| Mangani dell'Ordine | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
+| Baliste dell'Ordine | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
+| Fanti di scorta | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
+| Balestrieri del Grifone | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
+| Cavalleggeri dell'Ordine | 2 | 100 | 100 | 12 / 1.3 | — | 10.45 m/s | 120 / 0 / 51 | 22 s | 0.0117 |
+| Arcieri a cavallo dell'Ordine | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 9.35 m/s | 110 / 100 / 68 | 28 s | 0.0117 |
 
 Schede:
 
@@ -63,18 +63,18 @@ Schede:
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanti della Lega | 2 | 240 | 120 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 16 s | 0.0015 |
-| Picchieri comunali | 2 | 240 | 108 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 16 s | 0.0015 |
-| Arcieri comunali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 18 s | 0.0015 |
-| Cavalieri cittadini | 3 | 80 | 160 | 14.4 / 1.4 | — | 8 m/s | 192 / 0 / 144 | 24 s | 0.004 |
-| Guardia del Carroccio | 4 | 240 | 140 | 15 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 32 s | 0.002 |
-| Arieti comunali | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 22 s | 0.004 |
-| Mangani comunali | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 27 s | 0.004 |
-| Baliste comunali | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 24 s | 0.004 |
-| Milizia cittadina | 1 | 216 | 84 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 13 s | 0.0012 |
-| Balestrieri comunali | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 19 s | 0.0015 |
-| Cavalleggeri cittadini | 2 | 100 | 100 | 9.6 / 1.3 | — | 9.5 m/s | 144 / 0 / 72 | 18 s | 0.003 |
-| Arcieri a cavallo comunali | 3 | 90 | 80 | 4.8 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 132 / 120 / 96 | 22 s | 0.003 |
+| Fanti della Lega | 2 | 240 | 120 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 16 s | 0.0045 |
+| Picchieri comunali | 2 | 240 | 108 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 16 s | 0.0045 |
+| Arcieri comunali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 18 s | 0.0045 |
+| Cavalieri cittadini | 3 | 80 | 160 | 14.4 / 1.4 | — | 8 m/s | 192 / 0 / 144 | 24 s | 0.012 |
+| Guardia del Carroccio | 4 | 240 | 140 | 15 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 32 s | 0.006 |
+| Arieti comunali | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 22 s | 0.012 |
+| Mangani comunali | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 27 s | 0.012 |
+| Baliste comunali | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 24 s | 0.012 |
+| Milizia cittadina | 1 | 216 | 84 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 13 s | 0.0036 |
+| Balestrieri comunali | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 19 s | 0.0045 |
+| Cavalleggeri cittadini | 2 | 100 | 100 | 9.6 / 1.3 | — | 9.5 m/s | 144 / 0 / 72 | 18 s | 0.009 |
+| Arcieri a cavallo comunali | 3 | 90 | 80 | 4.8 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 132 / 120 / 96 | 22 s | 0.009 |
 
 Schede:
 
@@ -99,18 +99,18 @@ Economia: legno ×1.2.
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Guerrieri del clan | 2 | 200 | 100 | 10.8 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0015 |
-| Lance di frassino | 2 | 200 | 90 | 9 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0015 |
-| Arcieri lunghi | 1 | 188 | 70 | 5 / 1.4 | 9 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0015 |
-| Cacciatori a cavallo | 3 | 80 | 128 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.004 |
-| Veterani dell'arco | 4 | 180 | 85 | 8 / 1.4 | 13 a 125 m / 2.4 | 3.4 m/s | 200 / 180 / 40 | 40 s | 0.002 |
-| Arieti del clan | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.004 |
-| Mangani del clan | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.004 |
-| Baliste del clan | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.004 |
-| Esploratori del clan | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0012 |
-| Balestrieri del clan | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0015 |
-| Cavalleggeri del clan | 2 | 100 | 80 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.003 |
-| Arcieri a cavallo del clan | 3 | 112 | 80 | 6 / 1.4 | 8 a 88 m / 2.61 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.003 |
+| Guerrieri del clan | 2 | 200 | 100 | 10.8 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
+| Lance di frassino | 2 | 200 | 90 | 9 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
+| Arcieri lunghi | 1 | 188 | 70 | 5 / 1.4 | 9 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
+| Cacciatori a cavallo | 3 | 80 | 128 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.012 |
+| Veterani dell'arco | 4 | 180 | 85 | 8 / 1.4 | 13 a 125 m / 2.4 | 3.4 m/s | 200 / 180 / 40 | 40 s | 0.006 |
+| Arieti del clan | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
+| Mangani del clan | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
+| Baliste del clan | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
+| Esploratori del clan | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
+| Balestrieri del clan | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
+| Cavalleggeri del clan | 2 | 100 | 80 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.009 |
+| Arcieri a cavallo del clan | 3 | 112 | 80 | 6 / 1.4 | 8 a 88 m / 2.61 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.009 |
 
 Schede:
 
@@ -135,18 +135,18 @@ Economia: cibo ×1.15; legno ×1.15; oro ×1.15; mantenimento ×0.85.
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanteria regia | 2 | 200 | 100 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0015 |
-| Picchieri regi | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0015 |
-| Arcieri regi | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0015 |
-| Cavalleria regia | 3 | 80 | 160 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.004 |
-| Compagnia d'arme | 4 | 200 | 135 | 15 / 1.3 | — | 3.1 m/s | 210 / 50 / 160 | 40 s | 0.002 |
-| Arieti regi | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.004 |
-| Mangani regi | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.004 |
-| Baliste regi | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.004 |
-| Fanteria leggera regia | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0012 |
-| Balestrieri regi | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0015 |
-| Cavalleria leggera regia | 2 | 100 | 100 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.003 |
-| Arcieri a cavallo regi | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.003 |
+| Fanteria regia | 2 | 200 | 100 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
+| Picchieri regi | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
+| Arcieri regi | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
+| Cavalleria regia | 3 | 80 | 160 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.012 |
+| Compagnia d'arme | 4 | 200 | 135 | 15 / 1.3 | — | 3.1 m/s | 210 / 50 / 160 | 40 s | 0.006 |
+| Arieti regi | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
+| Mangani regi | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
+| Baliste regi | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
+| Fanteria leggera regia | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
+| Balestrieri regi | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
+| Cavalleria leggera regia | 2 | 100 | 100 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.009 |
+| Arcieri a cavallo regi | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.009 |
 
 Schede:
 
@@ -177,10 +177,10 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
 |---|---|---|---|---|
-| municipio | 20000 | — | — | base 2 cibo, 1.5 legno, 1.5 oro al secondo; addestra e evolve |
-| fattoria | 800 | 60 legno | 15 s | 1.5 cibo/s |
-| segheria | 1500 | 80 legno | 20 s | 1.2 legno/s (su un giacimento di legno) |
-| miniera | 1500 | 100 legno | 20 s | 1 oro/s (su un giacimento d'oro) |
+| municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra e evolve |
+| fattoria | 800 | 60 legno | 15 s | 1 cibo/s |
+| segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
+| miniera | 1500 | 100 legno | 20 s | 0.35 oro/s (su un giacimento d'oro) |
 | torre | 1800 | 120 legno + 40 oro | 25 s | tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m |
 | muro | 3000 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
@@ -202,6 +202,6 @@ Linee: Armi da mischia, Armi da tiro, Armatura della fanteria, Armatura della ca
 
 | Livello | Municipio | Costo | Durata | Resa |
 |---|---|---|---|---|
-| 2 | tier 2 | 200 legno + 120 oro | 30 s | ×2.2 (segheria 2.64 legno/s, miniera 2.2 oro/s) |
-| 3 | tier 3 | 500 legno + 400 oro | 60 s | ×4 (segheria 4.8 legno/s, miniera 4 oro/s) |
+| 2 | tier 2 | 200 legno + 120 oro | 30 s | ×2.2 (segheria 0.99 legno/s, miniera 0.77 oro/s) |
+| 3 | tier 3 | 500 legno + 400 oro | 60 s | ×4 (segheria 1.8 legno/s, miniera 1.4 oro/s) |
 

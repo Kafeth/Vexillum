@@ -64,7 +64,7 @@ namespace VexillumTool
                     var st = civ.Stats((UnitClass)c);
                     string melee = F(st.MeleeDamage) + " / " + F(st.MeleeInterval);
                     string ranged = st.RangedDamage > 0f ? F(st.RangedDamage) + " a " + F(st.RangedRange, "0") + " m / " + F(st.RangedInterval) : "—";
-                    sb.AppendLine($"| {civ.UnitName((UnitClass)c)} | {st.Tier} | {st.RegimentSize} | {F(st.Health, "0")} | {melee} | {ranged} | {F(st.Speed)} m/s | {F(st.CostFood, "0")} / {F(st.CostWood, "0")} / {F(st.CostGold, "0")} | {F(st.RecruitTime, "0")} s | {F(st.UpkeepFood, "0.####")} |");
+                    sb.AppendLine($"| {civ.UnitName((UnitClass)c)} | {st.Tier} | {st.RegimentSize} | {F(st.Health, "0")} | {melee} | {ranged} | {F(st.Speed)} m/s | {F(st.CostFood, "0")} / {F(st.CostWood, "0")} / {F(st.CostGold, "0")} | {F(st.RecruitTime, "0")} s | {F(st.UpkeepFood * GameRules.UpkeepScale, "0.####")} |");
                 }
                 sb.AppendLine();
                 sb.AppendLine("Schede:");

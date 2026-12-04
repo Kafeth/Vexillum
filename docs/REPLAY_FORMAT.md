@@ -45,7 +45,7 @@ Lo scrittore chiude un segmento ogni `segmentSeconds` (10 s) e lo scrive subito:
   "regimentModes": ["fermo", "marcia", "combattimento"],
   "buildingKinds": ["Municipio", "Fattoria", "Segheria", "Miniera"],
   "map": {
-    "id": "valle-del-falco", "name": "Valle del Falco", "size": 1400, "grid": 140, "mountainHeight": 45,
+    "id": "valle-del-falco", "name": "Valle del Falco", "size": 1000, "grid": 100, "mountainHeight": 45,
     "heights": "<base64 di grid×grid valori i16 little-endian in decimetri, righe da z crescente, colonne da x crescente>",
     "deposits": [ { "kind": "legno", "x": -610.0, "z": 110.0 } ],
     "starts": [ { "team": 0, "x": -540.0, "z": 0.0 }, { "team": 1, "x": 540.0, "z": 0.0 } ]
