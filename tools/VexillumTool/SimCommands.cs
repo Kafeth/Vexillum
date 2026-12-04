@@ -55,7 +55,7 @@ namespace VexillumTool
             for (int t = 0; t < 2; t++)
             {
                 var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");
-                for (int k = 1; k < 8; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
+                for (int k = 1; k < 10; k++) if (res.BuildingsBuilt[t, k] > 0) sb.Append($" {GameRules.BuildingName((BuildingKind)k)} {res.BuildingsBuilt[t, k]}");
                 sb.Append(" | potenz."); for (int u = 0; u < GameRules.UpgradeLines; u++) sb.Append(" " + res.Upgrades[t, u]);
                 sb.Append(" | reggimenti");
                 for (int c = 0; c < UnitClasses.Count; c++) sb.Append($" {GameRules.ClassName((UnitClass)c)} {res.RegimentsRaised[t, c]}");
@@ -653,6 +653,35 @@ namespace VexillumTool
             SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.Arcieri) grp = x;
             check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.Arcieri] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+
+            // Granai: solo le fattorie attorno a un granaio (o al Municipio) producono cibo
+            {
+                var gm = Fresh();
+                var gt = gm.Teams[0];
+                gt.Wood = 5000f;
+                var back = Vec2.NormalizeSafe(gt.CapitalPos - gm.Teams[1].CapitalPos, new Vec2(-1f, 0f));
+                var rightv = Formation.Right(back);
+                check(gm.TryPlace(0, BuildingKind.Fattoria, gt.CapitalPos + back * 200f) == null, "granaio: una fattoria lontana da ogni granaio non si costruisce");
+                var g1 = gm.TryPlace(0, BuildingKind.Granaio, gt.CapitalPos + back * 90f + rightv * 20f);
+                check(g1 != null, "granaio: si costruisce vicino al Municipio");
+                if (g1 != null)
+                {
+                    for (int i = 0; i < 400 && !g1.Complete; i++) gm.Step();
+                    check(g1.Complete, "granaio: si completa");
+                    int placed = 0;
+                    for (int k = 0; k < 60; k++)
+                        if (gm.TryPlace(0, BuildingKind.Fattoria, g1.Pos + new Vec2((float)Math.Cos(k * 0.45f), (float)Math.Sin(k * 0.45f)) * (22f + (k % 3) * 11f)) != null) placed++;
+                    for (int i = 0; i < 600; i++) gm.Step();
+                    int serviG = 0, serviM = 0;
+                    foreach (var fb in gm.Buildings) if (fb.Team == 0 && fb.Kind == BuildingKind.Fattoria) { if (fb.Granary == g1) serviG++; else if (fb.Granary != null) serviM++; }
+                    check(serviG == GameRules.GranaryCapacity && serviM <= GameRules.GranaryCapacity && placed >= GameRules.GranaryCapacity, "granaio: serve al massimo " + GameRules.GranaryCapacity + " fattorie (granaio " + serviG + ", Municipio " + serviM + ")");
+                    float withG = gm.Teams[0].FoodRate;
+                    g1.Destroyed = true;
+                    for (int i = 0; i < 10; i++) gm.Step();
+                    float withoutG = gm.Teams[0].FoodRate;
+                    check(withG - withoutG > 5f * GameRules.FarmFood * 0.9f, "granaio: senza granaio le fattorie attorno non producono (cibo/s " + withG.ToString("F2") + " → " + withoutG.ToString("F2") + ")");
+                }
+            }
 
             // Le unità compaiono una alla volta: nessun reggimento cresce di colpo
             {

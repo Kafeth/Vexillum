@@ -43,6 +43,14 @@ namespace Vexillum.Core.Sim
                 foreach (var b in Buildings)
                     if (b.Team == team && b.Kind == BuildingKind.Fattoria) farms++;
                 if (farms >= GameRules.MaxFarms) return false;
+                if (!HasFarmSlot(team, pos)) return false;
+            }
+            else if (kind == BuildingKind.Granaio)
+            {
+                int granaries = 0;
+                foreach (var b in Buildings)
+                    if (b.Team == team && b.Kind == BuildingKind.Granaio && !b.Destroyed) granaries++;
+                if (granaries >= GameRules.MaxGranaries) return false;
             }
             if (Teams[team].Tier < GameRules.BuildingTier(kind)) return false;
 
@@ -63,6 +71,50 @@ namespace Vexillum.Core.Sim
                 if (Vec2.Distance(b.Pos, pos) < need) return false;
             }
             return true;
+        }
+
+        static bool IsGranaryBuilding(SimBuilding b) { return !b.Destroyed && (b.Kind == BuildingKind.Municipio || b.Kind == BuildingKind.Granaio); }
+
+        /// <summary>Fattorie (anche in costruzione) della squadra entro il raggio di un granaio.</summary>
+        int FarmsInReach(int team, SimBuilding g)
+        {
+            int n = 0;
+            float r2 = GameRules.GranaryReach * GameRules.GranaryReach;
+            foreach (var f in Buildings)
+                if (f.Team == team && f.Kind == BuildingKind.Fattoria && !f.Destroyed && Vec2.DistanceSq(f.Pos, g.Pos) <= r2) n++;
+            return n;
+        }
+
+        /// <summary>Esiste un granaio (Municipio compreso, anche in costruzione) con un posto libero a portata di <paramref name="pos"/>?</summary>
+        public bool HasFarmSlot(int team, Vec2 pos)
+        {
+            float r2 = GameRules.GranaryReach * GameRules.GranaryReach;
+            foreach (var g in Buildings)
+                if (g.Team == team && IsGranaryBuilding(g) && Vec2.DistanceSq(g.Pos, pos) <= r2 && FarmsInReach(team, g) < GameRules.GranaryCapacity) return true;
+            return false;
+        }
+
+        /// <summary>Assegna ogni fattoria completa al granaio completo più vicino con posti liberi: solo le assegnate producono cibo.</summary>
+        void AssignFarms(int team)
+        {
+            var slots = new Dictionary<SimBuilding, int>();
+            foreach (var g in Buildings)
+                if (g.Team == team && IsGranaryBuilding(g) && g.Complete) slots[g] = 0;
+            float r2 = GameRules.GranaryReach * GameRules.GranaryReach;
+            foreach (var f in Buildings)
+            {
+                if (f.Team != team || f.Kind != BuildingKind.Fattoria) continue;
+                f.Granary = null;
+                if (f.Destroyed || !f.Complete) continue;
+                SimBuilding best = null; float bd = float.MaxValue;
+                foreach (var kv in slots)
+                {
+                    if (kv.Value >= GameRules.GranaryCapacity) continue;
+                    float d = Vec2.DistanceSq(kv.Key.Pos, f.Pos);
+                    if (d <= r2 && d < bd) { bd = d; best = kv.Key; }
+                }
+                if (best != null) { f.Granary = best; slots[best]++; }
+            }
         }
 
         /// <summary>Piazza un edificio pagando il legno. Parte da un terzo dei punti vita e avanza solo con un cantiere servito.</summary>
@@ -286,12 +338,13 @@ namespace Vexillum.Core.Sim
                 bool townAlive = !td.Municipio.Destroyed;
                 float pf = 0f, pw = 0f, pg = 0f;
                 if (townAlive) { pf += GameRules.TownFood; pw += GameRules.TownWood; pg += GameRules.TownGold; }
+                AssignFarms(t);
                 foreach (var b in Buildings)
                 {
                     if (b.Team != t || !b.Complete) continue;
                     switch (b.Kind)
                     {
-                        case BuildingKind.Fattoria: pf += GameRules.FarmFood; break;
+                        case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood; break;
                         case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level); break;
                         case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level); break;
                     }

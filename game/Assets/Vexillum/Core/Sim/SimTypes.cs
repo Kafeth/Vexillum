@@ -92,6 +92,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Indice del giacimento occupato (estrattori), -1 altrimenti.</summary>
         public int Deposit = -1;
         public bool Destroyed;
+        /// <summary>Fattoria: granaio (o Municipio) che la serve; null = non produce cibo.</summary>
+        public SimBuilding Granary;
         /// <summary>Secondi alla prossima raffica (torri e castelli).</summary>
         public float FireTimer;
         /// <summary>Livello dell'estrattore (1–3) e miglioramento in corso (secondi rimasti e livello di arrivo, 0 = nessuno).</summary>
@@ -167,9 +169,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
         public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
-        public int[,] Buildings = new int[2, 9];
+        public int[,] Buildings = new int[2, 10];
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
-        public int[,] BuildingsBuilt = new int[2, 9];
+        public int[,] BuildingsBuilt = new int[2, 10];
         /// <summary>Punti vita residui del Municipio (0..1).</summary>
         public float[] MunicipioHp = new float[2];
         public int[] FinalTier = new int[2];

@@ -23,6 +23,8 @@ namespace Vexillum.Core
         Fabbro = 7,
         /// <summary>Caserma: centro di addestramento di unità singole, con coda e autoproduzione proprie.</summary>
         Caserma = 8,
+        /// <summary>Granaio: solo le fattorie entro il suo raggio (fino a un massimo) producono cibo; il Municipio conta come granaio.</summary>
+        Granaio = 9,
     }
 
     /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
@@ -55,6 +57,10 @@ namespace Vexillum.Core
         public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.35f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
         public const int MaxFarms = 24;
+        /// <summary>Granai: una fattoria produce cibo solo se è entro <see cref="GranaryReach"/> da un granaio completo (il Municipio conta come granaio) che ne serve al massimo <see cref="GranaryCapacity"/>.</summary>
+        public const float GranaryReach = 55f;
+        public const int GranaryCapacity = 6, MaxGranaries = 5;
+        public const float GranaryHp = 2500f, GranaryRadius = 7f;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
         public const float BuildingSpacing = 11f;
         /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
@@ -238,6 +244,7 @@ namespace Vexillum.Core
                 case BuildingKind.Muro: wood = 30f; seconds = 6f; break;
                 case BuildingKind.Fabbro: wood = 150f; gold = 50f; seconds = 30f; break;
                 case BuildingKind.Caserma: wood = 150f; gold = 0f; seconds = 30f; break;
+                case BuildingKind.Granaio: wood = 120f; gold = 0f; seconds = 25f; break;
                 default: BuildingCost(k, out wood, out seconds); break;
             }
         }
@@ -251,6 +258,7 @@ namespace Vexillum.Core
                 case BuildingKind.Muro: return MuroHp;
                 case BuildingKind.Fabbro: return FabbroHp;
                 case BuildingKind.Caserma: return CasermaHp;
+                case BuildingKind.Granaio: return GranaryHp;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;
@@ -268,6 +276,7 @@ namespace Vexillum.Core
                 case BuildingKind.Muro: return MuroRadius;
                 case BuildingKind.Fabbro: return FabbroRadius;
                 case BuildingKind.Caserma: return CasermaRadius;
+                case BuildingKind.Granaio: return GranaryRadius;
                 default: return BuildingRadius;
             }
         }
@@ -296,6 +305,7 @@ namespace Vexillum.Core
                 case BuildingKind.Muro: return "muro";
                 case BuildingKind.Fabbro: return "fabbro";
                 case BuildingKind.Caserma: return "caserma";
+                case BuildingKind.Granaio: return "granaio";
                 default: return "miniera";
             }
         }

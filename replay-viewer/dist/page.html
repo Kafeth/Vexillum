@@ -178,7 +178,7 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
   <span id="file-name" hidden></span>
 </footer>
 
-<script>window.VEXILLUM_AUTOLOAD = "sample"; window.VEXILLUM_SAMPLES = [{"base":"ia/tre-strade-difficile-aldria-media-comuni","label":"Tre Strade: Aldria (Difficile) contro Comuni (Media)"},{"base":"ia/tre-strade-media-selvascura-comuni","label":"Tre Strade: Selvascura contro Comuni (Media)"},{"base":"ia/altopiano-difficile-comuni-grifone","label":"Altopiano: Comuni (Difficile) contro Grifone (Media)"},{"base":"ia/anello-media-aldria-grifone","label":"L Anello: Aldria contro Grifone (Media)"},{"base":"ia/rocce-media-aldria-comuni","label":"Rocce Sparse: Aldria contro Comuni (Media)"}];</script>
+<script>window.VEXILLUM_AUTOLOAD = "sample";</script>
 <script>
 /*
  * Lettore del formato replay Vexillum (.vxr), versione 3 — docs/REPLAY_FORMAT.md.
@@ -437,8 +437,8 @@ body.drop .stage::after { content: "Rilascia il file .vxr"; position: absolute; 
     return u && typeof u === 'object' ? u : null;
   }
   function teamName(t) { return t === NO_TEAM || !S.teams[t] ? 'nessuno' : S.teams[t].name; }
-  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro', 'Caserma'];
-  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H', 'C'];
+  const BUILDING_NAME = ['Municipio', 'Fattoria', 'Segheria', 'Miniera', 'Torre', 'Castello', 'Muro', 'Fabbro', 'Caserma', 'Granaio'];
+  const BUILDING_GLYPH = ['♛', 'F', 'L', 'O', 'T', '♜', '', 'H', 'C', 'G'];
   const regimentNames = new Map(); // id → { team, cls }
   function regimentLabel(id) {
     const r = regimentNames.get(id);

@@ -109,14 +109,15 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
             sb.AppendLine("|---|---|---|---|---|");
-            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma })
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma, BuildingKind.Granaio })
             {
                 string cost = "—", time = "—", prod;
                 if (k != BuildingKind.Municipio) { GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs); cost = F(wood, "0") + " legno" + (gold > 0f ? " + " + F(gold, "0") + " oro" : "") + (GameRules.BuildingTier(k) > 1 ? " (tier " + GameRules.BuildingTier(k) + ")" : ""); time = F(secs, "0") + " s"; }
                 switch (k)
                 {
                     case BuildingKind.Municipio: prod = $"base {F(GameRules.TownFood)} cibo, {F(GameRules.TownWood)} legno, {F(GameRules.TownGold)} oro al secondo; addestra e evolve"; break;
-                    case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s"; break;
+                    case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s, solo se entro " + F(GameRules.GranaryReach, "0") + " m da un granaio o dal Municipio che ne serve al massimo " + GameRules.GranaryCapacity; break;
+                    case BuildingKind.Granaio: prod = "centro del cibo: serve fino a " + GameRules.GranaryCapacity + " fattorie entro " + F(GameRules.GranaryReach, "0") + " m (massimo " + GameRules.MaxGranaries + " granai)"; break;
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
                     case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
                     case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;

@@ -724,22 +724,52 @@ namespace Vexillum.Core.Sim
                 PlaceFarm(team, td);
         }
 
-        /// <summary>Una fattoria nel primo posto libero dietro al Municipio.</summary>
+        /// <summary>Una fattoria vicino a un granaio con un posto libero; se non ce n'è, prima un granaio nuovo (Municipio e granai sono i centri del cibo).</summary>
         bool PlaceFarm(int team, SimTeam td)
         {
             var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
-            float baseAngle = (float)Math.Atan2(-toEnemy.Y, -toEnemy.X); // dietro al Municipio
-            for (int ring = 0; ring < 5; ring++)
+            float baseAngle = (float)Math.Atan2(-toEnemy.Y, -toEnemy.X); // lontano dal nemico
+            var centers = new List<SimBuilding>();
+            foreach (var g in Buildings) if (g.Team == team && IsGranaryBuilding(g)) centers.Add(g);
+            foreach (var g in centers)
             {
-                float rad = 30f + ring * 11f;
-                for (int k = 0; k < 16; k++)
+                if (FarmsInReach(team, g) >= GameRules.GranaryCapacity) continue;
+                for (int ring = 0; ring < 4; ring++)
                 {
-                    float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * (0.9f / Math.Max(1f, rad / 30f) * 0.45f);
-                    var p = td.CapitalPos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
-                    if (TryPlace(team, BuildingKind.Fattoria, p) != null) return true;
+                    float rad = 24f + ring * 9f;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * 0.30f;
+                        var p = g.Pos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
+                        if (TryPlace(team, BuildingKind.Fattoria, p) != null) return true;
+                    }
                 }
             }
-            return false;
+            // Nessun posto libero: serve un granaio nuovo, abbastanza vicino al Municipio da essere servito senza truppe
+            foreach (var g in Buildings) if (g.Team == team && g.Kind == BuildingKind.Granaio && !g.Destroyed && !g.Complete) return false;
+            GameRules.BuildingCostFull(BuildingKind.Granaio, out float gw, out float gg, out float gs);
+            if (td.Wood < gw + GameRules.FarmCostWood) return false;
+            Vec2 bestPos = Vec2.Zero; float bestScore = float.MinValue; bool found = false;
+            for (int k = 0; k < 16; k++)
+            {
+                float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * 0.45f;
+                for (float rad = 70f; rad <= 100f; rad += 15f)
+                {
+                    var p = td.CapitalPos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
+                    if (!CanPlace(team, BuildingKind.Granaio, p, out _)) continue;
+                    // Meglio dove tiene d'occhio i giacimenti della propria metà e lontano dal nemico
+                    float near = 400f;
+                    for (int i = 0; i < Map.Deposits.Length; i++)
+                    {
+                        var d = Map.Deposits[i];
+                        float dd = Vec2.Distance(new Vec2(d.X, d.Z), p);
+                        if (dd < near && Vec2.Distance(new Vec2(d.X, d.Z), td.CapitalPos) < Vec2.Distance(new Vec2(d.X, d.Z), Teams[1 - team].CapitalPos)) near = dd;
+                    }
+                    float score = -near + 0.2f * Vec2.Distance(p, Teams[1 - team].CapitalPos);
+                    if (score > bestScore) { bestScore = score; bestPos = p; found = true; }
+                }
+            }
+            return found && TryPlace(team, BuildingKind.Granaio, bestPos) != null;
         }
 
         /// <summary>Posizione valida più vicina a <paramref name="center"/> (anelli da minR a maxR); piazza l'edificio se trova posto e risorse.</summary>
