@@ -155,6 +155,7 @@ namespace Vexillum.Core.Sim
             {
                 res.SoldiersLeft[t] = Teams[t].Soldiers;
                 res.FinalTier[t] = Teams[t].Tier;
+                res.Flanks[t] = _aiLaneCount[t];
             }
             for (int tt = 0; tt < 2; tt++) for (int u = 0; u < GameRules.UpgradeLines; u++) res.Upgrades[tt, u] = Teams[tt].Upgrade[u];
             foreach (var eb in _everBuilt)

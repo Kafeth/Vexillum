@@ -26,6 +26,20 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>Muove l'ancora verso <paramref name="goal"/> lungo un percorso che evita le zone impraticabili.</summary>
+        /// <summary>Riporta al loro posto (o sull'ancora, se il posto è su terreno impraticabile) i soldati del reggimento lontani oltre 40 m dallo slot.</summary>
+        void RescueSoldiers(SimRegiment r)
+        {
+            for (int k = 0; k < _n; k++)
+            {
+                if (_reg[k] != r) continue;
+                var want = Formation.SlotPosition(r.Anchor, r.Facing, r.Columns, r.FormationSize, r.Spacing, _slot[k]);
+                if (Vec2.Distance(new Vec2(_px[k], _py[k]), want) <= 40f) continue;
+                if (Map.IsBlockedAt(want.X, want.Y)) want = r.Anchor;
+                if (Map.IsBlockedAt(want.X, want.Y)) continue;
+                _px[k] = want.X; _py[k] = want.Y;
+            }
+        }
+
         void StepAnchor(SimRegiment r, Vec2 goal, float speed, float dt)
         {
             r.PathTimer -= dt;
@@ -239,6 +253,12 @@ namespace Vexillum.Core.Sim
                 // Movimento dell'ancora lungo il percorso; non si allontana troppo dai soldati
                 float lag = Vec2.Distance(r.Anchor, r.Centroid);
                 bool waitForTroops = lag > 10f && r.Mode != RegimentMode.Combattimento;
+                // Anti-stallo: soldati incastrati dietro un ostacolo non devono fermare per sempre l'ancora. Dopo 6 s l'ancora riparte (fino a 60 m di ritardo);
+                // se il ritardo resta oltre 40 m per 15 s i soldati lontani dal loro posto vengono riportati sull'ancora.
+                if (waitForTroops) r.WaitTimer += dt; else r.WaitTimer = 0f;
+                if (waitForTroops && r.WaitTimer > 6f && lag < 60f) waitForTroops = false;
+                if (lag > 40f && r.Mode != RegimentMode.Combattimento) r.StuckTimer += dt; else r.StuckTimer = 0f;
+                if (r.StuckTimer > 15f) { RescueSoldiers(r); r.StuckTimer = 0f; }
                 if (steer && !waitForTroops)
                 {
                     if (r.Mode == RegimentMode.Combattimento)

@@ -13,6 +13,9 @@ namespace Vexillum.Core
         public const string ValleDelFalco = "valle-del-falco";
         public const string PassoDelCorvo = "passo-del-corvo";
         public const string Altopiano = "altopiano";
+        public const string TreStrade = "tre-strade";
+        public const string Anello = "anello";
+        public const string RocceSparse = "rocce-sparse";
 
         static TerrainMap[] _all;
 
@@ -20,7 +23,7 @@ namespace Vexillum.Core
         {
             get
             {
-                if (_all == null) _all = new[] { BuildValle(), BuildPasso(), BuildAltopiano() };
+                if (_all == null) _all = new[] { BuildValle(), BuildPasso(), BuildAltopiano(), BuildTreStrade(), BuildAnello(), BuildRocceSparse() };
                 return _all;
             }
         }
@@ -129,6 +132,103 @@ namespace Vexillum.Core
             b.AutoDeposits(13, 55f, 37u);
             return b.Build(Altopiano, "Altopiano",
                 "Basi in conca e un altopiano centrale con l'oro migliore, raggiungibile da rampe ripide.",
+                1000f, 100, -380f, 0f);
+        }
+
+        /// <summary>
+        /// Tre Strade: due lunghe creste parallele all'asse dividono la mappa in tre corsie (centrale, nord, sud), a loro volta divise da creste più esterne.
+        /// Le corsie comunicano agli estremi e in un valico centrale: si può spingere al centro, aggirare dai lati o fare il giro largo.
+        /// </summary>
+        static TerrainMap BuildTreStrade()
+        {
+            var b = new TerrainBuilder();
+            b.Mesa(-380f, 0f, 121f, 8f);
+            b.Ridge(-290f, -125f, -45f, -125f, 26f, 85f);
+            b.Ridge(-290f, 125f, -45f, 125f, 26f, 85f);
+            b.Ridge(-250f, -300f, -95f, -300f, 26f, 85f);
+            b.Ridge(-250f, 300f, -95f, 300f, 26f, 85f);
+            b.Hill(-150f, 0f, 55f, 12f);                          // altura nella corsia centrale
+            b.Hill(-170f, -215f, 50f, 14f);                       // alture nelle corsie intermedie
+            b.Hill(-170f, 215f, 50f, 14f);
+            b.Deposit(DepositKind.Legno, -310f, -60f);
+            b.Deposit(DepositKind.Legno, -310f, 60f);
+            b.Deposit(DepositKind.Oro, -200f, -70f);
+            b.Deposit(DepositKind.Oro, -200f, 70f);
+            b.Deposit(DepositKind.Oro, -170f, -215f);
+            b.Deposit(DepositKind.Oro, -170f, 215f);
+            b.Deposit(DepositKind.Legno, -170f, -410f);
+            b.Deposit(DepositKind.Legno, -170f, 410f);
+            b.Deposit(DepositKind.Legno, -60f, -215f);
+            b.Deposit(DepositKind.Legno, -60f, 215f);
+            b.AutoDeposits(15, 55f, 41u);
+            return b.Build(TreStrade, "Tre Strade",
+                "Corsie parallele separate da creste: al centro, ai lati o nel giro largo, con valichi che le collegano.",
+                1000f, 100, -380f, 0f);
+        }
+
+        /// <summary>
+        /// L'Anello: un massiccio impraticabile al centro e quattro pilastri attorno obbligano a girare: si passa a nord, a sud o negli spazi tra i pilastri.
+        /// Nessuna linea retta tra le basi; chi aggira può prendere alle spalle.
+        /// </summary>
+        static TerrainMap BuildAnello()
+        {
+            var b = new TerrainBuilder();
+            b.Mesa(-380f, 0f, 121f, 8f);
+            b.Hill(0f, 0f, 100f, 95f);                            // massiccio centrale
+            b.Hill(-175f, -170f, 45f, 85f);                       // pilastri
+            b.Hill(-175f, 170f, 45f, 85f);
+            b.Hill(-250f, 0f, 55f, 12f);                          // dosso davanti alla base
+            b.Mesa(-110f, -310f, 65f, 12f);                       // altopiani sugli archi nord e sud
+            b.Mesa(-110f, 310f, 65f, 12f);
+            b.Deposit(DepositKind.Legno, -310f, -80f);
+            b.Deposit(DepositKind.Legno, -310f, 80f);
+            b.Deposit(DepositKind.Oro, -250f, -130f);
+            b.Deposit(DepositKind.Oro, -250f, 130f);
+            b.Deposit(DepositKind.Oro, -110f, -310f);
+            b.Deposit(DepositKind.Oro, -110f, 310f);
+            b.Deposit(DepositKind.Legno, -120f, -110f);
+            b.Deposit(DepositKind.Legno, -120f, 110f);
+            b.AutoDeposits(17, 55f, 53u);
+            return b.Build(Anello, "L'Anello",
+                "Un massiccio centrale e quattro pilastri: si gira attorno, a nord, a sud o tra i pilastri. Non c'è una linea retta.",
+                1000f, 100, -380f, 0f);
+        }
+
+        /// <summary>
+        /// Rocce Sparse: un campo di pilastri impraticabili e qualche altopiano lascia molte strade strette e larghe che si incrociano:
+        /// imboscate, aggiramenti e molti punti in cui tenere la posizione.
+        /// </summary>
+        static TerrainMap BuildRocceSparse()
+        {
+            var b = new TerrainBuilder();
+            b.Mesa(-380f, 0f, 121f, 8f);
+            b.Hill(-300f, -170f, 34f, 80f);
+            b.Hill(-300f, 170f, 34f, 80f);
+            b.Hill(-230f, -65f, 30f, 80f);
+            b.Hill(-230f, 65f, 30f, 80f);
+            b.Hill(-160f, -235f, 38f, 80f);
+            b.Hill(-160f, 235f, 38f, 80f);
+            b.Hill(-140f, 0f, 32f, 80f);
+            b.Hill(-90f, -135f, 34f, 80f);
+            b.Hill(-90f, 135f, 34f, 80f);
+            b.Hill(-40f, -65f, 28f, 80f);
+            b.Hill(-40f, 65f, 28f, 80f);
+            b.Hill(-30f, -235f, 34f, 80f);
+            b.Hill(-30f, 235f, 34f, 80f);
+            b.Mesa(-200f, -350f, 70f, 12f);
+            b.Mesa(-200f, 350f, 70f, 12f);
+            b.Hill(-60f, 0f, 40f, 14f);
+            b.Deposit(DepositKind.Legno, -320f, -90f);
+            b.Deposit(DepositKind.Legno, -320f, 90f);
+            b.Deposit(DepositKind.Oro, -200f, -150f);
+            b.Deposit(DepositKind.Oro, -200f, 150f);
+            b.Deposit(DepositKind.Oro, -200f, -350f);
+            b.Deposit(DepositKind.Oro, -200f, 350f);
+            b.Deposit(DepositKind.Legno, -100f, -40f);
+            b.Deposit(DepositKind.Legno, -100f, 40f);
+            b.AutoDeposits(17, 55f, 67u);
+            return b.Build(RocceSparse, "Rocce Sparse",
+                "Un campo di pilastri impraticabili con molte strade che si incrociano: imboscate, aggiramenti, nessuna via obbligata.",
                 1000f, 100, -380f, 0f);
         }
     }

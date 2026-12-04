@@ -20,7 +20,7 @@ namespace VexillumTool
                 Console.WriteLine("  balance [--mode battle|campaign|both] [--games N] [--threads T] [--regiments N] [--save-dir D] [--csv F]");
                 Console.WriteLine("                               campagna di partite IA contro IA: tassi di vittoria per civiltà e per classe");
                 Console.WriteLine("  info <file.vxr>              riepilogo di un replay");
-                Console.WriteLine("  map [id]                     stampa in ASCII il rilievo di una mappa (valle-del-falco, passo-del-corvo, altopiano)");
+                Console.WriteLine("  map [id]                     stampa in ASCII il rilievo di una mappa (valle-del-falco, passo-del-corvo, altopiano, tre-strade, anello, rocce-sparse)");
                 return 1;
             }
             switch (args[0])

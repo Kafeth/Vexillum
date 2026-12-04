@@ -44,6 +44,12 @@ namespace Vexillum.Core.Sim
         readonly int[] _aiBoDone = new int[2];
         readonly float[] _aiBoSince = { -1f, -1f };
         readonly bool[] _aiBoActive = new bool[2];
+        // Corsia dell'ondata: punto intermedio scelto al lancio (può aggirare), con il tentativo precedente per variare
+        readonly bool[] _aiLaneOn = new bool[2];
+        readonly Vec2[] _aiLane = new Vec2[2];
+        readonly int[] _aiLastLane = { -1, -1 };
+        readonly float[] _aiLaneSince = new float[2];
+        readonly int[] _aiLaneCount = new int[2];
         readonly List<int>[] _aiRanked = { new List<int>(), new List<int>() };
 
         /// <summary>
@@ -134,6 +140,7 @@ namespace Vexillum.Core.Sim
                             float slow = float.MaxValue;
                             foreach (var r in own) { _aiWaveSet[t].Add(r.Id); if (r.St.Speed < slow) slow = r.St.Speed; }
                             _aiWaveSpeed[t] = slow;
+                            ChooseLane(t, stage, total);
                         }
                     }
                     else
@@ -141,10 +148,20 @@ namespace Vexillum.Core.Sim
                         // L'ondata finisce quando i reggimenti impegnati sono ridotti sotto il 35% della forza di partenza
                         float committed = 0f;
                         foreach (var r in own) if (_aiWaveSet[t].Contains(r.Id)) committed += r.Alive;
-                        if (committed < 0.35f * _aiWaveSize[t]) { _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
+                        if (committed < 0.35f * _aiWaveSize[t]) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
                 }
+
+                // Corsia: l'ondata marcia prima al punto intermedio; è raggiunto quando il grosso dei reggimenti impegnati è entro 70 m
+                if (_aiLaneOn[t] && tg == -2)
+                {
+                    float near = 0f, tot = 0f;
+                    foreach (var r in own)
+                        if (_aiWaveSet[t].Contains(r.Id)) { tot += r.Alive; if (Vec2.Distance(r.Centroid, _aiLane[t]) < 70f) near += r.Alive; }
+                    if ((tot > 0f && near >= 0.5f * tot) || Time - _aiLaneSince[t] > 400f) _aiLaneOn[t] = false;
+                }
+                if (tg != -2) _aiLaneOn[t] = false;
 
                 // 3) Ordini ai reggimenti liberi
                 int lineIndex = 0, freeIdx = 0;
@@ -177,6 +194,13 @@ namespace Vexillum.Core.Sim
                         if (Map.IsBlockedAt(st2.X, st2.Y)) st2 = stage;
                         if (Vec2.Distance(st2, r.Anchor) > 25f && !(r.Order.Active && Vec2.Distance(r.Order.Destination, st2) < 8f))
                             r.Order = new SimOrder { Active = true, Destination = st2 };
+                        continue;
+                    }
+                    // Marcia sulla corsia scelta (anche gli arieti): niente bersagli finché non è raggiunta
+                    if (tg == -2 && _aiLaneOn[t] && launch && _aiWaveSet[t].Contains(r.Id))
+                    {
+                        if (!(r.Order.Active && Vec2.Distance(r.Order.Destination, _aiLane[t]) < 8f && r.Order.Target == null && r.Order.TargetBuilding == null))
+                            r.Order = new SimOrder { Active = true, Destination = _aiLane[t], SpeedLimit = _aiWaveSpeed[t] };
                         continue;
                     }
                     var rApproach = Vec2.NormalizeSafe(depPos - r.Centroid, approach);
@@ -245,6 +269,56 @@ namespace Vexillum.Core.Sim
                     if (Vec2.Distance(dest, r.Anchor) < 8f) continue;
                     r.Order = new SimOrder { Active = true, Destination = dest, HasFacing = true, FinalFacing = rApproach };
                 }
+            }
+        }
+
+        static float PathLength(List<Vec2> path, Vec2 from)
+        {
+            float len = 0f; var cur = from;
+            foreach (var p in path) { len += Vec2.Distance(cur, p); cur = p; }
+            return len;
+        }
+
+        /// <summary>
+        /// Sceglie la corsia dell'ondata: punti a distanze laterali diverse dalla linea tra il punto di raccolta e il Municipio nemico, scartando quelli
+        /// irraggiungibili o che allungano il percorso oltre 1,7 volte. Costo: lunghezza relativa, forze nemiche note vicino al punto e, per variare,
+        /// una penalità se è la stessa corsia dell'ondata precedente. Il centro (percorso diretto) è una delle scelte.
+        /// </summary>
+        void ChooseLane(int t, Vec2 stage, float ownTotal)
+        {
+            _aiLaneOn[t] = false;
+            var enemyCap = Teams[1 - t].CapitalPos;
+            var nav = NavFor[t];
+            var direct = nav.FindPath(stage, enemyCap);
+            float directLen = Math.Max(50f, PathLength(direct, stage));
+            var line = Vec2.NormalizeSafe(enemyCap - stage, new Vec2(1f, 0f));
+            var perp = Formation.Right(line);
+            // Candidati: il percorso diretto (indice 0) e punti a frazioni 0,4 e 0,6 della linea con scarti laterali diversi
+            var cands = new List<Vec2> { stage + (enemyCap - stage) * 0.5f };
+            float[] fr = { 0.4f, 0.6f };
+            float[] lat = { -330f, -220f, -110f, 110f, 220f, 330f };
+            foreach (var f in fr) foreach (var l in lat) cands.Add(stage + (enemyCap - stage) * f + perp * l);
+            int best = -1; float bestCost = float.MaxValue; Vec2 bestP = Vec2.Zero;
+            for (int k = 0; k < cands.Count; k++)
+            {
+                var p = cands[k];
+                if (Map.IsBlockedAt(p.X, p.Y)) continue;
+                var a = nav.FindPath(stage, p); var b = nav.FindPath(p, enemyCap);
+                if (a.Count == 0 || b.Count == 0) continue;
+                if (Vec2.Distance(a[a.Count - 1], p) > 30f || Vec2.Distance(b[b.Count - 1], enemyCap) > 30f) continue;
+                float len = PathLength(a, stage) + PathLength(b, p);
+                float ratio = len / directLen;
+                if (ratio > 2.4f) continue;
+                // Costo: allungamento (poco pesante, per poter variare) e forze nemiche note vicino al punto; la corsia usata l'ultima volta costa di più
+                float cost = (ratio - 1f) * 40f + IntelForce(t, p, 150f) / Math.Max(1f, ownTotal) * 80f;
+                if (k == 0) cost += (_aiLastLane[t] == 0 ? 45f : 0f);
+                else if (_aiLastLane[t] > 0 && Vec2.Distance(p, _aiLane[t]) < 90f) cost += 45f;
+                if (cost < bestCost) { bestCost = cost; best = k; bestP = p; }
+            }
+            _aiLastLane[t] = best;
+            if (best > 0)
+            {
+                _aiLaneOn[t] = true; _aiLane[t] = bestP; _aiLaneSince[t] = Time; _aiLaneCount[t]++;
             }
         }
 

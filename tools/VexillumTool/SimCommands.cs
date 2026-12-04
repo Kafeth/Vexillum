@@ -50,7 +50,7 @@ namespace VexillumTool
             };
             Verbose = Flag(args, "--log");
             var res = RunRecorded(settings, output);
-            Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}");
+            Console.WriteLine($"Vincitore: {(res.Winner < 0 ? "nessuno" : res.Winner.ToString())}  durata {res.Time:F1}s  motivo: {res.Reason}  aggiramenti {res.Flanks[0]}/{res.Flanks[1]}");
             for (int t = 0; t < 2; t++)
             {
                 var sb = new System.Text.StringBuilder($"  squadra {t}: costruiti");

@@ -121,6 +121,8 @@ namespace Vexillum.Core.Sim
         public float Age;
         public SimOrder Order;
         /// <summary>Pattuglia tra due punti, e tieni la posizione (non insegue oltre ~40 m dal punto).</summary>
+        /// <summary>Secondi in cui l'ancora aspetta i soldati e secondi in cui il ritardo resta grande (anti-stallo contro gli ostacoli).</summary>
+        public float WaitTimer, StuckTimer;
         public bool Patrol, PatrolToB, Hold;
         public Vec2 PatrolA, PatrolB, HoldPos;
         public SimBuilding EnemyBuilding;
@@ -151,6 +153,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Estrattori completati posseduti a fine partita.</summary>
         public int[] ExtractorsHeld = new int[2];
         public int[] FarmsHeld = new int[2];
+        /// <summary>Ondate d'assalto lanciate per una corsia di aggiramento (non diretta), per squadra.</summary>
+        public int[] Flanks = new int[2];
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
         public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
