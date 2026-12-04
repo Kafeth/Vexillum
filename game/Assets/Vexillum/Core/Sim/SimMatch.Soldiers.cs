@@ -79,7 +79,7 @@ namespace Vexillum.Core.Sim
                 bool inMelee = false;
 
                 float px = _px[i], py = _py[i];
-                float speed = st.Speed;
+                float speed = st.Speed * TechSpeedMul(reg);
                 Vec2 desired = Formation.SlotPosition(reg.Anchor, reg.Facing, reg.Columns, reg.FormationSize, reg.Spacing, _slot[i]);
                 Vec2 face = reg.Facing;
 
@@ -129,7 +129,7 @@ namespace Vexillum.Core.Sim
                         {
                             float dmg = st.MeleeDamage * HeightMul(new Vec2(px, py), new Vec2(_px[enemy], _py[enemy]));
                             if (_reg[enemy].Archetype == UnitClass.CavalleriaPesante) dmg *= st.BonusVsCavalry;
-                            if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus;
+                            if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus * (Teams[reg.Team].Techs[GameRules.TechCaricaGrifone] ? GameRules.GriffinChargeMul : 1f);
                             dmg *= st.UnitFactor * AttackMul(reg.Team, 0);
                             _hits.Add(new Hit { Target = enemy, Amount = dmg, Src = reg });
                             _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
@@ -222,7 +222,7 @@ namespace Vexillum.Core.Sim
                 _px[i] = nx;
                 _py[i] = ny;
                 float vlen = (float)Math.Sqrt(vx * vx + vy * vy);
-                if (vlen > st.Speed * 0.7f) _run[i] += vlen * dt;
+                if (vlen > st.Speed * TechSpeedMul(reg) * 0.7f) _run[i] += vlen * dt;
                 else if (!inMelee) _run[i] = 0f;
             }
 
@@ -374,11 +374,37 @@ namespace Vexillum.Core.Sim
             }
         }
 
+        /// <summary>Danno subito per le tecnologie: allevamento (cavalleria), carroccio (fanteria dei Comuni).</summary>
+        float TechDamageTakenMul(SimRegiment r)
+        {
+            var td = Teams[r.Team];
+            var p = GameRules.ProducerOf(r.Class);
+            float m = 1f;
+            if (p == BuildingKind.Scuderia && td.Techs[GameRules.TechAllevamento]) m /= GameRules.HorseHpMul;
+            if ((p == BuildingKind.Caserma || r.Class == UnitClass.Speciale && !r.St.IsCavalry && r.St.RangedDamage <= 0f) && td.Techs[GameRules.TechCarroccio]) m *= GameRules.CarroccioDamageMul;
+            return m;
+        }
+
+        /// <summary>Moltiplicatore di velocità per le tecnologie: marcia forzata (fanteria).</summary>
+        float TechSpeedMul(SimRegiment r)
+        {
+            return GameRules.ProducerOf(r.Class) == BuildingKind.Caserma && Teams[r.Team].Techs[GameRules.TechMarciaForzata] ? GameRules.ForcedMarchMul : 1f;
+        }
+
+        /// <summary>Portata dei tiri per le tecnologie: archi lunghi (tiratori a piedi di Selvascura).</summary>
+        float TechRange(SimRegiment r)
+        {
+            float range = r.St.RangedRange;
+            if (Teams[r.Team].Techs[GameRules.TechArchiLunghi] && !r.St.IsCavalry && !GameRules.IsSiegeClass(r.Class)) range *= GameRules.LongbowRangeMul;
+            return range;
+        }
+
         /// <summary>Moltiplicatore di danno del potenziamento della squadra (0 mischia, 1 tiro).</summary>
         float AttackMul(int team, int line)
         {
             float m = 1f + GameRules.UpgradeAttackStep * Teams[team].Upgrade[line];
             if (line == 1 && Teams[team].Techs[GameRules.TechBalistica]) m *= GameRules.BallisticsMul;
+            if (line == 1 && Teams[team].Techs[GameRules.TechChimica]) m *= GameRules.ChemistryMul;
             return m;
         }
 
@@ -397,6 +423,7 @@ namespace Vexillum.Core.Sim
             if (hp <= 0f) return;
             float pierce = src != null ? src.St.Pierce : 0f;
             amount *= 1f - Math.Min(GameRules.MaxArmor, Math.Max(0f, ArmorOf(_reg[target]) - pierce));
+            amount *= TechDamageTakenMul(_reg[target]);
             float dealt = Math.Min(hp, amount);
             _hp[target] = hp - amount;
             if (src != null) src.DamageDealt += dealt;

@@ -783,12 +783,12 @@ namespace Vexillum.Core.Sim
                     var toU = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
                     PlaceNear(team, BuildingKind.Universita, td.CapitalPos - toU * 60f, 0f, 45f, -toU);
                 }
-                else if (hasUni && td.TechResearch < 0)
+                else if (hasUni && !IsResearchingAt(team, BuildingKind.Universita))
                 {
                     // Ordine: ingegneria d'assedio (chiude le partite), balistica, muratura, torri, argano, architettura
                     foreach (int tech in AiTechOrder)
                     {
-                        if (td.Techs[tech]) continue;
+                        if (td.Techs[tech] || td.TechRunning[tech]) continue;
                         if (td.Tier < GameRules.TechTier(tech)) continue;
                         int req = GameRules.TechRequires(tech);
                         if (req >= 0 && !td.Techs[req]) continue;
@@ -798,6 +798,8 @@ namespace Vexillum.Core.Sim
                     }
                 }
             }
+
+            if (_ai[team].ResearchMax >= 1 && !_aiSaving[team] && !_aiBoActive[team]) AIResearchBuildingTechs(team, td);
 
             // Caserme: addestramento in parallelo, dopo l'apertura e con legno in avanzo
             if (_ai[team].BarracksMax > 0 && !_aiSaving[team] && !_aiBoActive[team] && td.Wood >= 150f + 250f)
@@ -1143,7 +1145,27 @@ namespace Vexillum.Core.Sim
         /// (non il Castello, che segue le fortificazioni) e restituisce false.
         /// </summary>
         static readonly int[] AiTechOrder = { GameRules.TechIngegneria, GameRules.TechBalistica, GameRules.TechMuratura, GameRules.TechTorreGuardia,
-            GameRules.TechArgano, GameRules.TechTorreFortificata, GameRules.TechArchitettura, GameRules.TechBastione };
+            GameRules.TechArgano, GameRules.TechTorreFortificata, GameRules.TechArchitettura, GameRules.TechChimica, GameRules.TechMuraFortificate, GameRules.TechBastione };
+        /// <summary>Tecnologie degli altri edifici, ricercate in parallelo quando le scorte lo permettono.</summary>
+        static readonly int[] AiBuildingTechs = { GameRules.TechRotazione, GameRules.TechSergenti, GameRules.TechMaestriArco, GameRules.TechAllevamento,
+            GameRules.TechAratro, GameRules.TechStallieri, GameRules.TechMarciaForzata,
+            GameRules.TechCaricaGrifone, GameRules.TechCarroccio, GameRules.TechArchiLunghi, GameRules.TechTesoroCorona };
+
+        void AIResearchBuildingTechs(int team, SimTeam td)
+        {
+            foreach (int tech in AiBuildingTechs)
+            {
+                if (td.Techs[tech] || td.TechRunning[tech] || td.Tier < GameRules.TechTier(tech)) continue;
+                var civ = GameRules.TechCiv(tech);
+                if (civ != null && civ != td.Civ.Id) continue;
+                int req = GameRules.TechRequires(tech);
+                if (req >= 0 && !td.Techs[req]) continue;
+                var where = GameRules.TechBuilding(tech);
+                if (!HasTechBuilding(team, where) || IsResearchingAt(team, where)) continue;
+                GameRules.TechCost(tech, out float tw, out float tg, out float ts);
+                if (td.Tier >= 2 && td.Wood >= tw + td.ReserveWood + 300f && td.Gold >= tg + td.ReserveGold + 200f) TryResearchTech(team, tech);
+            }
+        }
 
         bool EnsureProducer(int team, SimTeam td, UnitClass cls)
         {

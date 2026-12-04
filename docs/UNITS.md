@@ -176,7 +176,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 ## Edifici
 
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra fanteria leggera e evolve |
 | fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
 | segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
@@ -194,18 +194,33 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 
 L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.
 
-## Tecnologie dell'università
+## Tecnologie
 
-| Tecnologia | Costo | Ricerca | Requisiti | Effetto |
-|---|---|---|---|---|
-| architettura | 300 legno + 200 oro | 60 s | tier 4, dopo muratura | edifici +10% punti vita e −10% danni subiti |
-| balistica | 250 legno + 300 oro | 60 s | tier 3 | +15% di danno a distanza |
-| ingegneria d'assedio | 300 legno + 300 oro | 75 s | tier 3 | +25% di danno dell'assedio agli edifici |
-| muratura | 175 legno + 150 oro | 50 s | tier 3 | edifici +10% punti vita e −10% danni subiti |
-| argano | 200 legno + 100 oro | 40 s | tier 3 | cantieri e miglioramenti degli estrattori +20% più veloci |
-| torre di guardia | 100 legno + 250 oro | 40 s | tier 3 | torri livello 1: +25% punti vita, +30% danno, +5 m di portata |
-| torre fortificata | 250 legno + 400 oro | 60 s | tier 3, dopo torre di guardia | torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi |
-| bastione | 400 legno + 600 oro | 80 s | tier 4, dopo torre fortificata | torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi |
+Una ricerca alla volta per tipo di edificio; edifici diversi ricercano in parallelo. Il Municipio vale anche come granaio. Le tecnologie del castello sono riservate alla civiltà indicata.
+
+| Tecnologia | Edificio | Costo | Ricerca | Requisiti | Effetto |
+|---|---|---|---|---|---|
+| architettura | università | 300 legno + 200 oro | 60 s | tier 4, dopo muratura | edifici +10% punti vita e −10% danni subiti |
+| balistica | università | 250 legno + 300 oro | 60 s | tier 3 | +15% di danno a distanza |
+| ingegneria d'assedio | università | 300 legno + 300 oro | 75 s | tier 3 | +25% di danno dell'assedio agli edifici |
+| muratura | università | 175 legno + 150 oro | 50 s | tier 3 | edifici +10% punti vita e −10% danni subiti |
+| argano | università | 200 legno + 100 oro | 40 s | tier 3 | cantieri e miglioramenti degli estrattori +20% più veloci |
+| torre di guardia | università | 100 legno + 250 oro | 40 s | tier 3 | torri livello 1: +25% punti vita, +30% danno, +5 m di portata |
+| torre fortificata | università | 250 legno + 400 oro | 60 s | tier 3, dopo torre di guardia | torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi |
+| bastione | università | 400 legno + 600 oro | 80 s | tier 4, dopo torre fortificata | torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi |
+| mura fortificate | università | 200 legno + 100 oro | 50 s | tier 3 | muri +50% punti vita |
+| chimica | università | 300 legno + 300 oro | 70 s | tier 4, dopo balistica | altro +10% di danno a distanza |
+| rotazione delle colture | granaio | 150 legno + 50 oro | 40 s | tier 1 | fattorie +20% cibo |
+| aratro pesante | granaio | 300 legno + 150 oro | 60 s | tier 2, dopo rotazione delle colture | fattorie +20% cibo |
+| sergenti istruttori | caserma | 150 legno + 100 oro | 40 s | tier 2 | fanteria (leggera, pesante, picchieri): addestramento −25% di tempo |
+| maestri d'arco | tiro con l'arco | 150 legno + 100 oro | 40 s | tier 2 | arcieri e balestrieri: addestramento −25% di tempo |
+| stallieri | scuderia | 150 legno + 150 oro | 50 s | tier 3 | cavalleria: addestramento −25% di tempo |
+| allevamento | scuderia | 200 legno + 200 oro | 50 s | tier 2 | cavalleria +20% punti vita (subisce 1/1,2 del danno) |
+| marcia forzata | caserma | 200 legno + 200 oro | 50 s | tier 3 | fanteria +10% di velocità |
+| carica del Grifone | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Grifone: carica della cavalleria +50% |
+| carroccio | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Comuni: la fanteria subisce −15% di danni |
+| archi lunghi | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Selvascura: tiratori +15% di portata |
+| tesoro della Corona | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Aldria: oro +20% |
 
 ## Potenziamenti del fabbro
 
@@ -222,7 +237,7 @@ Linee: Armi da mischia, Armi da tiro, Armatura della fanteria, Armatura della ca
 ## Miglioramenti degli estrattori
 
 | Livello | Municipio | Costo | Durata | Resa |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | 2 | tier 2 | 200 legno + 120 oro | 30 s | ×2.2 (segheria 0.99 legno/s, miniera 0.77 oro/s) |
 | 3 | tier 3 | 500 legno + 400 oro | 60 s | ×4 (segheria 1.8 legno/s, miniera 1.4 oro/s) |
 

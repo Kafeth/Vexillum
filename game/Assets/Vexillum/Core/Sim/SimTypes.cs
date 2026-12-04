@@ -72,8 +72,9 @@ namespace Vexillum.Core.Sim
         public int ResearchLine = -1;
         /// <summary>Tecnologie dell'Università già ricercate e ricerca in corso (-1 = nessuna).</summary>
         public readonly bool[] Techs = new bool[GameRules.TechCount];
-        public int TechResearch = -1;
-        public float TechLeft, TechTotal;
+        /// <summary>Tecnologie in ricerca (una per tipo di edificio) e secondi rimanenti.</summary>
+        public readonly bool[] TechRunning = new bool[GameRules.TechCount];
+        public readonly float[] TechLeft = new float[GameRules.TechCount];
         public float ResearchLeft, ResearchTotal;
         /// <summary>Unità singole addestrate in attesa di essere raggruppate in un reggimento, per classe.</summary>
         public readonly int[] Pool = new int[UnitClasses.Count];

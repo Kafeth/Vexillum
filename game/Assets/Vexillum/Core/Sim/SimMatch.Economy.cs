@@ -226,6 +226,13 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>true se la squadra ha un edificio completo di questo tipo.</summary>
+        /// <summary>Come HasBuilding, ma il Municipio vale anche come granaio.</summary>
+        public bool HasTechBuilding(int team, BuildingKind kind)
+        {
+            if (kind == BuildingKind.Granaio && !Teams[team].Municipio.Destroyed) return true;
+            return HasBuilding(team, kind);
+        }
+
         public bool HasBuilding(int team, BuildingKind kind)
         {
             foreach (var b in Buildings)
@@ -251,6 +258,7 @@ namespace Vexillum.Core.Sim
             if (td.Techs[GameRules.TechMuratura]) mul += GameRules.MasonryHpBonus;
             if (td.Techs[GameRules.TechArchitettura]) mul += GameRules.MasonryHpBonus;
             if (kind == BuildingKind.Torre) mul += GameRules.TowerHpStep * TowerLevel(team);
+            if (kind == BuildingKind.Muro && td.Techs[GameRules.TechMuraFortificate]) mul += GameRules.FortifiedWallHp;
             return hp * mul;
         }
 
@@ -258,17 +266,41 @@ namespace Vexillum.Core.Sim
         public bool TryResearchTech(int team, int tech)
         {
             var td = Teams[team];
-            if (tech < 0 || tech >= GameRules.TechCount || td.Techs[tech] || td.TechResearch >= 0) return false;
-            if (!HasBuilding(team, BuildingKind.Universita)) return false;
+            if (tech < 0 || tech >= GameRules.TechCount || td.Techs[tech] || td.TechRunning[tech]) return false;
+            var where = GameRules.TechBuilding(tech);
+            if (!HasTechBuilding(team, where) || IsResearchingAt(team, where)) return false;
+            var civ = GameRules.TechCiv(tech);
+            if (civ != null && civ != td.Civ.Id) return false;
             if (td.Tier < GameRules.TechTier(tech)) return false;
             int req = GameRules.TechRequires(tech);
             if (req >= 0 && !td.Techs[req]) return false;
             GameRules.TechCost(tech, out float wood, out float gold, out float seconds);
             if (td.Wood < wood || td.Gold < gold) return false;
             td.Wood -= wood; td.Gold -= gold;
-            td.TechResearch = tech;
-            td.TechLeft = td.TechTotal = seconds;
+            td.TechRunning[tech] = true;
+            td.TechLeft[tech] = seconds;
             return true;
+        }
+
+        /// <summary>true se un edificio di quel tipo sta già ricercando una tecnologia.</summary>
+        public bool IsResearchingAt(int team, BuildingKind kind)
+        {
+            var td = Teams[team];
+            for (int t = 0; t < GameRules.TechCount; t++) if (td.TechRunning[t] && GameRules.TechBuilding(t) == kind) return true;
+            return false;
+        }
+
+        /// <summary>Moltiplicatore del tempo di addestramento di una classe per le tecnologie della squadra.</summary>
+        public float TrainTimeMul(int team, UnitClass cls)
+        {
+            var td = Teams[team];
+            switch (GameRules.ProducerOf(cls))
+            {
+                case BuildingKind.Caserma: return td.Techs[GameRules.TechSergenti] ? GameRules.FastTrainMul : 1f;
+                case BuildingKind.TiroConArco: return td.Techs[GameRules.TechMaestriArco] ? GameRules.FastTrainMul : 1f;
+                case BuildingKind.Scuderia: return td.Techs[GameRules.TechStallieri] ? GameRules.FastTrainMul : 1f;
+                default: return 1f;
+            }
         }
 
         /// <summary>true se la squadra ha un Fabbro completo.</summary>
@@ -352,12 +384,18 @@ namespace Vexillum.Core.Sim
             for (int t = 0; t < 2; t++)
             {
                 var td = Teams[t];
-                if (td.TechResearch < 0 || !HasBuilding(t, BuildingKind.Universita)) continue;
-                td.TechLeft -= step;
-                if (td.TechLeft > 0f) continue;
-                td.Techs[td.TechResearch] = true;
-                td.TechResearch = -1;
-                td.TechLeft = 0f;
+                bool changed = false;
+                for (int tech = 0; tech < GameRules.TechCount; tech++)
+                {
+                    if (!td.TechRunning[tech] || !HasTechBuilding(t, GameRules.TechBuilding(tech))) continue;
+                    td.TechLeft[tech] -= step;
+                    if (td.TechLeft[tech] > 0f) continue;
+                    td.Techs[tech] = true;
+                    td.TechRunning[tech] = false;
+                    td.TechLeft[tech] = 0f;
+                    changed = true;
+                }
+                if (!changed) continue;
                 // Muratura, architettura e livelli delle torri cambiano i punti vita degli edifici esistenti (in proporzione)
                 foreach (var b in Buildings)
                 {
@@ -423,12 +461,13 @@ namespace Vexillum.Core.Sim
                     if (b.Team != t || !b.Complete) continue;
                     switch (b.Kind)
                     {
-                        case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood; break;
+                        case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood * (1f + (td.Techs[GameRules.TechRotazione] ? GameRules.FarmTechBonus : 0f) + (td.Techs[GameRules.TechAratro] ? GameRules.FarmTechBonus : 0f)); break;
                         case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level); break;
                         case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level); break;
                     }
                 }
                 pf *= civ.FoodProduction; pw *= civ.WoodProduction; pg *= civ.GoldProduction;
+                if (td.Techs[GameRules.TechTesoroCorona]) pg *= GameRules.CrownGoldMul;
 
                 float upkeep = 0f;
                 int soldiers = 0, regiments = 0;
@@ -665,7 +704,7 @@ namespace Vexillum.Core.Sim
                         if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
                         td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, 10] += w;
                         if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
-                        b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st);
+                        b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
                     }
                 }
                 // Raggruppamento automatico: le unità radunate diventano un reggimento quando sono almeno MinGroup

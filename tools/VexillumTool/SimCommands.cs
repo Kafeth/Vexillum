@@ -707,6 +707,33 @@ namespace VexillumTool
                 }
             }
 
+            // Tecnologie degli altri edifici: ricerche in parallelo, granaio, caserma, castello per civiltà
+            {
+                var qm = Fresh();
+                var qt = qm.Teams[0];
+                qt.Wood = 20000f; qt.Gold = 20000f; qt.Food = 20000f; qt.Tier = 3;
+                var cs = qm.TryPlace(0, BuildingKind.Caserma, qt.CapitalPos + new Vec2(-40f, 50f));
+                var un = qm.TryPlace(0, BuildingKind.Universita, qt.CapitalPos + new Vec2(-40f, -50f));
+                var ca = qm.TryPlace(0, BuildingKind.Castello, qt.CapitalPos + new Vec2(-70f, 0f));
+                check(cs != null && un != null && ca != null, "tecnologie: caserma, università e castello si costruiscono");
+                if (cs != null && un != null && ca != null)
+                {
+                    Complete(cs); Complete(un); Complete(ca);
+                    float rate0 = 0f; for (int i = 0; i < 10; i++) qm.Step(); rate0 = qt.FoodRate;
+                    check(qm.Apply(GameCommand.ResearchTech(0, GameRules.TechSergenti)) && qm.Apply(GameCommand.ResearchTech(0, GameRules.TechBalistica)), "tecnologie: caserma e università ricercano in parallelo");
+                    check(!qm.Apply(GameCommand.ResearchTech(0, GameRules.TechMarciaForzata)), "tecnologie: una ricerca alla volta per edificio");
+                    check(qm.Apply(GameCommand.ResearchTech(0, GameRules.TechRotazione)), "tecnologie: il Municipio fa da granaio per la rotazione delle colture");
+                    for (int i = 0; i < 800; i++) qm.Step();
+                    check(qt.Techs[GameRules.TechSergenti] && qt.Techs[GameRules.TechBalistica] && qt.Techs[GameRules.TechRotazione], "tecnologie: completate");
+                    check(qt.FoodRate > rate0 + 0.1f, "rotazione delle colture: più cibo (" + rate0.ToString("F2") + " → " + qt.FoodRate.ToString("F2") + " /s)");
+                    check(Math.Abs(qm.TrainTimeMul(0, UnitClass.Picchieri) - GameRules.FastTrainMul) < 1e-4f && qm.TrainTimeMul(0, UnitClass.Arcieri) == 1f, "sergenti istruttori: fanteria più rapida, arcieri no");
+                    int own = 0;
+                    foreach (int ct in new[] { GameRules.TechCaricaGrifone, GameRules.TechCarroccio, GameRules.TechArchiLunghi, GameRules.TechTesoroCorona })
+                        if (qm.TryResearchTech(0, ct)) own++;
+                    check(own == 1, "castello: solo la tecnologia unica della propria civiltà (" + own + ")");
+                }
+            }
+
             // Granai: solo le fattorie attorno a un granaio (o al Municipio) producono cibo
             {
                 var gm = Fresh();

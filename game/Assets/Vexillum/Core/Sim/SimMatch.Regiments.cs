@@ -147,7 +147,7 @@ namespace Vexillum.Core.Sim
                 }
 
                 bool ranged = st.RangedDamage > 0f;
-                float speed = st.Speed;
+                float speed = st.Speed * TechSpeedMul(r);
                 Vec2 moveTo = r.Anchor;
                 Vec2 wantFacing = r.Facing;
                 bool fireVolley = false, steer = false;
@@ -155,7 +155,7 @@ namespace Vexillum.Core.Sim
                 float volleyDist = 0f;
 
                 bool contact = nearestDist < 14f;
-                float range = st.RangedRange * 0.95f;
+                float range = TechRange(r) * 0.95f;
                 if (hasT)
                 {
                     float td = Vec2.Distance(tPos, r.Centroid) - tRad;

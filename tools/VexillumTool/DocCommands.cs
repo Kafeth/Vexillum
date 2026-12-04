@@ -108,7 +108,7 @@ namespace VexillumTool
             sb.AppendLine("## Edifici");
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
-            sb.AppendLine("|---|---|---|---|---|");
+            sb.AppendLine("|---|---|---|---|---|---|");
             foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma, BuildingKind.TiroConArco, BuildingKind.Scuderia, BuildingKind.LaboratorioAssedio, BuildingKind.Universita, BuildingKind.Granaio })
             {
                 string cost = "—", time = "—", prod;
@@ -135,15 +135,17 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.");
             sb.AppendLine();
-            sb.AppendLine("## Tecnologie dell'università");
+            sb.AppendLine("## Tecnologie");
             sb.AppendLine();
-            sb.AppendLine("| Tecnologia | Costo | Ricerca | Requisiti | Effetto |");
-            sb.AppendLine("|---|---|---|---|---|");
+            sb.AppendLine("Una ricerca alla volta per tipo di edificio; edifici diversi ricercano in parallelo. Il Municipio vale anche come granaio. Le tecnologie del castello sono riservate alla civiltà indicata.");
+            sb.AppendLine();
+            sb.AppendLine("| Tecnologia | Edificio | Costo | Ricerca | Requisiti | Effetto |");
+            sb.AppendLine("|---|---|---|---|---|---|");
             for (int t = 0; t < GameRules.TechCount; t++)
             {
                 GameRules.TechCost(t, out float tw, out float tg, out float ts);
                 string eff = GameRules.TechEffect(t);
-                sb.AppendLine($"| {GameRules.TechName(t)} | {F(tw, "0")} legno + {F(tg, "0")} oro | {F(ts, "0")} s | tier {GameRules.TechTier(t)}{(GameRules.TechRequires(t) >= 0 ? ", dopo " + GameRules.TechName(GameRules.TechRequires(t)) : "")} | {eff} |");
+                sb.AppendLine($"| {GameRules.TechName(t)} | {GameRules.BuildingName(GameRules.TechBuilding(t))} | {F(tw, "0")} legno + {F(tg, "0")} oro | {F(ts, "0")} s | tier {GameRules.TechTier(t)}{(GameRules.TechRequires(t) >= 0 ? ", dopo " + GameRules.TechName(GameRules.TechRequires(t)) : "")} | {eff} |");
             }
             sb.AppendLine();
             sb.AppendLine("## Potenziamenti del fabbro");
@@ -163,7 +165,7 @@ namespace VexillumTool
             sb.AppendLine("## Miglioramenti degli estrattori");
             sb.AppendLine();
             sb.AppendLine("| Livello | Municipio | Costo | Durata | Resa |");
-            sb.AppendLine("|---|---|---|---|---|");
+            sb.AppendLine("|---|---|---|---|---|---|");
             for (int lv = 2; lv <= GameRules.MaxExtractorLevel; lv++)
             {
                 GameRules.ExtractorUpgrade(lv, out float uw, out float ug, out float us);

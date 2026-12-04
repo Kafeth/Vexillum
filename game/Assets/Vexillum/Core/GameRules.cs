@@ -267,9 +267,25 @@ namespace Vexillum.Core
         }
 
         // ───────── Università: tecnologie maggiori (una alla volta, una volta sola) ─────────
-        public const int TechCount = 8;
+        public const int TechCount = 21;
         public const int TechArchitettura = 0, TechBalistica = 1, TechIngegneria = 2, TechMuratura = 3, TechArgano = 4,
-            TechTorreGuardia = 5, TechTorreFortificata = 6, TechBastione = 7;
+            TechTorreGuardia = 5, TechTorreFortificata = 6, TechBastione = 7, TechMuraFortificate = 8, TechChimica = 9,
+            TechRotazione = 10, TechAratro = 11, TechSergenti = 12, TechMaestriArco = 13, TechStallieri = 14, TechAllevamento = 15,
+            TechMarciaForzata = 16, TechCaricaGrifone = 17, TechCarroccio = 18, TechArchiLunghi = 19, TechTesoroCorona = 20;
+        /// <summary>Mura fortificate: muri +50% punti vita.</summary>
+        public const float FortifiedWallHp = 0.5f;
+        /// <summary>Chimica: +10% al danno a distanza (si somma alla balistica).</summary>
+        public const float ChemistryMul = 1.10f;
+        /// <summary>Rotazione delle colture e aratro pesante: +20% cibo delle fattorie ciascuna.</summary>
+        public const float FarmTechBonus = 0.20f;
+        /// <summary>Sergenti, maestri d'arco, stallieri: tempo di addestramento −25% per le classi del proprio edificio.</summary>
+        public const float FastTrainMul = 0.75f;
+        /// <summary>Allevamento: la cavalleria subisce 1/1,2 del danno (equivale a +20% punti vita).</summary>
+        public const float HorseHpMul = 1.2f;
+        /// <summary>Marcia forzata: fanteria +10% di velocità.</summary>
+        public const float ForcedMarchMul = 1.10f;
+        /// <summary>Tecnologie uniche del Castello.</summary>
+        public const float GriffinChargeMul = 1.5f, CarroccioDamageMul = 0.85f, LongbowRangeMul = 1.15f, CrownGoldMul = 1.2f;
         /// <summary>Muratura e Architettura (ognuna): edifici +10% punti vita e −10% danni subiti.</summary>
         public const float MasonryHpBonus = 0.10f, MasonryDamageMul = 0.9f;
         /// <summary>Argano: i cantieri avanzano il 20% più in fretta.</summary>
@@ -294,6 +310,19 @@ namespace Vexillum.Core
                 case TechTorreGuardia: return "torre di guardia";
                 case TechTorreFortificata: return "torre fortificata";
                 case TechBastione: return "bastione";
+                case TechMuraFortificate: return "mura fortificate";
+                case TechChimica: return "chimica";
+                case TechRotazione: return "rotazione delle colture";
+                case TechAratro: return "aratro pesante";
+                case TechSergenti: return "sergenti istruttori";
+                case TechMaestriArco: return "maestri d'arco";
+                case TechStallieri: return "stallieri";
+                case TechAllevamento: return "allevamento";
+                case TechMarciaForzata: return "marcia forzata";
+                case TechCaricaGrifone: return "carica del Grifone";
+                case TechCarroccio: return "carroccio";
+                case TechArchiLunghi: return "archi lunghi";
+                case TechTesoroCorona: return "tesoro della Corona";
                 default: return "ingegneria d'assedio";
             }
         }
@@ -309,7 +338,44 @@ namespace Vexillum.Core
                 case TechTorreGuardia: wood = 100f; gold = 250f; seconds = 40f; break;
                 case TechTorreFortificata: wood = 250f; gold = 400f; seconds = 60f; break;
                 case TechBastione: wood = 400f; gold = 600f; seconds = 80f; break;
+                case TechMuraFortificate: wood = 200f; gold = 100f; seconds = 50f; break;
+                case TechChimica: wood = 300f; gold = 300f; seconds = 70f; break;
+                case TechRotazione: wood = 150f; gold = 50f; seconds = 40f; break;
+                case TechAratro: wood = 300f; gold = 150f; seconds = 60f; break;
+                case TechSergenti: wood = 150f; gold = 100f; seconds = 40f; break;
+                case TechMaestriArco: wood = 150f; gold = 100f; seconds = 40f; break;
+                case TechStallieri: wood = 150f; gold = 150f; seconds = 50f; break;
+                case TechAllevamento: wood = 200f; gold = 200f; seconds = 50f; break;
+                case TechMarciaForzata: wood = 200f; gold = 200f; seconds = 50f; break;
+                case TechCaricaGrifone: case TechCarroccio: case TechArchiLunghi: case TechTesoroCorona: wood = 300f; gold = 400f; seconds = 60f; break;
                 default: wood = 300f; gold = 300f; seconds = 75f; break;
+            }
+        }
+
+        /// <summary>Edificio che ricerca la tecnologia.</summary>
+        public static BuildingKind TechBuilding(int t)
+        {
+            switch (t)
+            {
+                case TechRotazione: case TechAratro: return BuildingKind.Granaio;
+                case TechSergenti: case TechMarciaForzata: return BuildingKind.Caserma;
+                case TechMaestriArco: return BuildingKind.TiroConArco;
+                case TechStallieri: case TechAllevamento: return BuildingKind.Scuderia;
+                case TechCaricaGrifone: case TechCarroccio: case TechArchiLunghi: case TechTesoroCorona: return BuildingKind.Castello;
+                default: return BuildingKind.Universita;
+            }
+        }
+
+        /// <summary>Civiltà a cui è riservata la tecnologia (null per tutte).</summary>
+        public static string TechCiv(int t)
+        {
+            switch (t)
+            {
+                case TechCaricaGrifone: return Civilizations.Grifone;
+                case TechCarroccio: return Civilizations.Comuni;
+                case TechArchiLunghi: return Civilizations.Selvascura;
+                case TechTesoroCorona: return Civilizations.Aldria;
+                default: return null;
             }
         }
 
@@ -318,7 +384,9 @@ namespace Vexillum.Core
         {
             switch (t)
             {
-                case TechArchitettura: case TechBastione: return 4;
+                case TechArchitettura: case TechBastione: case TechChimica: return 4;
+                case TechRotazione: return 1;
+                case TechSergenti: case TechMaestriArco: case TechAratro: case TechAllevamento: return 2;
                 default: return 3;
             }
         }
@@ -331,6 +399,8 @@ namespace Vexillum.Core
                 case TechArchitettura: return TechMuratura;
                 case TechTorreFortificata: return TechTorreGuardia;
                 case TechBastione: return TechTorreFortificata;
+                case TechAratro: return TechRotazione;
+                case TechChimica: return TechBalistica;
                 default: return -1;
             }
         }
@@ -345,6 +415,18 @@ namespace Vexillum.Core
                 case TechIngegneria: return "+25% di danno dell'assedio agli edifici";
                 case TechArgano: return "cantieri e miglioramenti degli estrattori +20% più veloci";
                 case TechTorreGuardia: return "torri livello 1: +25% punti vita, +30% danno, +5 m di portata";
+                case TechMuraFortificate: return "muri +50% punti vita";
+                case TechChimica: return "altro +10% di danno a distanza";
+                case TechRotazione: case TechAratro: return "fattorie +20% cibo";
+                case TechSergenti: return "fanteria (leggera, pesante, picchieri): addestramento −25% di tempo";
+                case TechMaestriArco: return "arcieri e balestrieri: addestramento −25% di tempo";
+                case TechStallieri: return "cavalleria: addestramento −25% di tempo";
+                case TechAllevamento: return "cavalleria +20% punti vita (subisce 1/1,2 del danno)";
+                case TechMarciaForzata: return "fanteria +10% di velocità";
+                case TechCaricaGrifone: return "solo Grifone: carica della cavalleria +50%";
+                case TechCarroccio: return "solo Comuni: la fanteria subisce −15% di danni";
+                case TechArchiLunghi: return "solo Selvascura: tiratori +15% di portata";
+                case TechTesoroCorona: return "solo Aldria: oro +20%";
                 case TechTorreFortificata: return "torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi";
                 default: return "torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi";
             }
