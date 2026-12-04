@@ -105,12 +105,36 @@ namespace Vexillum.Core.Sim
             var st = td.Civ.Stats(cls);
             if (st.Tier > td.Tier) return false;
             if (td.Food < st.CostFood || td.Wood < st.CostWood || td.Gold < st.CostGold) return false;
-            if (td.Queue.Count >= 8) return false;
-            td.Food -= st.CostFood;
-            td.Wood -= st.CostWood;
-            td.Gold -= st.CostGold;
-            td.Queue.Add(new SimRecruit { Class = cls, TimeLeft = st.RecruitTime });
-            return true;
+            if (RegimentBacklog(team) >= 8f) return false;
+            // Non esistono reggimenti pronti: il Municipio addestra un reggimento di unità singole, una alla volta, che poi si raggruppano
+            return TryTrain(team, td.Municipio.Id, cls, st.RegimentSize);
+        }
+
+        /// <summary>Reggimenti equivalenti ancora da addestrare (in coda o in corso) in tutti gli edifici della squadra.</summary>
+        public float RegimentBacklog(int team)
+        {
+            float n = 0f;
+            var civ = Teams[team].Civ;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed) continue;
+                foreach (var c in b.TrainQueue) n += 1f / Math.Max(1, civ.Stats(c).RegimentSize);
+                if (b.Training >= 0) n += 1f / Math.Max(1, civ.Stats((UnitClass)b.Training).RegimentSize);
+            }
+            return n;
+        }
+
+        /// <summary>Unità di una classe già addestrate, in addestramento o in coda, in reggimenti equivalenti.</summary>
+        public float ClassPipeline(int team, UnitClass cls)
+        {
+            float units = Teams[team].Pool[(int)cls];
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed) continue;
+                foreach (var c in b.TrainQueue) if (c == cls) units++;
+                if (b.Training == (int)cls) units++;
+            }
+            return units / Math.Max(1, Teams[team].Civ.Stats(cls).RegimentSize);
         }
 
         /// <summary>Avvia il miglioramento di un estrattore al livello successivo (costo pagato subito). Richiede Municipio di tier pari al livello di arrivo.</summary>
@@ -275,6 +299,8 @@ namespace Vexillum.Core.Sim
                     soldiers += r.Alive;
                     regiments++;
                 }
+                for (int pc = 0; pc < UnitClasses.Count; pc++)
+                    if (td.Pool[pc] > 0) upkeep += td.Pool[pc] * civ.Stats((UnitClass)pc).UpkeepFood * civ.UpkeepMultiplier * GameRules.UpkeepScale;
                 td.Food = Math.Max(0f, td.Food + (pf - upkeep) * step);
                 td.Wood += pw * step;
                 td.Gold += pg * step;
@@ -313,7 +339,7 @@ namespace Vexillum.Core.Sim
                 if (!Over && !td.Eliminated)
                 {
                     bool lost = !townAlive;
-                    bool noArmy = soldiers == 0 && td.Queue.Count == 0 && !spawn[t];
+                    bool noArmy = soldiers == 0 && td.Queue.Count == 0 && !spawn[t] && PoolTotal(td) == 0 && !AnyTraining(t);
                     if (Settings.BattleMode && noArmy && Time > 5f) lost = true;
                     if (!Settings.BattleMode && noArmy && regiments == 0 && !CanAffordAny(td)) lost = true;
                     if (lost) td.Eliminated = true;
@@ -344,6 +370,84 @@ namespace Vexillum.Core.Sim
                 var right = Formation.Right(toEnemy);
                 float lateral = ((_nextRegimentId % 3) - 1) * 48f;
                 SpawnRegiment(t, spawnClass[t], td.CapitalPos + toEnemy * 60f + right * lateral, toEnemy);
+            }
+        }
+
+        static int PoolTotal(SimTeam td) { int n = 0; foreach (var p in td.Pool) n += p; return n; }
+
+        bool AnyTraining(int team)
+        {
+            foreach (var b in Buildings)
+                if (b.Team == team && !b.Destroyed && (b.Training >= 0 || b.TrainQueue.Count > 0 || b.AutoClass >= 0)) return true;
+            return false;
+        }
+
+        /// <summary>Edificio che addestra: il Municipio o una Caserma completa.</summary>
+        static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && (b.Kind == BuildingKind.Municipio || b.Kind == BuildingKind.Caserma); }
+
+        /// <summary>Mette in coda <paramref name="n"/> unità singole di una classe in un edificio che addestra. Il costo si paga unità per unità, quando comincia l'addestramento.</summary>
+        public bool TryTrain(int team, ushort building, UnitClass cls, int n)
+        {
+            var b = Buildings.Find(x => x.Id == building && x.Team == team);
+            if (b == null || !IsProducer(b) || n <= 0) return false;
+            if (Teams[team].Civ.Stats(cls).Tier > Teams[team].Tier) return false;
+            if (b.TrainQueue.Count + n > 2000) return false;
+            for (int i = 0; i < n; i++) b.TrainQueue.Add(cls);
+            return true;
+        }
+
+        /// <summary>
+        /// Raggruppa unità addestrate in un reggimento (almeno <see cref="GameRules.MinGroup"/>, al massimo un reggimento pieno).
+        /// <paramref name="count"/> ≤ 0 prende tutte quelle disponibili fino al massimo. Il reggimento compare davanti al Municipio.
+        /// </summary>
+        public SimRegiment TryGroup(int team, UnitClass cls, int count)
+        {
+            var td = Teams[team];
+            var st = td.Civ.Stats(cls);
+            int avail = td.Pool[(int)cls];
+            int n = count <= 0 ? Math.Min(avail, st.RegimentSize) : Math.Min(count, st.RegimentSize);
+            if (n < GameRules.MinGroup || n > avail || td.Municipio.Destroyed) return null;
+            td.Pool[(int)cls] -= n;
+            var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var right = Formation.Right(toEnemy);
+            float lateral = ((_nextRegimentId % 3) - 1) * 48f;
+            return SpawnRegiment(team, cls, td.CapitalPos + toEnemy * 60f + right * lateral, toEnemy, n);
+        }
+
+        /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
+        void TrainingUpdate(float dt)
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                var td = Teams[t];
+                if (td.Eliminated) continue;
+                foreach (var b in Buildings)
+                {
+                    if (b.Team != t || !IsProducer(b)) continue;
+                    // Più unità nello stesso passo se il tempo per unità è inferiore al passo (il tempo residuo si riporta)
+                    float time = dt;
+                    for (int guard = 0; guard < 40; guard++)
+                    {
+                        if (b.Training >= 0)
+                        {
+                            if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
+                            time -= b.TrainLeft; td.Pool[b.Training]++; b.Training = -1;
+                        }
+                        // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
+                        int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;
+                        if (next < 0) break;
+                        var st = td.Civ.Stats((UnitClass)next);
+                        if (st.Tier > td.Tier) break;
+                        GameRules.UnitCost(st, out float f, out float w, out float g);
+                        if (td.Food < f || td.Wood < w || td.Gold < g) break;
+                        td.Food -= f; td.Wood -= w; td.Gold -= g;
+                        if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
+                        b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st);
+                    }
+                }
+                if (td.AutoGroup)
+                    for (int c = 0; c < UnitClasses.Count; c++)
+                        if (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize) TryGroup(t, (UnitClass)c, 0);
             }
         }
 

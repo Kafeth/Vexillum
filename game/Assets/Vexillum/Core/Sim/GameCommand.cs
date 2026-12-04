@@ -8,6 +8,7 @@ namespace Vexillum.Core.Sim
     {
         Move = 1, Attack = 2, AttackBuilding = 3, Patrol = 4, Stop = 5, Hold = 6,
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
+        Train = 13, Group = 14, AutoGroup = 15,
     }
 
     /// <summary>
@@ -23,6 +24,9 @@ namespace Vexillum.Core.Sim
         public Vec2 Pos, Pos2;
         /// <summary>Id del reggimento o dell'edificio bersaglio; classe da reclutare; tipo di edificio; linea di ricerca; -1 = spenta (autoproduzione).</summary>
         public int Arg;
+        /// <summary>Edificio (addestramento, autoproduzione) e numero di unità (addestramento, raggruppamento).</summary>
+        public ushort Building;
+        public int Count;
 
         public static GameCommand Move(int team, ushort[] regs, Vec2 to) { return new GameCommand { Type = CommandType.Move, Team = team, Regiments = regs, Pos = to }; }
         public static GameCommand Attack(int team, ushort[] regs, ushort target) { return new GameCommand { Type = CommandType.Attack, Team = team, Regiments = regs, Arg = target }; }
@@ -35,8 +39,14 @@ namespace Vexillum.Core.Sim
         public static GameCommand UpgradeTier(int team) { return new GameCommand { Type = CommandType.UpgradeTier, Team = team }; }
         public static GameCommand UpgradeExtractor(int team, ushort building) { return new GameCommand { Type = CommandType.UpgradeExtractor, Team = team, Arg = building }; }
         public static GameCommand Research(int team, int line) { return new GameCommand { Type = CommandType.Research, Team = team, Arg = line }; }
-        /// <summary>Autoproduzione di una classe (una unità alla volta); -1 la spegne.</summary>
-        public static GameCommand AutoProduce(int team, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Arg = cls }; }
+        /// <summary>Autoproduzione continua di una classe in un edificio (una unità alla volta); -1 la spegne.</summary>
+        public static GameCommand AutoProduce(int team, ushort building, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = cls }; }
+        /// <summary>Mette in coda <paramref name="count"/> unità singole in un edificio che addestra.</summary>
+        public static GameCommand Train(int team, ushort building, UnitClass c, int count) { return new GameCommand { Type = CommandType.Train, Team = team, Building = building, Arg = (int)c, Count = count }; }
+        /// <summary>Forma un reggimento con le unità addestrate di una classe (count ≤ 0: tutte fino a un reggimento pieno, minimo 20).</summary>
+        public static GameCommand Group(int team, UnitClass c, int count) { return new GameCommand { Type = CommandType.Group, Team = team, Arg = (int)c, Count = count }; }
+        /// <summary>Raggruppamento automatico quando le unità di una classe bastano a un reggimento pieno.</summary>
+        public static GameCommand AutoGroup(int team, bool on) { return new GameCommand { Type = CommandType.AutoGroup, Team = team, Arg = on ? 1 : 0 }; }
 
         public byte[] ToBytes()
         {
@@ -46,7 +56,7 @@ namespace Vexillum.Core.Sim
                 w.Write((byte)Type); w.Write((byte)Team); w.Write(Tick);
                 w.Write((ushort)Regiments.Length);
                 foreach (var r in Regiments) w.Write(r);
-                w.Write(Pos.X); w.Write(Pos.Y); w.Write(Pos2.X); w.Write(Pos2.Y); w.Write(Arg);
+                w.Write(Pos.X); w.Write(Pos.Y); w.Write(Pos2.X); w.Write(Pos2.Y); w.Write(Arg); w.Write(Building); w.Write(Count);
                 return ms.ToArray();
             }
         }
@@ -59,7 +69,7 @@ namespace Vexillum.Core.Sim
                 int n = r.ReadUInt16();
                 c.Regiments = new ushort[n];
                 for (int i = 0; i < n; i++) c.Regiments[i] = r.ReadUInt16();
-                c.Pos = new Vec2(r.ReadSingle(), r.ReadSingle()); c.Pos2 = new Vec2(r.ReadSingle(), r.ReadSingle()); c.Arg = r.ReadInt32();
+                c.Pos = new Vec2(r.ReadSingle(), r.ReadSingle()); c.Pos2 = new Vec2(r.ReadSingle(), r.ReadSingle()); c.Arg = r.ReadInt32(); c.Building = r.ReadUInt16(); c.Count = r.ReadInt32();
                 return c;
             }
         }
@@ -84,8 +94,19 @@ namespace Vexillum.Core.Sim
                     return b != null && TryUpgradeExtractor(c.Team, b);
                 }
                 case CommandType.AutoProduce:
+                {
+                    var b = Buildings.Find(x => x.Id == c.Building && x.Team == c.Team);
+                    if (b == null || !IsProducer(b)) return false;
                     if (c.Arg >= 0 && (c.Arg >= UnitClasses.Count || td.Civ.Stats((UnitClass)c.Arg).Tier > td.Tier)) return false;
-                    td.AutoClass = c.Arg;
+                    b.AutoClass = c.Arg;
+                    return true;
+                }
+                case CommandType.Train:
+                    return c.Arg >= 0 && c.Arg < UnitClasses.Count && TryTrain(c.Team, c.Building, (UnitClass)c.Arg, c.Count);
+                case CommandType.Group:
+                    return c.Arg >= 0 && c.Arg < UnitClasses.Count && TryGroup(c.Team, (UnitClass)c.Arg, c.Count) != null;
+                case CommandType.AutoGroup:
+                    td.AutoGroup = c.Arg != 0;
                     return true;
             }
             bool any = false;
@@ -124,7 +145,7 @@ namespace Vexillum.Core.Sim
         /// Pattuglia, tieni la posizione e autoproduzione. Chiamato a ogni passo dopo l'economia.
         /// Pattuglia: a destinazione raggiunta e senza ordine attivo si torna all'altro punto. Tieni la posizione: se il reggimento si è
         /// spostato di oltre 40 m (inseguendo) e non è in combattimento, torna al punto.
-        /// Autoproduzione: quando la coda è vuota addestra un'altra unità della classe scelta, se può permettersela: mai più di una alla volta.
+        /// Addestramento: ogni edificio che addestra (Municipio, Caserma) produce una unità alla volta dalla sua coda o dall'autoproduzione.
         /// </summary>
         void CommandUpdate()
         {
@@ -139,12 +160,7 @@ namespace Vexillum.Core.Sim
                 else if (r.Hold && !r.Order.Active && r.Mode != RegimentMode.Combattimento && Vec2.Distance(r.Centroid, r.HoldPos) > 40f)
                     r.Order = new SimOrder { Active = true, Destination = r.HoldPos };
             }
-            for (int t = 0; t < 2; t++)
-            {
-                var td = Teams[t];
-                if (td.AutoClass >= 0 && td.Queue.Count == 0 && !td.Eliminated && !td.Municipio.Destroyed)
-                    TryRecruit(t, (UnitClass)td.AutoClass);
-            }
+            TrainingUpdate(_dt);
         }
     }
 }

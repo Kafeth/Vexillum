@@ -185,6 +185,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | muro | 3000 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
 | fabbro | 2500 | 150 legno + 50 oro (tier 2) | 30 s | sblocca i potenziamenti di attacco e armatura (uno per giocatore) |
+| caserma | 3000 | 150 legno | 30 s | addestra unità singole (una alla volta, con coda e autoproduzione) |
 
 ## Potenziamenti del fabbro
 

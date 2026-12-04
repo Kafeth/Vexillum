@@ -695,7 +695,7 @@ namespace Vexillum.Core.Sim
                 {
                     if (td.Civ.Stats(st.Class).Tier > td.Tier && td.TierTimeLeft <= 0f) { done = true; break; }
                     if (_aiBoDone[team] >= st.N) { done = true; break; }
-                    if (td.Queue.Count < _ai[team].Queue && TryRecruit(team, st.Class)) _aiBoDone[team]++;
+                    if (RegimentBacklog(team) < _ai[team].Queue - 0.01f && TryRecruit(team, st.Class)) _aiBoDone[team]++;
                     break;
                 }
                 case BoKind.Tier:
@@ -717,7 +717,7 @@ namespace Vexillum.Core.Sim
         /// </summary>
         void AIRecruit(int team, SimTeam td)
         {
-            int army = td.Queue.Count;
+            int army = (int)Math.Ceiling(RegimentBacklog(team));
             foreach (var r in Regiments) if (r.Team == team && r.Alive > 0) army++;
 
             _aiSaving[team] = false;
@@ -728,13 +728,13 @@ namespace Vexillum.Core.Sim
                 return;
             }
 
-            if (td.Queue.Count >= _ai[team].Queue || army >= AiMaxRegiments) return;
+            if (RegimentBacklog(team) >= _ai[team].Queue - 0.01f || army >= AiMaxRegiments) return;
             var civ = td.Civ;
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
             foreach (var r in Regiments)
                 if (r.Team == team) { counts[(int)r.Class] += 1f; total += 1f; }
-            foreach (var q in td.Queue) { counts[(int)q.Class] += 1f; total += 1f; }
+            for (int qc = 0; qc < UnitClasses.Count; qc++) { float pipe = ClassPipeline(team, (UnitClass)qc); counts[qc] += pipe; total += pipe; }
             for (int c = 0; c < UnitClasses.Count; c++)
                 if (civ.Stats((UnitClass)c).Tier <= td.Tier) weightSum += civ.AiComposition[c];
             if (weightSum <= 0f) return;

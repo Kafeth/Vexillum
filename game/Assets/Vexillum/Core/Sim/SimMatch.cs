@@ -59,6 +59,7 @@ namespace Vexillum.Core.Sim
                     Index = t, Civ = civs[t],
                     Food = GameRules.StartFood, Wood = GameRules.StartWood, Gold = GameRules.StartGold,
                     CapitalPos = pos,
+                    AutoGroup = !settings.NoAi, // con l'IA i gruppi si trasformano da soli in reggimenti pieni
                     Tier = settings.BattleMode ? GameRules.MaxTier : GameRules.StartTier,
                 };
                 Teams[t].Municipio = AddBuilding(t, BuildingKind.Municipio, pos, true, -1);
@@ -171,13 +172,14 @@ namespace Vexillum.Core.Sim
 
         // ───────────────────────── Creazione ─────────────────────────
 
-        public SimRegiment SpawnRegiment(int team, UnitClass cls, Vec2 center, Vec2 facing)
+        /// <param name="count">Soldati del reggimento; -1 = reggimento pieno della classe.</param>
+        public SimRegiment SpawnRegiment(int team, UnitClass cls, Vec2 center, Vec2 facing, int count = -1)
         {
             var civ = Teams[team].Civ;
             var st = civ.Stats(cls);
             facing = Vec2.NormalizeSafe(facing, new Vec2(0f, 1f));
             ushort id = _nextRegimentId++;
-            int n = st.RegimentSize;
+            int n = count > 0 ? Math.Min(count, st.RegimentSize) : st.RegimentSize;
             float spacing = Formation.SpacingFor(st.Archetype);
             int cols = Formation.ColumnsFor(n, st.Archetype);
 

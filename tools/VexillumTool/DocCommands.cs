@@ -109,7 +109,7 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("| Edificio | Punti vita | Costo | Costruzione | Produzione |");
             sb.AppendLine("|---|---|---|---|---|");
-            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro })
+            foreach (BuildingKind k in new[] { BuildingKind.Municipio, BuildingKind.Fattoria, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello, BuildingKind.Fabbro, BuildingKind.Caserma })
             {
                 string cost = "—", time = "—", prod;
                 if (k != BuildingKind.Municipio) { GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs); cost = F(wood, "0") + " legno" + (gold > 0f ? " + " + F(gold, "0") + " oro" : "") + (GameRules.BuildingTier(k) > 1 ? " (tier " + GameRules.BuildingTier(k) + ")" : ""); time = F(secs, "0") + " s"; }
@@ -120,6 +120,7 @@ namespace VexillumTool
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
                     case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
                     case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
+                    case BuildingKind.Caserma: prod = "addestra unità singole (una alla volta, con coda e autoproduzione)"; break;
                     case BuildingKind.Fabbro: prod = "sblocca i potenziamenti di attacco e armatura (uno per giocatore)"; break;
                     case BuildingKind.Muro: prod = "sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti"; break;
                     default: prod = F(GameRules.MineGold) + " oro/s (su un giacimento d'oro)"; break;

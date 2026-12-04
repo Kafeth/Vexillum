@@ -66,8 +66,10 @@ namespace Vexillum.Core.Sim
         public readonly int[] Upgrade = new int[GameRules.UpgradeLines];
         public int ResearchLine = -1;
         public float ResearchLeft, ResearchTotal;
-        /// <summary>Autoproduzione: classe da addestrare di continuo, una unità alla volta (-1 = spenta).</summary>
-        public int AutoClass = -1;
+        /// <summary>Unità singole addestrate in attesa di essere raggruppate in un reggimento, per classe.</summary>
+        public readonly int[] Pool = new int[UnitClasses.Count];
+        /// <summary>Se vero, quando il gruppo di una classe raggiunge un reggimento pieno questo si forma da solo.</summary>
+        public bool AutoGroup;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
     }
 
@@ -89,6 +91,11 @@ namespace Vexillum.Core.Sim
         public int Level = 1;
         public float UpgradeLeft, UpgradeTotal;
         public int UpgradeTo;
+        /// <summary>Addestramento di unità singole (Municipio e Caserma): coda, unità in corso e secondi rimasti, autoproduzione (-1 = spenta).</summary>
+        public readonly List<UnitClass> TrainQueue = new List<UnitClass>();
+        public int Training = -1;
+        public float TrainLeft;
+        public int AutoClass = -1;
     }
 
     public sealed class SimRegiment
@@ -147,9 +154,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
         public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
-        public int[,] Buildings = new int[2, 8];
+        public int[,] Buildings = new int[2, 9];
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
-        public int[,] BuildingsBuilt = new int[2, 8];
+        public int[,] BuildingsBuilt = new int[2, 9];
         /// <summary>Punti vita residui del Municipio (0..1).</summary>
         public float[] MunicipioHp = new float[2];
         public int[] FinalTier = new int[2];

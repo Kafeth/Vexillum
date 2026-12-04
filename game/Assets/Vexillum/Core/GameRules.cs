@@ -21,6 +21,8 @@ namespace Vexillum.Core
         Muro = 6,
         /// <summary>Fabbro: sblocca i potenziamenti di attacco e armatura.</summary>
         Fabbro = 7,
+        /// <summary>Caserma: centro di addestramento di unità singole, con coda e autoproduzione proprie.</summary>
+        Caserma = 8,
     }
 
     /// <summary>Tipo di giacimento sulla mappa (infinito: conta chi ci costruisce sopra e lo tiene).</summary>
@@ -192,8 +194,8 @@ namespace Vexillum.Core
         }
 
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f;
-        public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f;
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f, CasermaHp = 3000f;
+        public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f, CasermaRadius = 7f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;
         /// <summary>Distanza minima (m) tra i centri di due segmenti di muro.</summary>
@@ -235,6 +237,7 @@ namespace Vexillum.Core
                 case BuildingKind.Castello: wood = 500f; gold = 400f; seconds = 90f; break;
                 case BuildingKind.Muro: wood = 30f; seconds = 6f; break;
                 case BuildingKind.Fabbro: wood = 150f; gold = 50f; seconds = 30f; break;
+                case BuildingKind.Caserma: wood = 150f; gold = 0f; seconds = 30f; break;
                 default: BuildingCost(k, out wood, out seconds); break;
             }
         }
@@ -247,6 +250,7 @@ namespace Vexillum.Core
                 case BuildingKind.Castello: return CastelloHp;
                 case BuildingKind.Muro: return MuroHp;
                 case BuildingKind.Fabbro: return FabbroHp;
+                case BuildingKind.Caserma: return CasermaHp;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;
@@ -263,6 +267,7 @@ namespace Vexillum.Core
                 case BuildingKind.Castello: return CastelloRadius;
                 case BuildingKind.Muro: return MuroRadius;
                 case BuildingKind.Fabbro: return FabbroRadius;
+                case BuildingKind.Caserma: return CasermaRadius;
                 default: return BuildingRadius;
             }
         }
@@ -290,11 +295,26 @@ namespace Vexillum.Core
                 case BuildingKind.Castello: return "castello";
                 case BuildingKind.Muro: return "muro";
                 case BuildingKind.Fabbro: return "fabbro";
+                case BuildingKind.Caserma: return "caserma";
                 default: return "miniera";
             }
         }
 
         public static string DepositName(DepositKind k) { return k == DepositKind.Legno ? "legno" : "oro"; }
+
+        // ───────── Addestramento di unità singole ─────────
+        /// <summary>Soldati minimi per formare un reggimento dal gruppo di unità addestrate.</summary>
+        public const int MinGroup = 20;
+
+        /// <summary>Costo di una singola unità: il costo del reggimento diviso i suoi soldati.</summary>
+        public static void UnitCost(UnitStats st, out float food, out float wood, out float gold)
+        {
+            float n = System.Math.Max(1, st.RegimentSize);
+            food = st.CostFood / n; wood = st.CostWood / n; gold = st.CostGold / n;
+        }
+
+        /// <summary>Tempo per addestrare una singola unità (s): il tempo del reggimento diviso i suoi soldati. Più caserme, più velocità.</summary>
+        public static float UnitTrainTime(UnitStats st) { return st.RecruitTime / System.Math.Max(1, st.RegimentSize); }
 
         /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
         public static bool IsSiegeClass(UnitClass c) { return c == UnitClass.Ariete || c == UnitClass.Mangano || c == UnitClass.Balista; }

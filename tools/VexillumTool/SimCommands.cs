@@ -121,7 +121,7 @@ namespace VexillumTool
             if (ra != null) Console.WriteLine($"     distanza minima tra eserciti {minD:F0} m; reggimento {ra.Id} {ra.Class} anchor=({ra.Anchor.X:F0},{ra.Anchor.Y:F0}) centroide=({ra.Centroid.X:F0},{ra.Centroid.Y:F0}) ordine={ra.Order.Active} dest=({ra.Order.Destination.X:F0},{ra.Order.Destination.Y:F0}) modo={ra.Mode}");
             Console.WriteLine($"  t={m.Time,6:F0}s  soldati {m.Teams[0].Soldiers,5}/{m.Teams[1].Soldiers,5}  reggimenti {regs[0],3}/{regs[1],3}  " +
                 $"[fermo/marcia/comb.] A {modes[0, 0]}/{modes[0, 1]}/{modes[0, 2]}  B {modes[1, 0]}/{modes[1, 1]}/{modes[1, 2]}  tier {m.Teams[0].Tier}/{m.Teams[1].Tier}  " +
-                $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} coda {m.Teams[0].Queue.Count}/{m.Teams[1].Queue.Count} fattorie {m.Buildings.FindAll(b => b.Team == 0 && b.Kind == BuildingKind.Fattoria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind == BuildingKind.Fattoria).Count} estr. {m.Buildings.FindAll(b => b.Team == 0 && b.Kind >= BuildingKind.Segheria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind >= BuildingKind.Segheria).Count} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
+                $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} coda {m.RegimentBacklog(0):F1}/{m.RegimentBacklog(1):F1} fattorie {m.Buildings.FindAll(b => b.Team == 0 && b.Kind == BuildingKind.Fattoria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind == BuildingKind.Fattoria).Count} estr. {m.Buildings.FindAll(b => b.Team == 0 && b.Kind >= BuildingKind.Segheria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind >= BuildingKind.Segheria).Count} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
         }
 
         static void Drain(SimMatch match, ReplayWriter writer)
@@ -635,19 +635,53 @@ namespace VexillumTool
             m.Apply(GameCommand.Stop(0, new[] { r.Id }));
             check(!r.Hold && !r.Patrol, "comando: stop annulla pattuglia e posizione");
 
-            // Autoproduzione: una unità alla volta, continua
+            // Addestramento di unità singole, gruppi e reggimenti
             var a = Fresh();
-            int before = a.Regiments.Count;
-            check(a.Apply(GameCommand.AutoProduce(0, (int)UnitClass.Arcieri)), "comando: autoproduzione attivata");
-            int maxQueue = 0;
-            for (int i = 0; i < 2400; i++) { a.Step(); maxQueue = Math.Max(maxQueue, a.Teams[0].Queue.Count); }
-            int made = 0; foreach (var x in a.Regiments) if (x.Team == 0) made++;
-            check(maxQueue <= 1 && made >= 5, "comando: autoproduzione continua, una alla volta (coda max " + maxQueue + ", prodotti " + made + ")");
-            a.Apply(GameCommand.AutoProduce(0, -1));
-            int n0 = 0; foreach (var x in a.Regiments) if (x.Team == 0) n0++;
-            for (int i = 0; i < 1200; i++) a.Step();
-            int n1 = 0; foreach (var x in a.Regiments) if (x.Team == 0) n1++;
-            check(n1 <= n0 + 1, "comando: autoproduzione spenta");
+            var td = a.Teams[0];
+            var st = td.Civ.Stats(UnitClass.Arcieri);
+            GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+            var ctrl = Fresh();
+            check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.Arcieri, 30)), "addestramento: 30 unità in coda al Municipio");
+            check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.Arcieri, 5)), "addestramento: non si usa l'edificio avversario");
+            float need = 30f * GameRules.UnitTrainTime(st) + 1f;
+            for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
+            check(td.Pool[(int)UnitClass.Arcieri] == 30, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.Arcieri] + ")");
+            check(Math.Abs((ctrl.Teams[0].Food - td.Food) - 30f * uf) < 1.5f, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (30f * uf).ToString("F1") + ")");
+            check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: nessuna unità, nessun reggimento");
+            check(a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 25)), "gruppo: 25 unità formano un reggimento");
+            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.Arcieri) grp = x;
+            check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.Arcieri] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
+            check(!a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+
+            // Caserma: addestra in parallelo, quindi più in fretta
+            var cz = a.TryPlace(0, BuildingKind.Caserma, new Vec2(a.Map.StartX[0] + 40f, 40f));
+            check(cz != null, "caserma: si costruisce");
+            if (cz != null)
+            {
+                Complete(cz);
+                var b2 = Fresh();
+                var cz2 = b2.TryPlace(0, BuildingKind.Caserma, new Vec2(b2.Map.StartX[0] + 40f, 40f)); Complete(cz2);
+                b2.Apply(GameCommand.Train(0, b2.Teams[0].Municipio.Id, UnitClass.Arcieri, 20));
+                b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.Arcieri, 20));
+                float half = 20f * GameRules.UnitTrainTime(st) + 0.5f;
+                for (float t0 = 0f; t0 < half; t0 += 0.1f) b2.Step();
+                check(b2.Teams[0].Pool[(int)UnitClass.Arcieri] >= 39, "caserma: due edifici addestrano in parallelo (" + b2.Teams[0].Pool[(int)UnitClass.Arcieri] + " unità in metà tempo)");
+            }
+
+            // Autoproduzione per edificio: una unità alla volta, continua, e raggruppamento automatico
+            var c = Fresh();
+            c.Apply(GameCommand.AutoGroup(0, true));
+            check(c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, (int)UnitClass.Arcieri)), "autoproduzione: attivata sul Municipio");
+            int regsBefore = c.Regiments.Count;
+            int maxQ = 0;
+            for (int i = 0; i < 3000; i++) { c.Step(); maxQ = Math.Max(maxQ, c.Teams[0].Municipio.TrainQueue.Count); }
+            int formed = 0; foreach (var x in c.Regiments) if (x.Team == 0 && x.Class == UnitClass.Arcieri) formed++;
+            check(maxQ == 0 && formed >= 1, "autoproduzione: continua, una alla volta (reggimenti formati " + formed + ")");
+            c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, -1));
+            for (int i = 0; i < 100; i++) c.Step();
+            int poolOff = c.Teams[0].Pool[(int)UnitClass.Arcieri];
+            for (int i = 0; i < 600; i++) c.Step();
+            check(c.Teams[0].Pool[(int)UnitClass.Arcieri] == poolOff || c.Teams[0].Pool[(int)UnitClass.Arcieri] < poolOff + 1, "autoproduzione: spenta");
         }
 
         public static void Run(Action<bool, string> check)
