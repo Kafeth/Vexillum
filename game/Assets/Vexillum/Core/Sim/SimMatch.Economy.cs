@@ -307,8 +307,6 @@ namespace Vexillum.Core.Sim
                     soldiers += r.Alive;
                     regiments++;
                 }
-                for (int pc = 0; pc < UnitClasses.Count; pc++)
-                    if (td.Pool[pc] > 0) upkeep += td.Pool[pc] * civ.Stats((UnitClass)pc).UpkeepFood * civ.UpkeepMultiplier * GameRules.UpkeepScale;
                 td.Food = Math.Max(0f, td.Food + (pf - upkeep) * step);
                 td.Wood += pw * step;
                 td.Gold += pg * step;
@@ -412,14 +410,78 @@ namespace Vexillum.Core.Sim
         {
             var td = Teams[team];
             var st = td.Civ.Stats(cls);
-            int avail = td.Pool[(int)cls];
+            int c = (int)cls;
+            SyncForming(td, c);
+            var f = td.Forming[c];
+            int avail = f != null ? f.Alive : 0;
             int n = count <= 0 ? Math.Min(avail, st.RegimentSize) : Math.Min(count, st.RegimentSize);
-            if (n < GameRules.MinGroup || n > avail || td.Municipio.Destroyed) return null;
-            td.Pool[(int)cls] -= n;
+            if (f == null || n < GameRules.MinGroup || n > avail || td.Municipio.Destroyed) return null;
+            if (n == avail)
+            {
+                f.Forming = false; td.Forming[c] = null; td.Pool[c] = 0;
+                return f;
+            }
+            // Si stacca un gruppo di n soldati dal reggimento in formazione (gli ultimi arrivati)
+            var grp = SpawnRegiment(team, cls, f.Anchor, f.Facing, n);
+            _n -= n; // i soldati nuovi non servono: si spostano quelli in formazione
+            int moved = 0;
+            for (int k = _n - 1; k >= 0 && moved < n; k--)
+                if (_reg[k] == f) { _reg[k] = grp; _slot[k] = moved++; }
+            f.Alive -= n; f.FormationSize = f.Alive; f.MaxSoldiers = Math.Max(f.Alive, 1);
+            f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype); f.Reform = true;
+            td.Pool[c] = f.Alive;
+            return grp;
+        }
+
+        void SyncForming(SimTeam td, int c)
+        {
+            var f = td.Forming[c];
+            if (f != null && (f.Destroyed || f.Alive <= 0 || !f.Forming)) { td.Forming[c] = null; f = null; }
+            td.Pool[c] = f != null ? f.Alive : 0;
+        }
+
+        Vec2 FormingPoint(int team, int c)
+        {
+            var td = Teams[team];
             var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
             var right = Formation.Right(toEnemy);
-            float lateral = ((_nextRegimentId % 3) - 1) * 48f;
-            return SpawnRegiment(team, cls, td.CapitalPos + toEnemy * 60f + right * lateral, toEnemy, n);
+            return td.CapitalPos + toEnemy * (55f + (c / 4) * 45f) + right * (((c % 4) - 1.5f) * 70f);
+        }
+
+        /// <summary>Una unità appena addestrata compare nell'edificio e raggiunge il reggimento in formazione della sua classe.</summary>
+        void AddRecruit(int team, UnitClass cls, Vec2 from)
+        {
+            var td = Teams[team];
+            int c = (int)cls;
+            SyncForming(td, c);
+            var st = td.Civ.Stats(cls);
+            var reg = td.Forming[c];
+            if (reg == null)
+            {
+                var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                reg = SpawnRegiment(team, cls, FormingPoint(team, c), toEnemy, 1);
+                reg.Forming = true;
+                td.Forming[c] = reg;
+                _px[_n - 1] = from.X; _py[_n - 1] = from.Y;
+            }
+            else
+            {
+                EnsureSoldierCapacity(_n + 1);
+                int k = _n++;
+                _px[k] = from.X; _py[k] = from.Y;
+                _hp[k] = st.Health;
+                _cd[k] = Hash.Range(_nextSoldierId, 2u, 0f, st.MeleeInterval);
+                _run[k] = 0f;
+                _slot[k] = reg.FormationSize;
+                _lastVolley[k] = 0;
+                _id[k] = _nextSoldierId++;
+                _reg[k] = reg;
+                reg.Alive++; reg.MaxSoldiers++; reg.FormationSize++;
+                reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype);
+            }
+            td.Pool[c] = reg.Alive;
+            // Reggimento completo: si scioglie dalla formazione e diventa utilizzabile (con raggruppamento automatico)
+            if (td.AutoGroup && reg.Alive >= st.RegimentSize) { reg.Forming = false; td.Forming[c] = null; td.Pool[c] = 0; }
         }
 
         /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
@@ -429,6 +491,7 @@ namespace Vexillum.Core.Sim
             {
                 var td = Teams[t];
                 if (td.Eliminated) continue;
+                for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
                 foreach (var b in Buildings)
                 {
                     if (b.Team != t || !IsProducer(b)) continue;
@@ -439,7 +502,7 @@ namespace Vexillum.Core.Sim
                         if (b.Training >= 0)
                         {
                             if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
-                            time -= b.TrainLeft; td.Pool[b.Training]++; b.Training = -1;
+                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos); b.Training = -1;
                         }
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;

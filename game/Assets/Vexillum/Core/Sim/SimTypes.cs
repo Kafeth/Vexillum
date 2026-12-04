@@ -73,6 +73,8 @@ namespace Vexillum.Core.Sim
         public float ResearchLeft, ResearchTotal;
         /// <summary>Unità singole addestrate in attesa di essere raggruppate in un reggimento, per classe.</summary>
         public readonly int[] Pool = new int[UnitClasses.Count];
+        /// <summary>Reggimento in formazione per classe: le unità addestrate compaiono una a una e restano qui finché non si raggruppano.</summary>
+        public readonly SimRegiment[] Forming = new SimRegiment[UnitClasses.Count];
         /// <summary>Se vero, quando il gruppo di una classe raggiunge un reggimento pieno questo si forma da solo.</summary>
         public bool AutoGroup;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
@@ -129,6 +131,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Secondi in cui l'ancora aspetta i soldati e secondi in cui il ritardo resta grande (anti-stallo contro gli ostacoli).</summary>
         public float WaitTimer, StuckTimer;
         public bool Patrol, PatrolToB, Hold;
+        /// <summary>Reggimento in formazione (le unità addestrate si aggiungono una a una); l'IA non lo comanda finché non è raggruppato.</summary>
+        public bool Forming;
         public Vec2 PatrolA, PatrolB, HoldPos;
         public SimBuilding EnemyBuilding;
         // Percorso corrente sul terreno

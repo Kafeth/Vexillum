@@ -137,7 +137,7 @@ namespace Vexillum.Core.Sim
                 var enemies = new List<SimRegiment>(_visibleEnemies[t]);
                 enemies.RemoveAll(e => e.Alive <= 0);
                 foreach (var r in Regiments)
-                    if (r.Alive > 0 && r.Team == t) own.Add(r);
+                    if (r.Alive > 0 && r.Team == t && !r.Forming) own.Add(r);
 
                 if (!Settings.BattleMode)
                 {
@@ -779,7 +779,7 @@ namespace Vexillum.Core.Sim
                 SimRegiment spot = null; float spotScore = float.MinValue;
                 foreach (var r in Regiments)
                 {
-                    if (r.Team != team || r.Alive < GameRules.BuilderMinSoldiers || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class)) continue;
+                    if (r.Team != team || r.Forming || r.Alive < GameRules.BuilderMinSoldiers || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class)) continue;
                     if (Vec2.Distance(r.Centroid, td.CapitalPos) < 120f) continue;
                     float nearest = float.MaxValue;
                     foreach (var vb in Buildings)
@@ -944,7 +944,7 @@ namespace Vexillum.Core.Sim
         void AIRecruit(int team, SimTeam td)
         {
             int army = (int)Math.Ceiling(RegimentBacklog(team));
-            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0) army++;
+            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army++;
 
             _aiSaving[team] = false;
             if (AIBuildOrder(team, td)) return;
@@ -959,7 +959,7 @@ namespace Vexillum.Core.Sim
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
             foreach (var r in Regiments)
-                if (r.Team == team) { counts[(int)r.Class] += 1f; total += 1f; }
+                if (r.Team == team && !r.Forming) { counts[(int)r.Class] += 1f; total += 1f; }
             for (int qc = 0; qc < UnitClasses.Count; qc++) { float pipe = ClassPipeline(team, (UnitClass)qc); counts[qc] += pipe; total += pipe; }
             for (int c = 0; c < UnitClasses.Count; c++)
                 if (civ.Stats((UnitClass)c).Tier <= td.Tier) weightSum += civ.AiComposition[c];

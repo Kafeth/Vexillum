@@ -654,6 +654,27 @@ namespace VexillumTool
             check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.Arcieri] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Arcieri, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
 
+            // Le unità compaiono una alla volta: nessun reggimento cresce di colpo
+            {
+                var vm = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.TreStrade, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = 400f });
+                var last = new Dictionary<ushort, int>();
+                int maxJump = 0, formingSeen = 0, raisedBig = 0;
+                for (int i = 0; i < 4000 && !vm.Over; i++)
+                {
+                    vm.Step();
+                    foreach (var x in vm.Regiments)
+                    {
+                        if (x.Alive <= 0) continue;
+                        if (last.TryGetValue(x.Id, out int prev)) maxJump = Math.Max(maxJump, x.Alive - prev);
+                        else if (x.Alive > 5 && i > 0) raisedBig++;
+                        last[x.Id] = x.Alive;
+                        if (x.Forming) formingSeen++;
+                    }
+                }
+                check(maxJump <= 3 && raisedBig == 0, "reclutamento: le unità compaiono una a una (salto massimo " + maxJump + ", reggimenti nati interi " + raisedBig + ")");
+                check(formingSeen > 0, "reclutamento: esistono reggimenti in formazione");
+            }
+
             // Caserma: addestra in parallelo, quindi più in fretta
             var cz = a.TryPlace(0, BuildingKind.Caserma, new Vec2(a.Map.StartX[0] + 40f, 40f));
             check(cz != null, "caserma: si costruisce");
