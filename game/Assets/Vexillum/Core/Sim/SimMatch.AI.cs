@@ -7,14 +7,14 @@ namespace Vexillum.Core.Sim
     public sealed partial class SimMatch
     {
         /// <summary>Parametri per livello: pausa tra le decisioni, coda di addestramento, soglia di superiorità per assediare, cura delle fattorie, ritardo nell'evoluzione.</summary>
-        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget, TowerMax, CastleMax; public int TierExtra; public float RaidBonus; public float Adapt; public int UpgradeMax; public int ResearchMax; public float IntelFresh; public int BuildSteps; }
+        struct AiParams { public float Tick; public int Queue; public float Assault; public float AssaultMin; public float PressureStart; public int FarmTarget, TowerMax, CastleMax; public int TierExtra; public float RaidBonus; public float Adapt; public int UpgradeMax; public int ResearchMax; public float IntelFresh; public int BuildSteps; public int BarracksMax; }
         static AiParams ParamsFor(AiLevel l)
         {
             switch (l)
             {
-                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, TowerMax = 2, CastleMax = 0, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f, Adapt = 0.6f, UpgradeMax = 2, ResearchMax = 1, IntelFresh = 240f, BuildSteps = 6 };
-                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, TowerMax = 6, CastleMax = 1, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f, Adapt = 3f, UpgradeMax = 3, ResearchMax = 3, IntelFresh = 120f, BuildSteps = 99 };
-                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, TowerMax = 4, CastleMax = 1, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f, Adapt = 1.5f, UpgradeMax = 3, ResearchMax = 2, IntelFresh = 180f, BuildSteps = 8 };
+                case AiLevel.Facile: return new AiParams { Tick = 3.0f, PressureStart = 900f, TowerMax = 2, CastleMax = 0, Queue = 1, Assault = 1.7f, AssaultMin = 600f, FarmTarget = 6, TierExtra = 2, RaidBonus = 0f, Adapt = 0.6f, UpgradeMax = 2, ResearchMax = 1, IntelFresh = 240f, BuildSteps = 6, BarracksMax = 0 };
+                case AiLevel.Difficile: return new AiParams { Tick = 0.75f, PressureStart = 420f, TowerMax = 6, CastleMax = 1, Queue = 3, Assault = 1.15f, AssaultMin = 300f, FarmTarget = 16, TierExtra = -1, RaidBonus = 2f, Adapt = 3f, UpgradeMax = 3, ResearchMax = 3, IntelFresh = 120f, BuildSteps = 99, BarracksMax = 2 };
+                default: return new AiParams { Tick = 1.5f, PressureStart = 600f, TowerMax = 4, CastleMax = 1, Queue = 2, Assault = 1.3f, AssaultMin = 400f, FarmTarget = 10, TierExtra = 0, RaidBonus = 1f, Adapt = 1.5f, UpgradeMax = 3, ResearchMax = 2, IntelFresh = 180f, BuildSteps = 8, BarracksMax = 1 };
             }
         }
         AiParams[] _ai;
@@ -558,6 +558,18 @@ namespace Vexillum.Core.Sim
                         if (sc > bestScore) { bestScore = sc; bestLine = ln; }
                     }
                     if (bestLine >= 0) TryResearch(team, bestLine);
+                }
+            }
+
+            // Caserme: addestramento in parallelo, dopo l'apertura e con legno in avanzo
+            if (_ai[team].BarracksMax > 0 && !_aiSaving[team] && !_aiBoActive[team] && td.Wood >= 150f + 250f)
+            {
+                int barracks = 0;
+                foreach (var b in Buildings) if (b.Team == team && b.Kind == BuildingKind.Caserma && !b.Destroyed) barracks++;
+                if (barracks < _ai[team].BarracksMax)
+                {
+                    var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                    PlaceNear(team, BuildingKind.Caserma, td.CapitalPos + toB * 35f + Formation.Right(toB) * (barracks == 0 ? 40f : -40f), 0f, 35f, toB);
                 }
             }
 

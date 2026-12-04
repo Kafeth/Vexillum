@@ -107,7 +107,15 @@ namespace Vexillum.Core.Sim
             if (td.Food < st.CostFood || td.Wood < st.CostWood || td.Gold < st.CostGold) return false;
             if (RegimentBacklog(team) >= 8f) return false;
             // Non esistono reggimenti pronti: il Municipio addestra un reggimento di unità singole, una alla volta, che poi si raggruppano
-            return TryTrain(team, td.Municipio.Id, cls, st.RegimentSize);
+            // Va all'edificio meno carico: con più caserme l'addestramento è in parallelo
+            SimBuilding best = null; int bestLoad = int.MaxValue;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || !IsProducer(b)) continue;
+                int load = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
+                if (load < bestLoad) { bestLoad = load; best = b; }
+            }
+            return best != null && TryTrain(team, best.Id, cls, st.RegimentSize);
         }
 
         /// <summary>Reggimenti equivalenti ancora da addestrare (in coda o in corso) in tutti gli edifici della squadra.</summary>
