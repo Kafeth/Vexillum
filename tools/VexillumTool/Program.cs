@@ -33,6 +33,7 @@ namespace VexillumTool
                 case "digest": return Digest(args[1]);
                 case "docs": return DocCommands.Units(args);
                 case "evolve": return EvolveCommands.Run(args);
+                case "timeline": return EvolveCommands.Timeline(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
             }
         }

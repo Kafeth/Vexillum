@@ -166,6 +166,26 @@ namespace VexillumTool
             return 0;
         }
 
+        /// <summary>Andamento di una partita ogni 100 s: soldati vivi, reggimenti, tier, risorse (diagnostica).</summary>
+        public static int Timeline(string[] args)
+        {
+            var st = new SimSettings { Seed = 7, MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
+            var m = new SimMatch(st);
+            float next = 0f;
+            while (!m.Over)
+            {
+                m.Step();
+                if (m.Time >= next)
+                {
+                    next += 100f;
+                    int[] sol = new int[2], reg = new int[2], fight = new int[2];
+                    foreach (var r in m.Regiments) if (r.Alive > 0) { sol[r.Team] += r.Alive; reg[r.Team]++; if (r.Mode == RegimentMode.Combattimento) fight[r.Team] += r.Alive; }
+                    Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
+                }
+            }
+            return 0;
+        }
+
         static int TierBefore(List<string> steps, int pos)
         {
             int tier = 1;
