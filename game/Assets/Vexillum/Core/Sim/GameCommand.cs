@@ -45,11 +45,11 @@ namespace Vexillum.Core.Sim
         public static GameCommand AutoProduce(int team, ushort building, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = cls }; }
         /// <summary>Mette in coda <paramref name="count"/> unità singole in un edificio che addestra.</summary>
         public static GameCommand Train(int team, ushort building, UnitClass c, int count) { return new GameCommand { Type = CommandType.Train, Team = team, Building = building, Arg = (int)c, Count = count }; }
-        /// <summary>Forma un reggimento con le unità addestrate di una classe (count ≤ 0: tutte fino a un reggimento pieno, minimo 20).</summary>
         /// <summary>Unisci: il primo reggimento dell'elenco assorbe gli altri della stessa classe entro 80 m (fino al reggimento pieno).</summary>
         public static GameCommand Merge(int team, ushort[] regs) { return new GameCommand { Type = CommandType.Merge, Team = team, Regiments = regs }; }
         /// <summary>Commercio: cede un lotto di 100 della risorsa from (0 cibo, 1 legno, 2 oro) per la risorsa to.</summary>
         public static GameCommand Trade(int team, int from, int to) { return new GameCommand { Type = CommandType.Trade, Team = team, Arg = from, Count = to }; }
+        /// <summary>Forma un reggimento con le unità addestrate di una classe (count ≤ 0: tutte fino a un reggimento pieno; minimo <see cref="GameRules.MinGroup"/> unità, o il reggimento intero se più piccolo).</summary>
         public static GameCommand Group(int team, UnitClass c, int count) { return new GameCommand { Type = CommandType.Group, Team = team, Arg = (int)c, Count = count }; }
         /// <summary>Raggruppamento automatico quando le unità di una classe bastano a un reggimento pieno.</summary>
         public static GameCommand AutoGroup(int team, bool on) { return new GameCommand { Type = CommandType.AutoGroup, Team = team, Arg = on ? 1 : 0 }; }

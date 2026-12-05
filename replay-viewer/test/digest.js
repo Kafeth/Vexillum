@@ -3,6 +3,7 @@
 const fs = require('fs');
 const R = require('../src/replay.js');
 
+// Tempi in millesimi troncati, come il C# (toFixed e il formato F2 arrotondano diversamente i casi a metà)
 (async () => {
   const replay = R.open(fs.readFileSync(process.argv[2]));
   const out = [];
@@ -19,13 +20,13 @@ const R = require('../src/replay.js');
       for (const t of f.teams) ts = (ts * 31 + Math.floor(t.food) + Math.floor(t.wood) + Math.floor(t.gold) + t.flags) % M;
       let gs = 0;
       for (const g of f.buildings) gs = (gs * 31 + g.id + g.team + g.kind + g.x + g.z + g.hp + g.flags) % M;
-      out.push(`F ${f.time.toFixed(2)} ${s.count} ${sum} ${f.regiments.length} ${rs} ${ts} ${gs}`);
+      out.push(`F ${Math.floor(f.time * 1000)} ${s.count} ${sum} ${f.regiments.length} ${rs} ${ts} ${gs}`);
     }
     // stesso ordine del C#: eventi nell'ordine del file (il lettore JS li ordina per tempo, l'ordinamento è stabile)
     for (const e of events) {
       let ps = 0;
       for (const b of e.payload) ps = (ps * 31 + b) & 0xFFFFFF;
-      out.push(`E ${e.time.toFixed(2)} ${e.kind} ${ps}`);
+      out.push(`E ${Math.floor(e.time * 1000)} ${e.kind} ${ps}`);
     }
   }
   console.log(out.join('\n'));

@@ -218,6 +218,90 @@ namespace VexillumTool
             return 0;
         }
 
+        // ───────────────────────── levels ─────────────────────────
+
+        /// <summary>Torneo fra livelli dell'IA: il livello X contro il livello Y su tutte le mappe e tutte le coppie di civiltà,
+        /// a livelli scambiati fra i lati. Verifica che Difficile batta Media e Media batta Facile.</summary>
+        public static int Levels(string[] args)
+        {
+            static AiLevel Parse(string s) => s == "difficile" ? AiLevel.Difficile : s == "facile" ? AiLevel.Facile : AiLevel.Media;
+            var lv = Arg(args, "--levels", "difficile,media").Split(',');
+            AiLevel x = Parse(lv[0]), y = Parse(lv[1]);
+            int seeds = int.Parse(Arg(args, "--games", "1"), Ci);
+            int threads = int.Parse(Arg(args, "--threads", Environment.ProcessorCount.ToString(Ci)), Ci);
+            int firstSeed = int.Parse(Arg(args, "--first-seed", "1000"), Ci);
+            float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
+            string mapArg = Arg(args, "--map", "all");
+            var all = Civilizations.All;
+            var games = new List<(Game g, bool xFirst)>();
+            foreach (var mp in MapLibrary.All)
+            {
+                if (mapArg != "all" && mapArg != mp.Id) continue;
+                for (int a = 0; a < all.Length; a++)
+                    for (int b = 0; b < all.Length; b++)
+                        for (int s = 0; s < seeds; s++)
+                        {
+                            games.Add((new Game { Mode = "campaign", CivA = a, CivB = b, Seed = firstSeed + s, MapId = mp.Id }, true));
+                            games.Add((new Game { Mode = "campaign", CivA = a, CivB = b, Seed = firstSeed + s, MapId = mp.Id }, false));
+                        }
+            }
+            Console.WriteLine($"Partite: {games.Count}  ({lv[0]} contro {lv[1]}, limite {cap:F0} s)");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Parallel.ForEach(games, new ParallelOptions { MaxDegreeOfParallelism = threads }, p =>
+            {
+                var st = new SimSettings
+                {
+                    Seed = p.g.Seed, MapId = p.g.MapId, CivA = all[p.g.CivA].Id, CivB = all[p.g.CivB].Id,
+                    MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x,
+                };
+                p.g.Result = new SimMatch(st).Run();
+            });
+            Console.WriteLine($"Tempo di calcolo: {clock.Elapsed.TotalSeconds:F1}s");
+            var tot = new Tally(); var byCiv = new Tally[all.Length]; var byMap = new Dictionary<string, Tally>();
+            for (int i = 0; i < all.Length; i++) byCiv[i] = new Tally();
+            double sumT = 0, sumTx = 0; int nx = 0;
+            foreach (var (g, xFirst) in games)
+            {
+                var r = g.Result; int xt = xFirst ? 0 : 1;
+                int o = r.Winner < 0 ? 0 : r.Winner == xt ? 1 : -1;
+                Add(tot, o); Add(byCiv[xFirst ? g.CivA : g.CivB], o);
+                if (!byMap.TryGetValue(g.MapId, out var tm)) byMap[g.MapId] = tm = new Tally();
+                Add(tm, o); sumT += r.Time;
+                if (o != 0) { sumTx += r.Time; nx++; }
+            }
+            Wilson(tot.Wins, tot.Wins + tot.Losses, out double lo, out double hi);
+            Console.WriteLine($"{lv[0]} vince {Pct(tot.Wins, tot.Wins + tot.Losses)} delle partite decise [{100 * lo:F1}–{100 * hi:F1}%]: {tot.Wins} vinte, {tot.Losses} perse, {tot.Draws} pari ({100.0 * tot.Draws / Math.Max(1, tot.Games):F1}%)");
+            Console.WriteLine($"Durata media {sumT / Math.Max(1, games.Count):F0} s (partite decise {sumTx / Math.Max(1, nx):F0} s)");
+            for (int i = 0; i < all.Length; i++) Console.WriteLine($"  {lv[0]} con {all[i].Id,-12} {Pct(byCiv[i].Wins, byCiv[i].Wins + byCiv[i].Losses),7}   ({byCiv[i].Wins}-{byCiv[i].Losses}-{byCiv[i].Draws})");
+            foreach (var kv in byMap) Console.WriteLine($"  {kv.Key,-16} {Pct(kv.Value.Wins, kv.Value.Wins + kv.Value.Losses),7}   ({kv.Value.Wins}-{kv.Value.Losses}-{kv.Value.Draws})");
+            return 0;
+        }
+
+        /// <summary>Tempo di calcolo per passo di simulazione (IA compresa): media, percentili e massimo, con le unità in campo.</summary>
+        public static int Perf(string[] args)
+        {
+            var st = new SimSettings { Seed = int.Parse(Arg(args, "--seed", "7"), Ci), MapId = Arg(args, "--map", "valle-del-falco"), CivA = Arg(args, "--civs", "comuni,aldria").Split(',')[0], CivB = Arg(args, "--civs", "comuni,aldria").Split(',')[1], MaxSeconds = float.Parse(Arg(args, "--duration", "6000"), Ci) };
+            var m = new SimMatch(st);
+            var times = new List<double>(); var units = new List<int>();
+            var sw = new System.Diagnostics.Stopwatch();
+            while (!m.Over && m.Time < st.MaxSeconds)
+            {
+                sw.Restart(); m.Step(); sw.Stop();
+                times.Add(sw.Elapsed.TotalMilliseconds);
+                int u = 0; foreach (var r in m.Regiments) if (r.Alive > 0) u += r.Alive;
+                units.Add(u);
+            }
+            var sorted = new List<double>(times); sorted.Sort();
+            int imax = times.IndexOf(sorted[sorted.Count - 1]);
+            int peak = 0, ipeak = 0; for (int i = 0; i < units.Count; i++) if (units[i] > peak) { peak = units[i]; ipeak = i; }
+            double nearPeak = 0; int nn = 0; for (int i = Math.Max(0, ipeak - 300); i < Math.Min(times.Count, ipeak + 300); i++) { nearPeak += times[i]; nn++; }
+            double sum = 0; foreach (var t in times) sum += t;
+            Console.WriteLine($"Passi: {times.Count} ({m.Time:F0} s simulati, fine: {(m.Over ? "decisa" : "tempo")})  totale {sum / 1000:F1} s");
+            Console.WriteLine($"ms per passo: media {sum / times.Count:F3}  mediana {sorted[sorted.Count / 2]:F3}  99° percentile {sorted[(int)(sorted.Count * 0.99)]:F3}  99,9° {sorted[(int)(sorted.Count * 0.999)]:F3}  massimo {sorted[sorted.Count - 1]:F2} (a {imax * st.Dt:F0} s, {units[imax]} unità)");
+            Console.WriteLine($"Picco di unità: {peak} a {ipeak * st.Dt:F0} s; ms per passo nei 60 s attorno al picco: media {nearPeak / Math.Max(1, nn):F3}");
+            return 0;
+        }
+
         static void Report(string mode, List<Game> games, CivDefinition[] all)
         {
             int n = all.Length;

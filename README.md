@@ -11,13 +11,13 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 | `game/` | Progetto Unity (prototipo M0, ECS/DOTS) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
-| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (partita da zero decisa al minuto 12) |
+| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, decisa al minuto 24); `samples/ia/` cinque partite fra livelli diversi dell'IA |
 
 ## Il prototipo in sintesi
 
 - **Tre risorse**: cibo dalle fattorie, costruibili ovunque; legno e oro da segherie e miniere costruite sui giacimenti fissi e infiniti della mappa, da conquistare e tenere (il nemico distrugge l'estrattore e ci costruisce il suo).
 - **Vittoria**: distruggere il Municipio avversario (20.000 punti vita).
-- **Mappe fisse e simmetriche** (specchio sull'asse centrale) con colline, valli, mesas e montagne impraticabili: Valle del Falco, Passo del Corvo, Altopiano. Pendenza e altura contano (±15% di danno).
+- **Mappe fisse e simmetriche** (specchio sull'asse centrale) con colline, valli, mesas e montagne impraticabili: Valle del Falco, Passo del Corvo, Altopiano, Tre Strade, L'Anello, Rocce Sparse. Pendenza e altura contano (±15% di danno).
 - **Municipio a 4 tier**, uguale per tutte le civiltà: tier 1 fanteria e arcieri, tier 2 picchieri, tier 3 cavalleria, tier 4 l'unità speciale della civiltà.
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
 - Nessun morale e nessuna rete di rifornimento: un reggimento combatte finché non è annientato. IA a regole, due modalità (partita libera e battaglia campale).
@@ -60,6 +60,8 @@ dotnet bin/Release/net8.0/VexillumTool.dll test                   # test del nuc
 dotnet bin/Release/net8.0/VexillumTool.dll sample esempio.vxr --battle --map passo-del-corvo   # replay di una partita simulata
 dotnet bin/Release/net8.0/VexillumTool.dll balance --mode both --games 30 --map all # campagna di bilanciamento IA contro IA
 dotnet bin/Release/net8.0/VexillumTool.dll info esempio.vxr       # riepilogo di un replay
+dotnet bin/Release/net8.0/VexillumTool.dll levels --levels difficile,media   # torneo fra livelli dell'IA
+dotnet bin/Release/net8.0/VexillumTool.dll perf --map tre-strade  # tempo di calcolo per passo
 dotnet bin/Release/net8.0/VexillumTool.dll map altopiano          # rilievo di una mappa in ASCII
 dotnet bin/Release/net8.0/VexillumTool.dll docs ../../docs/UNITS.md # rigenera la guida delle unità
 ```

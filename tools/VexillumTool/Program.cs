@@ -28,6 +28,8 @@ namespace VexillumTool
                 case "test": return Tests.Run();
                 case "sample": return SimCommands.Sample(args);
                 case "balance": return SimCommands.Balance(args);
+                case "levels": return SimCommands.Levels(args);
+                case "perf": return SimCommands.Perf(args);
                 case "info": return Info(args[1]);
                 case "map": return PrintMap(args.Length > 1 ? args[1] : MapLibrary.ValleDelFalco);
                 case "digest": return Digest(args[1]);
@@ -67,6 +69,9 @@ namespace VexillumTool
         /// Impronta di ogni frame (una riga per frame) per confrontare lettori in linguaggi diversi:
         /// tempo, regioni, squadre, reggimenti e una somma di controllo dei soldati.
         /// </summary>
+        // Tempo in millesimi troncati: con due decimali i casi a metà (4280,625) si arrotondavano diversamente in C# e in JavaScript
+        static long Ms(double t) => (long)Math.Floor(t * 1000.0);
+
         static int Digest(string path)
         {
             var r = ReplayReader.Open(File.ReadAllBytes(path));
@@ -86,13 +91,13 @@ namespace VexillumTool
                     foreach (var t in f.Teams) ts = (ts * 31 + (long)Math.Floor(t.Food) + (long)Math.Floor(t.Wood) + (long)Math.Floor(t.Gold) + t.Flags) % 1000000007L;
                     long gs = 0;
                     foreach (var g in f.Buildings) gs = (gs * 31 + g.Id + g.Team + g.Kind + g.X + g.Z + g.Hp + g.Flags) % 1000000007L;
-                    Console.WriteLine(string.Format(ci, "F {0:F2} {1} {2} {3} {4} {5} {6}", f.Time, f.Soldiers.Count, sum, f.Regiments.Count, rs, ts, gs));
+                    Console.WriteLine(string.Format(ci, "F {0} {1} {2} {3} {4} {5} {6}", Ms(f.Time), f.Soldiers.Count, sum, f.Regiments.Count, rs, ts, gs));
                 }
                 foreach (var e in el)
                 {
                     int ps = 0;
                     foreach (var b in e.Payload) ps = ps * 31 + b & 0xFFFFFF;
-                    Console.WriteLine(string.Format(ci, "E {0:F2} {1} {2}", e.Time, (int)e.Kind, ps));
+                    Console.WriteLine(string.Format(ci, "E {0} {1} {2}", Ms(e.Time), (int)e.Kind, ps));
                 }
             }
             return 0;
