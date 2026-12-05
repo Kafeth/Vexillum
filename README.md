@@ -8,10 +8,10 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 | `docs/TUTORIAL.md` | Tutorial: la prima partita in sei passi |
 | `docs/UNITS.md` | Guida a tutte le unità, edifici e costi (generata dai dati del gioco con `VexillumTool docs`) |
 | `docs/REPLAY_FORMAT.md` | Specifica del formato replay `.vxr` |
-| `game/` | Progetto Unity (prototipo M0, ECS/DOTS) |
+| `game/` | Progetto Unity: il gioco giocabile, costruito sopra il simulatore del nucleo (presentazione con GPU instancing, interfaccia IMGUI) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
-| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, decisa al minuto 24); `samples/ia/` cinque partite fra livelli diversi dell'IA |
+| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, decisa al minuto 35); `samples/ia/` cinque partite fra livelli diversi dell'IA |
 
 ## Il prototipo in sintesi
 
@@ -22,20 +22,21 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
 - Nessun morale e nessuna rete di rifornimento: un reggimento combatte finché non è annientato. IA a regole, due modalità (partita libera e battaglia campale).
 - Simulatore headless in C# puro (`game/Assets/Vexillum/Core/Sim`) per giocare migliaia di partite IA contro IA: `VexillumTool balance`.
-- Ogni partita registra un replay `.vxr` nella cartella `Replays` dei dati dell'applicazione.
+- Ogni partita registra un replay `.vxr` nella cartella `Replay` dei dati dell'applicazione (`Application.persistentDataPath`), con lo stesso registratore dello strumento (`MatchRecorder`).
 
 ## Aprire il gioco in Unity
 
 1. Installa **Unity 6.3 LTS** (6000.3.x) da Unity Hub.
 2. Unity Hub → *Add* → *Add project from disk* → scegli la cartella `game/`. Il progetto non fissa la versione dell'editor: scegli la 6.3 quando Hub lo chiede.
-3. Al primo avvio Unity scarica i pacchetti del `Packages/manifest.json` (Entities 1.5, Burst, Collections, Mathematics, Input System). Se compare la richiesta di abilitare il nuovo Input System e riavviare, puoi accettare o rifiutare: il codice funziona con entrambi i sistemi di input.
-4. Apri una scena qualsiasi (anche quella vuota di default) e premi **Play**. Telecamera, luce, terreno e interfaccia si creano da codice: non servono scene o prefab.
+3. Al primo avvio Unity scarica i pacchetti del `Packages/manifest.json` (solo Input System e moduli standard: niente Entities). Se compare la richiesta di abilitare il nuovo Input System e riavviare, puoi accettare o rifiutare: il codice funziona con entrambi i sistemi di input.
+4. Apri una scena qualsiasi (anche quella vuota di default) e premi **Play**. Telecamera, luce, terreno, unità e interfaccia si creano da codice: non servono scene, prefab o asset.
+5. Nel menu scegli mappa, civiltà, avversario e livello dell'IA, battaglia campale o partita completa, oppure «Guarda due IA».
 
-Comandi principali: WASD/frecce per la telecamera, rotella per lo zoom fino alla vista strategica, Q/E per ruotare, sinistro per selezionare, destro per muovere o attaccare, destro trascinato per schierare in linea, F per costruire una fattoria, T per evolvere il municipio, Ctrl+1…9 per salvare i gruppi, Spazio per la pausa, F1 per l'aiuto completo.
+Il gioco usa lo stesso simulatore dello strumento .NET (`Core/Sim/SimMatch`): la squadra blu è comandata dal giocatore (`SimSettings.HumanA`), la rossa dall'IA. La simulazione avanza a passo fisso di 0,1 s e la presentazione interpola le posizioni dei soldati; gli ordini diventano `GameCommand` applicati tra un passo e l'altro. Ogni unità simulata (16 uomini) è disegnata come un blocco di 4×4 figure, o come un parallelepipedo da lontano. Nebbia di guerra sul terreno e sulle unità nemiche (F2 la spegne).
 
-**Importante:** il runtime Unity (`game/Assets/Vexillum/Runtime`) non è ancora stato portato al sistema libero: usa ancora le regioni e non compila contro il nuovo `Core`. Il nucleo, il simulatore, lo strumento .NET e il visualizzatore sono aggiornati e testati. Le istruzioni qui sotto valgono per il prototipo precedente.
+Comandi principali: WASD/frecce per la telecamera, rotella per lo zoom, Q/E per ruotare, tasto centrale per trascinare, clic sulla minimappa per spostarsi; sinistro per selezionare (riquadro, Maiusc, doppio clic), destro per muovere l'armata o attaccare, destro trascinato per schierare in linea, Ctrl+destro per pattugliare; H tieni la posizione, X fermati, M unisci; Ctrl+1…9 salva i gruppi; P pausa, +/− velocità, Esc menu, F1 l'aiuto completo. Costruzione dal pannello a sinistra, addestramento, ricerca, commercio, raduno e demolizione dal pannello dell'edificio selezionato; le reclute si raggruppano in reggimenti dal pannello «Reclute».
 
-Stato della verifica: il codice è stato compilato fuori da Unity contro le librerie reali di UnityEngine e con stub delle API di Entities, Collections e Burst; il nucleo (regole, mappa, civiltà, replay) è coperto da test automatici. **Non è ancora stato eseguito nell'editor Unity**: aspettati piccoli aggiustamenti al primo avvio (generatori di sorgente di Entities, firme API cambiate tra versioni).
+Stato della verifica: il runtime compila senza errori né avvisi fuori da Unity contro le librerie reali di UnityEngine (2021.3; le API usate esistono anche in Unity 6) con il percorso del vecchio Input Manager; il percorso dell'Input System non è stato compilato qui. La logica di gioco è quella del nucleo, coperta dai test automatici, compresa una partita «dal vivo» con giocatore umano, ordini tra un passo e l'altro e replay riletto. **Non è ancora stato eseguito nell'editor Unity**: aspettati aggiustamenti di presentazione al primo avvio (materiali, proporzioni, leggibilità).
 
 ## Visualizzatore di replay
 

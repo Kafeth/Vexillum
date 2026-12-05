@@ -585,6 +585,12 @@ namespace Vexillum.Core
         // ───────── Addestramento di unità singole ─────────
         /// <summary>Soldati minimi per formare un reggimento dal gruppo di unità addestrate.</summary>
         public const int MinGroup = 3;
+        /// <summary>Quota del costo restituita demolendo un cantiere non finito.</summary>
+        public const float DemolishRefund = 0.75f;
+        /// <summary>Budget della battaglia campale per ogni reggimento richiesto (risorse totali): gli eserciti costano uguale.</summary>
+        public const float BattleRegimentBudget = 300f;
+        /// <summary>Raggio massimo (m) della disposizione conservata da un movimento in armata: oltre, si stringe.</summary>
+        public const float ArmyMoveSpread = 120f;
         /// <summary>Distanza massima fra due reggimenti da unire (comando Unisci).</summary>
         public const float MergeReach = 80f;
         /// <summary>Unità minime per formare un reggimento della classe (al più il reggimento pieno: assedio e reggimenti piccoli).</summary>

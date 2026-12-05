@@ -225,8 +225,8 @@ namespace VexillumTool
             for (int t = 0; t < 2; t++)
             {
                 var sb = new StringBuilder("legno speso squadra " + t + ":");
-                for (int k = 0; k < 10; k++) if (m.WoodSpent[t, k] > 0) sb.Append(" " + GameRules.BuildingName((BuildingKind)k) + " " + m.WoodSpent[t, k].ToString("F0"));
-                sb.Append(" unità " + m.WoodSpent[t, 10].ToString("F0") + " estrattori+ " + m.WoodSpent[t, 11].ToString("F0") + " tier " + m.WoodSpent[t, 12].ToString("F0"));
+                for (int k = 0; k < SimMatch.SpentUnits; k++) if (m.WoodSpent[t, k] > 0) sb.Append(" " + GameRules.BuildingName((BuildingKind)k) + " " + m.WoodSpent[t, k].ToString("F0"));
+                sb.Append(" unità " + m.WoodSpent[t, SimMatch.SpentUnits].ToString("F0") + " estrattori+ " + m.WoodSpent[t, SimMatch.SpentExtractorUpgrades].ToString("F0") + " tier " + m.WoodSpent[t, SimMatch.SpentTier].ToString("F0"));
                 Console.WriteLine(sb.ToString());
             }
             return 0;

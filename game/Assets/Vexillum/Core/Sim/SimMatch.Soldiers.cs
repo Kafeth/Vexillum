@@ -30,6 +30,24 @@ namespace Vexillum.Core.Sim
 
         public int SoldierCount { get { return _n; } }
 
+        // Accesso in sola lettura per la presentazione (gioco Unity): indici 0..SoldierCount-1, validi fino al passo successivo.
+        public uint SoldierId(int i) { return _id[i]; }
+        public float SoldierX(int i) { return _px[i]; }
+        public float SoldierZ(int i) { return _py[i]; }
+        public SimRegiment SoldierRegiment(int i) { return _reg[i]; }
+        /// <summary>Vita del soldato in frazione del massimo (0..1).</summary>
+        public float SoldierHealth(int i) { float m = _reg[i].St.Health; return m > 0f ? _hp[i] / m : 0f; }
+        /// <summary>Proiettili in volo (frecce, dardi, pietre) per la presentazione.</summary>
+        public int ProjectileCount { get { return _arrows.Count; } }
+        /// <summary>Posizione e velocità del proiettile <paramref name="i"/>; false se è ancora in attesa di partire (raffica scaglionata).</summary>
+        public bool GetProjectile(int i, out float x, out float y, out float z, out float vx, out float vy, out float vz, out bool heavy)
+        {
+            var a = _arrows[i];
+            x = a.Px; y = a.Py; z = a.Pz; vx = a.Vx; vy = a.Vy; vz = a.Vz;
+            heavy = a.Splash > 0f;
+            return a.Delay <= 0f;
+        }
+
         static int[] MakeHead()
         {
             var h = new int[GridSide * GridSide];

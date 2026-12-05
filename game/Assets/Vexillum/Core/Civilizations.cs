@@ -278,8 +278,8 @@ namespace Vexillum.Core
                 grifone.Units[i].CostGold *= 0.85f;
             }
             grifone.Units[F].Health *= 0.95f;
-            // Vassalli feudali: +2% di cibo (con +5% e l'IA che spende tutto il Grifone vinceva il 62% delle partite decise)
-            grifone.FoodProduction = 1.02f;
+            // Vassalli feudali: nessun bonus di cibo (con +5% vinceva il 62% delle partite decise, con +2% il 56% su 864 partite)
+            grifone.FoodProduction = 1.00f;
             // Cavalleggeri dell'Ordine già al tier 1 (la scuderia si costruisce dal tier 1): la cavalleria del Grifone entra in gioco presto
             grifone.Units[CL].Tier = 1;
             grifone.Units[S] = Special(UnitClass.CavalleriaPesante, new UnitStats

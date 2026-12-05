@@ -7,7 +7,9 @@ namespace Vexillum.Core.Sim
     public sealed partial class SimMatch
     {
         /// <summary>Diagnostica: legno speso per squadra; indici 0–9 edifici per tipo, 10 unità, 11 miglioramenti degli estrattori, 12 evoluzioni del Municipio.</summary>
-        public readonly float[,] WoodSpent = new float[2, 14];
+        /// <summary>Legno speso per voce: 0–13 per tipo di edificio, poi <see cref="SpentUnits"/>, <see cref="SpentExtractorUpgrades"/>, <see cref="SpentTier"/>.</summary>
+        public readonly float[,] WoodSpent = new float[2, 17];
+        public const int SpentUnits = 14, SpentExtractorUpgrades = 15, SpentTier = 16;
         const float EconomyTick = 0.2f;
         float _economyAccum;
 
@@ -219,7 +221,7 @@ namespace Vexillum.Core.Sim
             if (td.Tier < to) return false;
             if (!GameRules.ExtractorUpgrade(to, out float wood, out float gold, out float seconds)) return false;
             if (td.Wood < wood || td.Gold < gold) return false;
-            td.Wood -= wood; td.Gold -= gold; WoodSpent[team, 11] += wood;
+            td.Wood -= wood; td.Gold -= gold; WoodSpent[team, SpentExtractorUpgrades] += wood;
             b.UpgradeTo = to;
             b.UpgradeLeft = b.UpgradeTotal = seconds;
             return true;
@@ -386,7 +388,7 @@ namespace Vexillum.Core.Sim
             if (td.Tier >= GameRules.MaxTier || td.TierTimeLeft > 0f) return false;
             if (!GameRules.TierUpgrade(td.Tier + 1, out float f, out float w, out float g, out float seconds)) return false;
             if (td.Food < f || td.Wood < w || td.Gold < g) return false;
-            td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[team, 12] += w;
+            td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[team, SpentTier] += w;
             td.TierTimeLeft = td.TierTotalTime = seconds;
             return true;
         }
@@ -406,7 +408,7 @@ namespace Vexillum.Core.Sim
             // Costruzione: avanza solo se servita, i punti vita crescono fino al massimo
             foreach (var b in Buildings)
             {
-                if (b.Destroyed || b.Complete) continue;
+                if (b.Destroyed || b.Complete || b.Demolished) continue;
                 if (!IsSupported(b)) continue;
                 float bstep = Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step;
                 b.BuildLeft -= bstep;
@@ -482,13 +484,13 @@ namespace Vexillum.Core.Sim
             bool removed = false;
             foreach (var b in Buildings)
             {
-                if (b.Destroyed || b.Hp > 0f) continue;
+                if (b.Destroyed || (b.Hp > 0f && !b.Demolished)) continue; // un cantiere demolito non deve rinascere con l'avanzamento
                 b.Destroyed = true;
                 removed = true;
                 if (b.Deposit >= 0) DepositOwner[b.Deposit] = null;
                 if (b.Kind == BuildingKind.Muro) { _walls[b.Team].Remove(b); _wallsDirty = true; }
                 if (Settings.RecordEvents)
-                    Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(1 - b.Team)));
+                    Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(b.Demolished ? b.Team : 1 - b.Team)));
             }
             if (removed) Buildings.RemoveAll(b => b.Destroyed);
 
@@ -655,6 +657,7 @@ namespace Vexillum.Core.Sim
             if (n == avail)
             {
                 f.Forming = false; td.Forming[c] = null; td.Pool[c] = 0;
+                SendToRally(td, f);
                 return f;
             }
             // Si stacca un gruppo di n soldati dal reggimento in formazione (gli ultimi arrivati)
@@ -667,7 +670,13 @@ namespace Vexillum.Core.Sim
             f.AccValid = false; grp.AccValid = false; // conteggi già esatti: niente ricalcolo con gli accumulatori vecchi
             f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype); f.Reform = true;
             td.Pool[c] = f.Alive;
+            SendToRally(td, grp);
             return grp;
+        }
+
+        void SendToRally(SimTeam td, SimRegiment r)
+        {
+            if (td.HasRally) r.Order = new SimOrder { Active = true, Destination = td.Rally };
         }
 
         /// <summary>Quanto si riceve cedendo un lotto di <paramref name="from"/> per <paramref name="to"/> ai prezzi attuali.</summary>
@@ -770,7 +779,7 @@ namespace Vexillum.Core.Sim
             }
             td.Pool[c] = reg.Alive;
             // Reggimento completo: si scioglie dalla formazione e diventa utilizzabile (con raggruppamento automatico)
-            if (td.AutoGroup && reg.Alive >= st.RegimentSize) { reg.Forming = false; td.Forming[c] = null; td.Pool[c] = 0; }
+            if (td.AutoGroup && reg.Alive >= st.RegimentSize) { reg.Forming = false; td.Forming[c] = null; td.Pool[c] = 0; SendToRally(td, reg); }
         }
 
         /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
@@ -801,7 +810,7 @@ namespace Vexillum.Core.Sim
                         GameRules.UnitCost(st, out float f, out float w, out float g);
                         if (td.Food < f || td.Wood < w || td.Gold < g) break;
                         if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
-                        td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, 10] += w;
+                        td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, SpentUnits] += w;
                         if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
                         b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
                     }

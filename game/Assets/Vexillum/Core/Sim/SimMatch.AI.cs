@@ -18,6 +18,8 @@ namespace Vexillum.Core.Sim
             }
         }
         AiParams[] _ai;
+        /// <summary>Durata (s) di ciascuna delle due rampe di pressione dopo PressureStart: superiorità richiesta da Assault a 0,9×, poi fino a 0,4×.</summary>
+        const float AiPressureRamp = 300f;
         readonly float[] _aiTimers = new float[2];
         const float AiStrategyTick = 10f;
         readonly float[] _aiStrategyTimer = new float[2];
@@ -41,6 +43,7 @@ namespace Vexillum.Core.Sim
         readonly float[] _aiWaveSpeed = new float[2];
         readonly float[] _aiWaveSize = new float[2];
         readonly float[] _aiWaitSince = { -1f, -1f };
+        readonly float[] _aiReinfSince = { -1f, -1f };
         // Esploratore: reggimento più veloce, gira tra la zona del Municipio nemico e i suoi giacimenti
         readonly int[] _aiScout = { -1, -1 };
         readonly int[] _aiScoutIdx = new int[2];
@@ -143,7 +146,7 @@ namespace Vexillum.Core.Sim
             {
                 int t = firstTeam ^ turn;
                 var td = Teams[t];
-                if (td.Eliminated) continue;
+                if (td.Eliminated || !Settings.AiControls(t)) continue;
                 if (_aiTimers[t] < _ai[t].Tick) continue;
                 _aiTimers[t] = 0f;
                 var own = new List<SimRegiment>();
@@ -216,10 +219,12 @@ namespace Vexillum.Core.Sim
                     if (Map.IsBlockedAt(stage.X, stage.Y)) stage = td.CapitalPos;
                     float total = 0f, atStage = 0f;
                     foreach (var r in own) { total += r.Alive; if (Vec2.Distance(r.Centroid, stage) < 110f) atStage += r.Alive; }
+                    // Colpo di grazia: con il Municipio nemico sotto il 30% si parte con il 40% delle forze (o dopo 60 s), dritti e senza corsia
+                    bool finish = EnemyTownFinishing(t);
                     if (!_aiWave[t])
                     {
                         if (_aiWaitSince[t] < 0f) _aiWaitSince[t] = Time;
-                        if (atStage >= 0.7f * total || Time - _aiWaitSince[t] > 240f)
+                        if (atStage >= (finish ? 0.4f : 0.7f) * total || Time - _aiWaitSince[t] > (finish ? 60f : 240f))
                         {
                             _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f;
                             _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[1 - t].Municipio.Hp;
@@ -227,7 +232,7 @@ namespace Vexillum.Core.Sim
                             float slow = float.MaxValue;
                             foreach (var r in own) { _aiWaveSet[t].Add(r.Id); if (r.St.Speed < slow) slow = r.St.Speed; }
                             _aiWaveSpeed[t] = slow;
-                            ChooseLane(t, stage, total);
+                            if (finish) _aiLaneOn[t] = false; else ChooseLane(t, stage, total);
                         }
                     }
                     else
@@ -236,10 +241,21 @@ namespace Vexillum.Core.Sim
                         // due ondate che si scontravano a metà mappa tornavano entrambe indietro e la partita non finiva)
                         float committed = 0f;
                         foreach (var r in own) if (_aiWaveSet[t].Contains(r.Id)) committed += r.Alive;
-                        // Rinforzi: chi arriva al punto di raccolta durante l'ondata la raggiunge invece di aspettare la prossima
+                        // Rinforzi: chi arriva al punto di raccolta durante l'ondata la raggiunge invece di aspettare la prossima, ma in gruppo:
+                        // si parte quando i rinforzi radunati valgono il 30% dell'ondata impegnata o dopo 90 s. Prima partivano uno alla volta
+                        // e marciavano da soli verso il Municipio nemico, distrutti uno dopo l'altro (ondate sgranate su 300 m)
+                        float waiting = 0f;
                         foreach (var r in own)
-                            if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f)
-                            { _aiWaveSet[t].Add(r.Id); _aiWaveSize[t] += r.Alive; committed += r.Alive; _aiWaveSpeed[t] = Math.Min(_aiWaveSpeed[t], r.St.Speed); }
+                            if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f) waiting += r.Alive;
+                        if (waiting <= 0f) _aiReinfSince[t] = -1f;
+                        else if (_aiReinfSince[t] < 0f) _aiReinfSince[t] = Time;
+                        if (waiting > 0f && (finish || waiting >= 0.3f * committed || Time - _aiReinfSince[t] > 90f))
+                        {
+                            foreach (var r in own)
+                                if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f)
+                                { _aiWaveSet[t].Add(r.Id); _aiWaveSize[t] += r.Alive; committed += r.Alive; _aiWaveSpeed[t] = Math.Min(_aiWaveSpeed[t], r.St.Speed); }
+                            _aiReinfSince[t] = -1f;
+                        }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
                         bool stale = Time - _aiWaveStart[t] > 600f && Teams[1 - t].Municipio.Hp >= _aiWaveHp[t] - 1f;
                         if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
@@ -378,6 +394,13 @@ namespace Vexillum.Core.Sim
         /// irraggiungibili o che allungano il percorso oltre 1,7 volte. Costo: lunghezza relativa, forze nemiche note vicino al punto e, per variare,
         /// una penalità se è la stessa corsia dell'ondata precedente. Il centro (percorso diretto) è una delle scelte.
         /// </summary>
+        /// <summary>Il Municipio nemico è noto e sotto il 30% dei punti vita: è il momento di chiudere la partita.</summary>
+        bool EnemyTownFinishing(int team)
+        {
+            var enemyTown = Teams[1 - team].Municipio;
+            return enemyTown != null && !enemyTown.Destroyed && IsBuildingKnown(team, enemyTown) && enemyTown.Hp < 0.3f * enemyTown.MaxHp;
+        }
+
         void ChooseLane(int t, Vec2 stage, float ownTotal)
         {
             _aiLaneOn[t] = false;
@@ -559,10 +582,10 @@ namespace Vexillum.Core.Sim
 
             // La soglia di superiorità cala col tempo: dopo PressureStart l'IA si accontenta di forze pari (fino a 0,9×) e prova l'assedio
             var ai = _ai[team];
-            float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / 600f));
+            float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / AiPressureRamp));
             float need = (ai.Assault - relax * (ai.Assault - 0.9f)) * _aiAssaultMul[team];
             // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
-            float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - 600f) / 600f));
+            float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - AiPressureRamp) / AiPressureRamp));
             need -= late * 0.5f;
             float minForce = ai.AssaultMin / GameRules.SoldierScale * (1f - 0.5f * late);
             // Un Municipio fortificato (torri e castello visti) chiede una superiorità maggiore: attaccarlo alla pari logora l'attaccante
@@ -573,8 +596,7 @@ namespace Vexillum.Core.Sim
             need += fort;
             // Colpo di grazia: un Municipio nemico visto sotto il 30% dei punti vita si attacca anche in leggera inferiorità
             // (prima un Municipio a 200 punti vita su 20.000 restava in piedi per 10 minuti mentre l'esercito si radunava)
-            var enemyTown = Teams[1 - team].Municipio;
-            bool finishing = !enemyTown.Destroyed && IsBuildingKnown(team, enemyTown) && enemyTown.Hp < 0.3f * enemyTown.MaxHp;
+            bool finishing = EnemyTownFinishing(team);
             if (finishing) { need = Math.Min(need, 0.6f); minForce *= 0.5f; }
             // L'assalto al Municipio parte solo dal tier 2 (o a partita molto avanzata): prima si costruisce l'esercito vero
             bool ready = Teams[team].Tier >= 2 || Time > ai.PressureStart + 600f;

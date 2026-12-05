@@ -23,7 +23,13 @@ namespace Vexillum.Core.Sim
         public bool BattleMode;
         /// <summary>Se true l'IA non decide nulla: serve alle prove, dove i reggimenti ricevono solo gli ordini dati a mano.</summary>
         public bool NoAi;
+        /// <summary>Squadre comandate da un giocatore umano: l'IA non le tocca e i gruppi non si raggruppano da soli.</summary>
+        public bool HumanA, HumanB;
+        /// <summary>L'IA comanda questa squadra?</summary>
+        public bool AiControls(int team) { return !NoAi && !(team == 0 ? HumanA : HumanB); }
         public int BattleRegiments = 24;
+        /// <summary>Battaglia campale con la stessa composizione per le due squadre (media delle quattro civiltà): misura solo i modificatori delle civiltà.</summary>
+        public bool BattleSameMix;
         /// <summary>Passo di simulazione (s). Il gioco in tempo reale usa il passo dei fotogrammi, al massimo 0,1 s.</summary>
         public float Dt = 0.1f;
         /// <summary>Durata massima: oltre, la partita finisce in pareggio per tempo.</summary>
@@ -90,6 +96,9 @@ namespace Vexillum.Core.Sim
         public readonly SimRegiment[] Forming = new SimRegiment[UnitClasses.Count];
         /// <summary>Se vero, quando il gruppo di una classe raggiunge un reggimento pieno questo si forma da solo.</summary>
         public bool AutoGroup;
+        /// <summary>Punto di raduno: i reggimenti appena formati ci vanno da soli.</summary>
+        public bool HasRally;
+        public Vec2 Rally;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
     }
 
@@ -105,6 +114,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Indice del giacimento occupato (estrattori), -1 altrimenti.</summary>
         public int Deposit = -1;
         public bool Destroyed;
+        /// <summary>Demolito dal proprietario (comando Demolisci).</summary>
+        public bool Demolished;
         /// <summary>Fattoria: granaio (o Municipio) che la serve; null = non produce cibo.</summary>
         public SimBuilding Granary;
         /// <summary>Secondi alla prossima raffica (torri e castelli).</summary>
@@ -207,5 +218,8 @@ namespace Vexillum.Core.Sim
         public int PeakUnits;
         /// <summary>Risorse cedute con il commercio in tutta la partita, per squadra.</summary>
         public float[] Traded = new float[2];
+        /// <summary>Ritmo della partita, per squadra (s; -1 = mai): arrivo ai tier 2–4, primo danno al Municipio (sotto il 98%), Municipio sotto metà vita.</summary>
+        public float[,] TierAt = new float[2, 5];
+        public float[] TownHitAt = { -1f, -1f }, TownHalfAt = { -1f, -1f };
     }
 }

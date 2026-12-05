@@ -1,6 +1,6 @@
 # Tutorial: la tua prima partita
 
-Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle unità sono in [UNITS.md](UNITS.md). Il tutorial descrive le regole della versione libera (edifici e giacimenti, senza zone conquistate, senza morale né rifornimenti); i comandi da tastiera sono quelli del prototipo Unity e verranno rivisti con il porting del runtime alle nuove regole.
+Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle unità sono in [UNITS.md](UNITS.md). Il tutorial descrive le regole e i comandi del gioco Unity attuale (edifici e giacimenti, senza zone conquistate, senza morale né rifornimenti). F1 in partita mostra tutti i comandi.
 
 ## 1. Cosa devi sapere in un minuto
 
@@ -8,7 +8,7 @@ Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle 
 - Non ci sono zone da conquistare: costruisci dove vuoi, sul terreno praticabile e abbastanza piano.
 - Si parte **senza soldati**: solo Municipio e due fattorie.
 - Tre risorse: **cibo** (fattorie, e il consumo dell'esercito lo drena), **legno** e **oro** (solo dai giacimenti della mappa, con un estrattore costruito sopra).
-- Comandi **reggimenti**, non singoli soldati: ognuno è un blocco di 80–240 uomini che marcia e combatte in formazione finché non è annientato.
+- Comandi **reggimenti**, non singoli soldati: ognuno è un blocco di unità (ogni unità vale 16 uomini) che marcia e combatte in formazione finché non è annientato. Gli edifici addestrano unità singole; i reggimenti si formano raggruppandole.
 - La mappa è **simmetrica** (specchio sull'asse centrale): nessun lato è avvantaggiato.
 
 ## 2. Leggere la mappa
@@ -21,14 +21,15 @@ Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle 
 ## 3. Primi minuti: economia
 
 1. Hai 600 cibo, 400 legno, 300 oro. Il Municipio produce una piccola base di tutto.
-2. **Costruisci fattorie** (60 legno, 15 s) vicino al Municipio, entro 110 m: lì si costruiscono da sole, senza scorta. Servono perché l'esercito consuma cibo ogni secondo.
-3. **Si parte da zero**: nessun soldato. Addestra subito i primi reggimenti di **fanteria** e **arcieri** (tier 1) dal Municipio: ognuno richiede 16–22 s di addestramento e compare davanti alla base. L'oro e il cibo iniziali bastano per i primi due o tre.
-4. Tieni d'occhio il saldo del cibo: se la produzione netta scende sotto zero, il cibo si esaurisce e non puoi più addestrare.
+2. **Costruisci fattorie** (pannello «Costruisci» a sinistra, poi clic sul terreno; 60 legno, 30 s) vicino al Municipio, entro 110 m: lì si costruiscono da sole, senza scorta. Una fattoria produce solo entro 55 m da un granaio o dal Municipio, che ne servono 6 ciascuno: oltre la sesta costruisci un **granaio** (120 legno). L'anteprima è verde dove si può costruire, rossa dove no.
+3. **Si parte da zero**: nessun soldato. Seleziona il Municipio (clic) e addestra **fanteria leggera** (clic: una unità; Maiusc+clic: un reggimento intero). Le unità compaiono una alla volta davanti al Municipio e si radunano nel pannello **Reclute** in basso a sinistra: «Forma» crea il reggimento (almeno 3 unità), oppure spunta «Raggruppa da solo». Gli **arcieri** si addestrano al Tiro con l'arco, da costruire.
+4. Con un edificio selezionato, clic destro sul terreno fissa il **punto di raduno**: i reggimenti appena formati ci vanno da soli.
+5. Tieni d'occhio il saldo del cibo nella barra in alto (è già al netto del consumo dell'esercito): se scende sotto zero, il cibo si esaurisce e non puoi più addestrare.
 
 ## 4. Giacimenti: conquistare e tenere
 
-1. Porta un reggimento (almeno 20 soldati) **su un giacimento libero**.
-2. Piazza lì una **segheria** (legno, 80 legno, 20 s) o una **miniera** (oro, 100 legno, 20 s). L'estrattore avanza **solo finché un tuo reggimento (≥ 20 soldati) è entro 45 m**: se lo ritiri, il cantiere si ferma.
+1. Seleziona un reggimento e portalo **su un giacimento libero** (clic destro; alberi = legno, rocce dorate = oro).
+2. Piazza lì una **segheria** (80 legno, 20 s) o una **miniera** (100 legno, 20 s): l'anteprima si aggancia da sola al giacimento libero più vicino. Fuori dai 110 m del Municipio un cantiere avanza **solo finché un tuo reggimento è entro 45 m**: se lo ritiri, il cantiere si ferma. Un cantiere sbagliato si demolisce (Canc) con il 75% di rimborso.
 3. Un estrattore ha punti vita e può essere **distrutto**: il nemico lo abbatte e costruisce il suo sopra. Per tenerlo devi difenderlo, non basta costruirlo.
 4. Gli arcieri fanno poco danno agli edifici (15%), la mischia molto di più (50%): per abbattere un estrattore o il Municipio manda **fanteria**.
 

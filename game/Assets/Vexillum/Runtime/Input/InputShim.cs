@@ -11,7 +11,8 @@ namespace Vexillum.Runtime
         W, A, S, D, Q, E, H, F, T,
         Up, Down, Left, Right,
         Space, Plus, Minus, Escape, Delete, F1,
-        Shift, Ctrl,
+        Shift, Ctrl, Alt,
+        X, P, B, M, G, F2, Tab,
         Alpha0, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, Alpha6, Alpha7, Alpha8, Alpha9,
     }
 
@@ -48,6 +49,14 @@ namespace Vexillum.Runtime
                 case GameKey.F1: return KeyCode.F1;
                 case GameKey.Shift: return KeyCode.LeftShift;
                 case GameKey.Ctrl: return KeyCode.LeftControl;
+                case GameKey.Alt: return KeyCode.LeftAlt;
+                case GameKey.X: return KeyCode.X;
+                case GameKey.P: return KeyCode.P;
+                case GameKey.B: return KeyCode.B;
+                case GameKey.M: return KeyCode.M;
+                case GameKey.G: return KeyCode.G;
+                case GameKey.F2: return KeyCode.F2;
+                case GameKey.Tab: return KeyCode.Tab;
                 default: return KeyCode.Alpha0 + (k - GameKey.Alpha0);
             }
         }
@@ -56,6 +65,7 @@ namespace Vexillum.Runtime
         {
             if (k == GameKey.Shift) return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (k == GameKey.Ctrl) return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftCommand);
+            if (k == GameKey.Alt) return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
             if (k == GameKey.Plus) return Input.GetKey(KeyCode.Equals) || Input.GetKey(KeyCode.KeypadPlus) || Input.GetKey(KeyCode.Plus);
             if (k == GameKey.Minus) return Input.GetKey(KeyCode.Minus) || Input.GetKey(KeyCode.KeypadMinus);
             return Input.GetKey(Map(k));
@@ -99,6 +109,14 @@ namespace Vexillum.Runtime
                 case GameKey.F1: return Key.F1;
                 case GameKey.Shift: return Key.LeftShift;
                 case GameKey.Ctrl: return Key.LeftCtrl;
+                case GameKey.Alt: return Key.LeftAlt;
+                case GameKey.X: return Key.X;
+                case GameKey.P: return Key.P;
+                case GameKey.B: return Key.B;
+                case GameKey.M: return Key.M;
+                case GameKey.G: return Key.G;
+                case GameKey.F2: return Key.F2;
+                case GameKey.Tab: return Key.Tab;
                 case GameKey.Alpha0: return Key.Digit0;
                 // Nell'Input System l'ordine è Digit1..Digit9, poi Digit0
                 default: return Key.Digit1 + (k - GameKey.Alpha1);
@@ -111,6 +129,7 @@ namespace Vexillum.Runtime
             if (kb == null) return false;
             if (k == GameKey.Shift) return kb.shiftKey.isPressed;
             if (k == GameKey.Ctrl) return kb.ctrlKey.isPressed || kb.leftCommandKey.isPressed;
+            if (k == GameKey.Alt) return kb.altKey.isPressed;
             if (k == GameKey.Plus) return kb[Key.Equals].isPressed || kb[Key.NumpadPlus].isPressed;
             if (k == GameKey.Minus) return kb[Key.Minus].isPressed || kb[Key.NumpadMinus].isPressed;
             return kb[Map(k)].isPressed;

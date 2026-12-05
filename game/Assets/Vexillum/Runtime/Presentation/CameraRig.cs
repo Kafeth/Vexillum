@@ -1,4 +1,3 @@
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Vexillum.Runtime
@@ -25,14 +24,14 @@ namespace Vexillum.Runtime
 
         public static Camera Cam { get { return _instance != null ? _instance._cam : Camera.main; } }
 
-        public static void FocusOn(float2 position, float distance)
+        public static void FocusOn(Vector2 position, float distance)
         {
             if (_instance == null) return;
             _instance.Pivot = new Vector3(position.x, 0f, position.y);
             _instance.Distance = Mathf.Clamp(distance, MinDistance, MaxDistance);
         }
 
-        public static void FocusOn(float2 position)
+        public static void FocusOn(Vector2 position)
         {
             if (_instance == null) return;
             _instance.Pivot = new Vector3(position.x, 0f, position.y);
@@ -110,11 +109,13 @@ namespace Vexillum.Runtime
                 }
             }
 
-            var map = MatchContext.Map;
-            float limit = map != null ? map.Width * 0.6f : 1000f;
+            var match = Vexillum.Runtime.GameSession.Match;
+            float limit = match != null ? match.Map.Half * 1.1f : 1000f;
             Pivot.x = Mathf.Clamp(Pivot.x, -limit, limit);
             Pivot.z = Mathf.Clamp(Pivot.z, -limit, limit);
-            Pivot.y = 0f;
+            // Il perno segue il terreno, smorzato: la telecamera non sobbalza sulle creste
+            float ground = match != null ? match.Map.HeightAt(Pivot.x, Pivot.z) : 0f;
+            Pivot.y = Mathf.Lerp(Pivot.y, ground, 1f - Mathf.Exp(-dt * 6f));
             Apply();
         }
 
@@ -128,16 +129,48 @@ namespace Vexillum.Runtime
             _cam.transform.position = Pivot + rot * new Vector3(0f, 0f, -Distance);
         }
 
-        /// <summary>Punto del terreno (y = 0) sotto una posizione dello schermo.</summary>
+        /// <summary>
+        /// Punto del terreno sotto una posizione dello schermo: marcia lungo il raggio sulla griglia delle altezze del simulatore
+        /// e affina con la bisezione. Senza partita usa il piano y = 0.
+        /// </summary>
         public static bool GroundPoint(Vector2 screen, out Vector3 point)
         {
             point = Vector3.zero;
             var cam = Cam;
             if (cam == null) return false;
             var ray = cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0f));
-            var plane = new Plane(Vector3.up, Vector3.zero);
-            if (!plane.Raycast(ray, out float enter)) return false;
-            point = ray.GetPoint(enter);
+            var match = Vexillum.Runtime.GameSession.Match;
+            if (match == null)
+            {
+                var plane = new Plane(Vector3.up, Vector3.zero);
+                if (!plane.Raycast(ray, out float enter)) return false;
+                point = ray.GetPoint(enter);
+                return true;
+            }
+            var map = match.Map;
+            const float step = 4f;
+            float prevT = 0f;
+            for (float t = step; t < 12000f; t += step)
+            {
+                var p = ray.GetPoint(t);
+                if (p.y <= map.HeightAt(p.x, p.z))
+                {
+                    float lo = prevT, hi = t;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        var q = ray.GetPoint(mid);
+                        if (q.y <= map.HeightAt(q.x, q.z)) hi = mid; else lo = mid;
+                    }
+                    point = ray.GetPoint(hi);
+                    return true;
+                }
+                prevT = t;
+                if (p.y < -50f) break;
+            }
+            var floor = new Plane(Vector3.up, Vector3.zero);
+            if (!floor.Raycast(ray, out float e2)) return false;
+            point = ray.GetPoint(e2);
             return true;
         }
     }

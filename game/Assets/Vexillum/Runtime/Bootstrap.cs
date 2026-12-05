@@ -3,8 +3,8 @@ using UnityEngine;
 namespace Vexillum.Runtime
 {
     /// <summary>
-    /// Avvio senza scene preparate: premendo Play in qualunque scena (anche vuota) il gioco crea
-    /// telecamera, luce, terreno, input e interfaccia. Il mondo ECS è creato da Entities.
+    /// Avvio senza scene preparate: premendo Play in qualunque scena (anche vuota) il gioco crea telecamera, luce,
+    /// partita, vista, input e interfaccia. Nessun asset da importare: mesh e materiali nascono dal codice.
     /// </summary>
     public static class Bootstrap
     {
@@ -12,12 +12,11 @@ namespace Vexillum.Runtime
         static void ResetStatics()
         {
             // Necessario con "Enter Play Mode Options" senza ricaricamento del dominio
-            MatchContext.Reset();
-            PlayerCommands.Paused = false;
-            PlayerCommands.GameSpeed = 1f;
-            PlayerCommands.Dragging = false;
             Hud.PointerOverUI = false;
-            RenderSystem.ShowSoldiers = true;
+            Hud.ShowHelp = false;
+            TerrainView.FogOff = false;
+            WorldView.GhostKind = -1;
+            RenderAssets.Reset();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -36,7 +35,7 @@ namespace Vexillum.Runtime
         {
             Application.targetFrameRate = 144;
             QualitySettings.vSyncCount = 1;
-            QualitySettings.shadowDistance = 600f;
+            QualitySettings.shadowDistance = 700f;
             Time.timeScale = 1f;
 
             // Telecamera
@@ -73,13 +72,15 @@ namespace Vexillum.Runtime
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = cam.backgroundColor;
-            RenderSettings.fogStartDistance = 1800f;
-            RenderSettings.fogEndDistance = 5200f;
+            RenderSettings.fogStartDistance = 1400f;
+            RenderSettings.fogEndDistance = 4200f;
 
-            // Hud prima di tutto: calcola PointerOverUI per camera e comandi
+            // Ordine: l'interfaccia calcola PointerOverUI prima che l'input lo legga; la partita avanza prima della vista
             gameObject.AddComponent<Hud>();
+            gameObject.AddComponent<GameSession>();
+            gameObject.AddComponent<PlayerInput>();
+            gameObject.AddComponent<TerrainView>();
             gameObject.AddComponent<WorldView>();
-            gameObject.AddComponent<PlayerCommands>();
         }
     }
 }

@@ -9,6 +9,7 @@ namespace Vexillum.Core.Sim
         Move = 1, Attack = 2, AttackBuilding = 3, Patrol = 4, Stop = 5, Hold = 6,
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
         Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16, Merge = 17, Trade = 18,
+        CancelTrain = 19, Demolish = 20, Rally = 21, Line = 22,
     }
 
     /// <summary>
@@ -53,6 +54,14 @@ namespace Vexillum.Core.Sim
         public static GameCommand Group(int team, UnitClass c, int count) { return new GameCommand { Type = CommandType.Group, Team = team, Arg = (int)c, Count = count }; }
         /// <summary>Raggruppamento automatico quando le unità di una classe bastano a un reggimento pieno.</summary>
         public static GameCommand AutoGroup(int team, bool on) { return new GameCommand { Type = CommandType.AutoGroup, Team = team, Arg = on ? 1 : 0 }; }
+        /// <summary>Toglie dalla coda di un edificio le ultime <paramref name="count"/> unità (≤ 0: tutte), poi quella in addestramento, che viene rimborsata.</summary>
+        public static GameCommand CancelTrain(int team, ushort building, int count) { return new GameCommand { Type = CommandType.CancelTrain, Team = team, Building = building, Count = count }; }
+        /// <summary>Demolisce un proprio edificio (non il Municipio); un cantiere non finito rende il <see cref="GameRules.DemolishRefund"/> del costo.</summary>
+        public static GameCommand Demolish(int team, ushort building) { return new GameCommand { Type = CommandType.Demolish, Team = team, Building = building }; }
+        /// <summary>Punto di raduno dei reggimenti appena formati; <paramref name="on"/> falso lo toglie.</summary>
+        public static GameCommand Rally(int team, Vec2 at, bool on = true) { return new GameCommand { Type = CommandType.Rally, Team = team, Pos = at, Arg = on ? 1 : 0 }; }
+        /// <summary>Schiera i reggimenti in linea da <paramref name="from"/> a <paramref name="to"/>, fronte perpendicolare alla linea (verso cui si avanzava).</summary>
+        public static GameCommand Line(int team, ushort[] regs, Vec2 from, Vec2 to) { return new GameCommand { Type = CommandType.Line, Team = team, Regiments = regs, Pos = from, Pos2 = to }; }
 
         public byte[] ToBytes()
         {
@@ -116,6 +125,15 @@ namespace Vexillum.Core.Sim
                     td.AutoGroup = c.Arg != 0;
                     return true;
                 case CommandType.Trade: return TryTrade(c.Team, c.Arg, c.Count);
+                case CommandType.CancelTrain: return TryCancelTrain(c.Team, c.Building, c.Count);
+                case CommandType.Demolish: return TryDemolish(c.Team, c.Building);
+                case CommandType.Rally:
+                    td.HasRally = c.Arg != 0; td.Rally = c.Pos;
+                    return true;
+                case CommandType.Line: return ApplyLine(c);
+                case CommandType.Move:
+                    if (c.Regiments.Length > 1) return ApplyArmyMove(c);
+                    break;
                 case CommandType.Merge:
                 {
                     if (c.Regiments.Length < 2) return false;
@@ -161,6 +179,108 @@ namespace Vexillum.Core.Sim
                 }
             }
             return any;
+        }
+
+        /// <summary>Reggimenti della squadra validi per un ordine (vivi, non in formazione), senza doppioni.</summary>
+        List<SimRegiment> CommandRegiments(GameCommand c)
+        {
+            var list = new List<SimRegiment>();
+            foreach (var id in c.Regiments)
+            {
+                var r = Regiments.Find(x => x.Id == id && x.Team == c.Team && x.Alive > 0 && !x.Forming);
+                if (r != null && !list.Contains(r)) list.Add(r);
+            }
+            return list;
+        }
+
+        static void ClearStanding(SimRegiment r) { r.Hold = false; r.Patrol = false; }
+
+        /// <summary>
+        /// Movimento in armata: i reggimenti conservano la disposizione relativa attorno al punto d'arrivo e marciano alla velocità
+        /// del più lento. Disposizioni sparse oltre <see cref="GameRules.ArmyMoveSpread"/> m si stringono in proporzione.
+        /// </summary>
+        bool ApplyArmyMove(GameCommand c)
+        {
+            var regs = CommandRegiments(c);
+            if (regs.Count == 0) return false;
+            var center = Vec2.Zero; float slow = float.MaxValue, spread = 0f;
+            foreach (var r in regs) { center += r.Centroid; slow = Math.Min(slow, r.St.Speed); }
+            center /= regs.Count;
+            foreach (var r in regs) spread = Math.Max(spread, Vec2.Distance(r.Centroid, center));
+            float k = spread > GameRules.ArmyMoveSpread ? GameRules.ArmyMoveSpread / spread : 1f;
+            var dir = Vec2.NormalizeSafe(c.Pos - center, new Vec2(1f, 0f));
+            foreach (var r in regs)
+            {
+                ClearStanding(r);
+                r.Order = new SimOrder { Active = true, Destination = c.Pos + (r.Centroid - center) * k, SpeedLimit = slow, HasFacing = true, FinalFacing = dir };
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Schieramento in linea: i reggimenti si dispongono lungo il segmento nell'ordine in cui stanno (proiezione sul segmento),
+        /// ciascuno con lo spazio del proprio fronte; il fronte guarda dalla parte opposta a quella da cui arrivano.
+        /// Un segmento più corto della somma dei fronti si allarga attorno al suo centro.
+        /// </summary>
+        bool ApplyLine(GameCommand c)
+        {
+            var regs = CommandRegiments(c);
+            if (regs.Count == 0) return false;
+            var along = Vec2.NormalizeSafe(c.Pos2 - c.Pos, new Vec2(1f, 0f));
+            var mid = (c.Pos + c.Pos2) * 0.5f;
+            var center = Vec2.Zero; foreach (var r in regs) center += r.Centroid; center /= regs.Count;
+            var facing = Formation.Right(along);
+            if (Vec2.Dot(facing, mid - center) < 0f) facing = -facing;
+            regs.Sort((x, y) => Vec2.Dot(x.Centroid - mid, along).CompareTo(Vec2.Dot(y.Centroid - mid, along)));
+            const float gap = 6f;
+            float total = 0f;
+            var widths = new float[regs.Count];
+            for (int i = 0; i < regs.Count; i++) { widths[i] = Math.Max(1, regs[i].Columns) * regs[i].Spacing; total += widths[i] + (i > 0 ? gap : 0f); }
+            float len = Math.Max(Vec2.Distance(c.Pos, c.Pos2), total);
+            float extra = regs.Count > 1 ? (len - total) / (regs.Count - 1) : 0f;
+            float x0 = -len * 0.5f;
+            for (int i = 0; i < regs.Count; i++)
+            {
+                var r = regs[i];
+                float x = x0 + widths[i] * 0.5f;
+                ClearStanding(r);
+                r.Order = new SimOrder { Active = true, Destination = mid + along * x, HasFacing = true, FinalFacing = facing };
+                x0 += widths[i] + gap + extra;
+            }
+            return true;
+        }
+
+        /// <summary>Annulla l'addestramento: prima le unità in coda (non ancora pagate), poi quella in corso, rimborsata per intero.</summary>
+        public bool TryCancelTrain(int team, ushort building, int count)
+        {
+            var b = Buildings.Find(x => x.Id == building && x.Team == team && !x.Destroyed);
+            if (b == null || (b.TrainQueue.Count == 0 && b.Training < 0)) return false;
+            int n = count <= 0 ? int.MaxValue : count;
+            while (n > 0 && b.TrainQueue.Count > 0) { b.TrainQueue.RemoveAt(b.TrainQueue.Count - 1); n--; }
+            if (n > 0 && b.Training >= 0)
+            {
+                var td = Teams[team];
+                GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
+                td.Food += f; td.Wood += w; td.Gold += g; WoodSpent[team, SpentUnits] -= w;
+                b.Training = -1; b.TrainLeft = 0f;
+            }
+            return true;
+        }
+
+        /// <summary>Demolisce un proprio edificio (non il Municipio). Un cantiere non finito restituisce parte del costo; un edificio finito nulla.</summary>
+        public bool TryDemolish(int team, ushort building)
+        {
+            var b = Buildings.Find(x => x.Id == building && x.Team == team && !x.Destroyed);
+            if (b == null || b.Kind == BuildingKind.Municipio || b.Demolished) return false;
+            if (!b.Complete)
+            {
+                GameRules.BuildingCostFull(b.Kind, out float wood, out float gold, out float seconds);
+                Teams[team].Wood += wood * GameRules.DemolishRefund; Teams[team].Gold += gold * GameRules.DemolishRefund;
+                WoodSpent[team, (int)b.Kind] -= wood * GameRules.DemolishRefund;
+            }
+            b.Demolished = true;
+            b.Hp = 0f; // la rimozione avviene al prossimo aggiornamento dell'economia, come per gli edifici abbattuti
+            return true;
         }
 
         /// <summary>

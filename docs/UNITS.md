@@ -27,8 +27,6 @@ La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: 
 
 *Specialità: Cavalleria.* Ordine cavalleresco feudale: pochi, costosi, decisivi.
 
-Economia: cibo ×1.02.
-
 | Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
 | Scudieri | 2 | 13 | 1462 | 184.62 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0692 |

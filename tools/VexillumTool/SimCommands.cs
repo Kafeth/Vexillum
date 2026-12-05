@@ -85,30 +85,18 @@ namespace VexillumTool
                 new ReplayTeamInfo { Name = "IA " + settings.LevelA, CivId = settings.CivA, Color = Colors[0], IsAI = true },
                 new ReplayTeamInfo { Name = "IA " + settings.LevelB, CivId = settings.CivB, Color = Colors[1], IsAI = true },
             };
-            string header = ReplayHeader.Build(match.Map, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), interval);
-            var frame = new ReplayFrame();
-            float nextSample = 0f;
             using (var fs = File.Create(path))
-            using (var writer = new ReplayWriter(fs, header, GameRules.ReplaySegmentSeconds, ownsStream: false))
+            using (var rec = new MatchRecorder(match, fs, teams, settings.BattleMode ? "battaglia" : "partita", new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), interval))
             {
                 while (!match.Over && (settings.MaxSeconds <= 0f || match.Time < settings.MaxSeconds))
                 {
                     match.Step();
                     if (Verbose && match.StepCount % 300 == 0) Log(match);
-                    if (match.Time >= nextSample)
-                    {
-                        Drain(match, writer);
-                        match.FillFrame(frame);
-                        writer.WriteFrame(frame);
-                        nextSample += interval;
-                    }
+                    rec.AfterStep();
                 }
-                Drain(match, writer);
-                match.FillFrame(frame);
-                writer.WriteFrame(frame);
                 var res = match.BuildResult();
-                writer.Finish(ReplayHeader.BuildResult(res.Winner, res.Time, res.Reason));
-                Console.WriteLine($"Replay scritto: {path}  frame={writer.FramesWritten} segmenti={writer.SegmentsWritten} byte={writer.BytesWritten:N0}");
+                rec.Finish(res.Winner, res.Time, res.Reason);
+                Console.WriteLine($"Replay scritto: {path}  frame={rec.FramesWritten} segmenti={rec.SegmentsWritten} byte={rec.BytesWritten:N0}");
                 return res;
             }
         }
@@ -124,12 +112,6 @@ namespace VexillumTool
             Console.WriteLine($"  t={m.Time,6:F0}s  soldati {m.Teams[0].Soldiers,5}/{m.Teams[1].Soldiers,5}  reggimenti {regs[0],3}/{regs[1],3}  " +
                 $"[fermo/marcia/comb.] A {modes[0, 0]}/{modes[0, 1]}/{modes[0, 2]}  B {modes[1, 0]}/{modes[1, 1]}/{modes[1, 2]}  tier {m.Teams[0].Tier}/{m.Teams[1].Tier}  " +
                 $"cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} coda {m.RegimentBacklog(0):F1}/{m.RegimentBacklog(1):F1} fattorie {m.Buildings.FindAll(b => b.Team == 0 && b.Kind == BuildingKind.Fattoria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind == BuildingKind.Fattoria).Count} estr. {m.Buildings.FindAll(b => b.Team == 0 && b.Kind >= BuildingKind.Segheria).Count}/{m.Buildings.FindAll(b => b.Team == 1 && b.Kind >= BuildingKind.Segheria).Count} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1}");
-        }
-
-        static void Drain(SimMatch match, ReplayWriter writer)
-        {
-            foreach (var e in match.Events) writer.AddEvent(e);
-            match.Events.Clear();
         }
 
         // ───────────────────────── balance ─────────────────────────
@@ -160,6 +142,7 @@ namespace VexillumTool
             float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
             string sameOrder = Arg(args, "--order", null); // stessa apertura per tutte le civiltà: isola le statistiche dalla strategia
             var lvl = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : Arg(args, "--level", "media") == "facile" ? AiLevel.Facile : AiLevel.Media;
+            bool sameMix = Flag(args, "--same-mix"); // battaglia campale: stessa composizione per tutti
 
             var all = Civilizations.All;
             var modes = new List<string>();
@@ -189,7 +172,7 @@ namespace VexillumTool
                 var st = new SimSettings
                 {
                     Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
-                    BattleMode = g.Mode == "battle", BattleRegiments = regiments,
+                    BattleMode = g.Mode == "battle", BattleRegiments = regiments, BattleSameMix = sameMix,
                     MaxSeconds = g.Mode == "battle" ? 600f : cap, LevelA = lvl, LevelB = lvl,
                     GenomeA = sameOrder != null ? all[g.CivA].Id + "|" + sameOrder + "|1.00|0|0" : null,
                     GenomeB = sameOrder != null ? all[g.CivB].Id + "|" + sameOrder + "|1.00|0|0" : null,
@@ -204,11 +187,11 @@ namespace VexillumTool
 
             if (csv != null)
             {
-                var sb = new StringBuilder("mode,seed,civ_team0,civ_team1,winner,seconds,reason,soldiers0,soldiers1,regions0,regions1,tier0,tier1,map,town_hp0,town_hp1,traded0,traded1,stock0,stock1,idleafford0,idleafford1,peak_units\n");
+                var sb = new StringBuilder("mode,seed,civ_team0,civ_team1,winner,seconds,reason,soldiers0,soldiers1,regions0,regions1,tier0,tier1,map,town_hp0,town_hp1,traded0,traded1,stock0,stock1,idleafford0,idleafford1,peak_units,t2_0,t3_0,t4_0,t2_1,t3_1,t4_1,hit0,hit1,half0,half1\n");
                 foreach (var g in games)
                 {
                     var r = g.Result;
-                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.ExtractorsHeld[0]},{r.ExtractorsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]},{g.MapId},{r.MunicipioHp[0].ToString("F2", Ci)},{r.MunicipioHp[1].ToString("F2", Ci)},{r.Traded[0]:F0},{r.Traded[1]:F0},{r.AvgStock[0]:F0},{r.AvgStock[1]:F0},{r.IdleAfford[0].ToString("F2", Ci)},{r.IdleAfford[1].ToString("F2", Ci)},{r.PeakUnits}\n");
+                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.ExtractorsHeld[0]},{r.ExtractorsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]},{g.MapId},{r.MunicipioHp[0].ToString("F2", Ci)},{r.MunicipioHp[1].ToString("F2", Ci)},{r.Traded[0]:F0},{r.Traded[1]:F0},{r.AvgStock[0]:F0},{r.AvgStock[1]:F0},{r.IdleAfford[0].ToString("F2", Ci)},{r.IdleAfford[1].ToString("F2", Ci)},{r.PeakUnits},{r.TierAt[0, 2]:F0},{r.TierAt[0, 3]:F0},{r.TierAt[0, 4]:F0},{r.TierAt[1, 2]:F0},{r.TierAt[1, 3]:F0},{r.TierAt[1, 4]:F0},{r.TownHitAt[0]:F0},{r.TownHitAt[1]:F0},{r.TownHalfAt[0]:F0},{r.TownHalfAt[1]:F0}\n");
                 }
                 File.WriteAllText(csv, sb.ToString());
                 Console.WriteLine("CSV: " + csv);
@@ -726,6 +709,178 @@ namespace VexillumTool
             }
         }
 
+        /// <summary>Giocatore umano: IA spenta per una squadra, annulla addestramento, demolisci, punto di raduno, linea, armata.</summary>
+        public static void PlayerTests(Action<bool, string> check)
+        {
+            // Umano contro IA: la squadra umana resta ferma, l'altra gioca
+            {
+                var m = new SimMatch(new SimSettings { Seed = 3, CivA = Civilizations.Aldria, CivB = Civilizations.Comuni, HumanA = true, MaxSeconds = 400f });
+                m.Run();
+                int b0 = 0, b1 = 0, r0 = 0, r1 = 0;
+                foreach (var b in m.Buildings) if (b.Team == 0) b0++; else b1++;
+                foreach (var r in m.Regiments) if (r.Alive > 0) { if (r.Team == 0) r0++; else r1++; }
+                check(!m.Teams[0].AutoGroup && m.Teams[1].AutoGroup, "umano: niente raggruppamento automatico per la squadra umana");
+                check(b0 == 3 && r0 == 0, "umano: l'IA non comanda la squadra umana (" + b0 + " edifici, " + r0 + " reggimenti)");
+                check(b1 > 3 && r1 > 0, "umano: l'IA avversaria gioca (" + b1 + " edifici, " + r1 + " reggimenti)");
+            }
+
+            // Partita dal vivo come nel gioco Unity: giocatore umano, ordini applicati tra un passo e l'altro, replay registrato
+            // con MatchRecorder e riletto. Il giocatore addestra, forma un reggimento, lo porta fuori e ci costruisce vicino.
+            {
+                var settings = new SimSettings { Seed = 5, CivA = Civilizations.Selvascura, CivB = Civilizations.Aldria, LevelB = AiLevel.Facile, HumanA = true, RecordEvents = true };
+                var m = new SimMatch(settings);
+                var td = m.Teams[0];
+                var ms = new MemoryStream();
+                var rec = new MatchRecorder(m, ms, new[] { new ReplayTeamInfo { Name = "Giocatore", CivId = settings.CivA, Color = "#4070e0" }, new ReplayTeamInfo { Name = "IA", CivId = settings.CivB, Color = "#d04030", IsAI = true } },
+                    "partita", new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc));
+                var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
+                var queue = new Queue<GameCommand>();
+                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, st.RegimentSize));
+                var toE = Vec2.NormalizeSafe(m.Teams[1].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                // Fuori dal raggio sicuro del Municipio, di lato e un po' indietro rispetto al nemico
+                var outPos = td.CapitalPos + Formation.Right(toE) * 150f - toE * 20f;
+                if (m.Map.IsBlockedAt(outPos.X, outPos.Y)) outPos = td.CapitalPos - Formation.Right(toE) * 150f - toE * 20f;
+                bool grouped = false, moved = false, built = false, arrived = false;
+                int applied = 0, refused = 0;
+                SimRegiment g = null;
+                SimBuilding site = null;
+                while (m.Time < 600f && !m.Over && !(site != null && site.Complete))
+                {
+                    while (queue.Count > 0) { if (m.Apply(queue.Dequeue())) applied++; else refused++; }
+                    m.Step();
+                    rec.AfterStep();
+                    if (!grouped && td.Forming[(int)UnitClass.FanteriaLeggera] != null && td.Forming[(int)UnitClass.FanteriaLeggera].Alive >= st.RegimentSize)
+                    { queue.Enqueue(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)); grouped = true; }
+                    if (grouped && g == null) foreach (var x in m.Regiments) if (x.Team == 0 && !x.Forming && x.Alive > 0) g = x;
+                    if (g != null && !moved) { queue.Enqueue(GameCommand.Move(0, new[] { g.Id }, outPos)); moved = true; }
+                    if (moved && !arrived && g.Alive > 0 && Vec2.Distance(g.Centroid, outPos) < 20f) arrived = true;
+                    if (site == null) site = m.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma);
+                    if (arrived && !built)
+                    {
+                        for (int k = 0; k < 10 && !built; k++)
+                        {
+                            float along = ((k + 1) / 2) * 12f * (k % 2 == 0 ? 1f : -1f); // 0, −12, +12, −24, …
+                            var at = outPos + toE * along + Formation.Right(toE) * 16f;
+                            if (m.CanPlace(0, BuildingKind.Caserma, at, out _)) { queue.Enqueue(GameCommand.Build(0, BuildingKind.Caserma, at)); built = true; }
+                        }
+                    }
+                }
+                rec.Finish(m.Winner, m.Time, m.Over ? m.EndReason : "interrotta");
+                check(grouped && g != null, "dal vivo: il giocatore forma un reggimento dalle reclute");
+                check(arrived, "dal vivo: il reggimento raggiunge il punto indicato" + (g != null ? " (" + Vec2.Distance(g.Centroid, outPos).ToString("F0") + " m, vivi " + g.Alive + ")" : ""));
+                check(Vec2.Distance(outPos, td.CapitalPos) > GameRules.FarmSafeRadius + 20f, "dal vivo: il punto è fuori dal raggio sicuro del Municipio");
+                check(site != null && site.Complete, "dal vivo: la caserma costruita fuori dal raggio sicuro, con le truppe vicine, è completa (" + (site == null ? "nessuna, ordinata " + built : "avanzamento " + (1f - site.BuildLeft / site.BuildTime).ToString("P0") + " a " + m.Time.ToString("F0") + " s, finita " + m.Over + " " + m.EndReason + ", distrutta " + site.Destroyed + ", hp " + site.Hp.ToString("F0") + "/" + site.MaxHp.ToString("F0") + ", reggimento a " + (g != null ? Vec2.Distance(g.Centroid, site.Pos).ToString("F0") + " m vivi " + g.Alive : "-")) + ")");
+                check(refused == 0 && applied >= 4, "dal vivo: tutti gli ordini accettati (" + applied + " applicati, " + refused + " rifiutati)");
+                var reader = ReplayReader.Open(ms.ToArray());
+                var frames = new List<ReplayFrame>(); var events = new List<ReplayEvent>();
+                foreach (var seg in reader.Segments) ReplayReader.DecodeSegment(seg, frames, events);
+                bool hasRaised = events.Exists(e => e.Kind == ReplayEventKind.RegimentRaised && e.Payload[2] == 0);
+                bool hasSite = frames.Count > 0 && frames[frames.Count - 1].Buildings.Exists(b => b.Team == 0 && b.Kind == (byte)BuildingKind.Caserma);
+                check(!reader.Truncated && reader.ResultJson != null && frames.Count == rec.FramesWritten && frames.Count >= (int)(m.Time / GameRules.ReplaySampleInterval) - 1, "dal vivo: replay completo e rileggibile (" + frames.Count + " istantanee, " + reader.Segments.Count + " segmenti)");
+                check(hasRaised && hasSite, "dal vivo: il replay contiene il reggimento formato e la caserma del giocatore");
+            }
+
+            // Annulla addestramento: la coda non pagata sparisce, l'unità in corso è rimborsata
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
+                GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+                m.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, 6));
+                m.Step();
+                var mun = td.Municipio;
+                float food = td.Food;
+                check(mun.Training >= 0 && mun.TrainQueue.Count == 5, "annulla: un'unità in addestramento e 5 in coda");
+                check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 2)) && mun.TrainQueue.Count == 3 && mun.Training >= 0 && Math.Abs(td.Food - food) < 1e-3f, "annulla: le ultime 2 in coda tolte senza rimborso (non erano pagate)");
+                check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)) && mun.TrainQueue.Count == 0 && mun.Training < 0 && Math.Abs(td.Food - food - uf) < 1e-3f, "annulla: tutto, con il rimborso dell'unità in corso (" + (td.Food - food).ToString("F1") + " cibo)");
+                check(!m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)), "annulla: niente da annullare");
+                check(!m.Apply(GameCommand.CancelTrain(1, mun.Id, 0)), "annulla: non si tocca l'edificio avversario");
+            }
+
+            // Demolisci: cantiere rimborsato in parte, il Municipio no, l'edificio sparisce
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                var toE = Vec2.NormalizeSafe(m.Teams[1].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                SimBuilding site = null;
+                for (int k = 0; k < 12 && site == null; k++) site = m.TryPlace(0, BuildingKind.Caserma, td.CapitalPos - toE * 50f + Formation.Right(toE) * (k * 15f - 80f));
+                GameRules.BuildingCostFull(BuildingKind.Caserma, out float cw, out float cg, out float cs);
+                check(site != null && !site.Complete, "demolisci: cantiere della caserma piazzato");
+                if (site != null)
+                {
+                    float wood = td.Wood;
+                    check(!m.Apply(GameCommand.Demolish(1, site.Id)), "demolisci: non si demolisce un edificio avversario");
+                    check(m.Apply(GameCommand.Demolish(0, site.Id)) && Math.Abs(td.Wood - wood - cw * GameRules.DemolishRefund) < 1e-2f, "demolisci: il cantiere rende il " + (100 * GameRules.DemolishRefund).ToString("F0") + "% del legno (" + (td.Wood - wood).ToString("F1") + ")");
+                    for (int i = 0; i < 20; i++) m.Step();
+                    check(!m.Buildings.Contains(site) && site.Destroyed, "demolisci: l'edificio sparisce al primo aggiornamento dell'economia");
+                }
+                check(!m.Apply(GameCommand.Demolish(0, td.Municipio.Id)), "demolisci: il Municipio non si demolisce");
+            }
+
+            // Punto di raduno: il reggimento appena formato ci va da solo
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
+                var rally = td.CapitalPos + new Vec2(td.CapitalPos.X < 0f ? 150f : -150f, 60f);
+                check(m.Apply(GameCommand.Rally(0, rally)), "raduno: impostato");
+                m.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, st.RegimentSize));
+                for (float t0 = 0f; t0 < st.RegimentSize * GameRules.UnitTrainTime(st) + 2f; t0 += 0.1f) m.Step();
+                m.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0));
+                SimRegiment g = null; foreach (var x in m.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && !x.Forming && x.Alive > 0) g = x;
+                check(g != null && g.Order.Active && Vec2.Distance(g.Order.Destination, rally) < 1e-3f, "raduno: il reggimento formato riceve l'ordine di andarci");
+                for (int i = 0; i < 900; i++) m.Step();
+                check(g != null && Vec2.Distance(g.Centroid, rally) < 15f, "raduno: il reggimento arriva al punto (" + (g != null ? Vec2.Distance(g.Centroid, rally).ToString("F0") : "-") + " m)");
+            }
+
+            // Schieramento in linea: ordine lungo la linea, fronte perpendicolare, reggimenti affiancati
+            {
+                var m = Fresh();
+                var x0 = m.Map.StartX[0] + 90f;
+                var regs = new[] {
+                    m.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(x0, -40f), new Vec2(1f, 0f)),
+                    m.SpawnRegiment(0, UnitClass.Picchieri, new Vec2(x0, 0f), new Vec2(1f, 0f)),
+                    m.SpawnRegiment(0, UnitClass.Arcieri, new Vec2(x0, 40f), new Vec2(1f, 0f)) };
+                var a = new Vec2(x0 + 120f, -90f); var b = new Vec2(x0 + 120f, 90f);
+                check(m.Apply(GameCommand.Line(0, new[] { regs[0].Id, regs[1].Id, regs[2].Id }, a, b)), "linea: accettata");
+                for (int i = 0; i < 900; i++) m.Step();
+                bool onLine = true, ordered = true, facing = true;
+                for (int i = 0; i < 3; i++)
+                {
+                    onLine &= Math.Abs(regs[i].Centroid.X - (x0 + 120f)) < 12f;
+                    facing &= Vec2.Dot(regs[i].Facing, new Vec2(1f, 0f)) > 0.9f;
+                    if (i > 0) ordered &= regs[i].Centroid.Y > regs[i - 1].Centroid.Y + 15f;
+                }
+                check(onLine, "linea: i reggimenti stanno sulla linea");
+                check(ordered, "linea: affiancati nell'ordine in cui stavano (" + regs[0].Centroid.Y.ToString("F0") + ", " + regs[1].Centroid.Y.ToString("F0") + ", " + regs[2].Centroid.Y.ToString("F0") + ")");
+                check(facing, "linea: fronte perpendicolare alla linea, verso cui si avanzava");
+            }
+
+            // Armata: disposizione conservata e marcia alla velocità del più lento
+            {
+                var m = Fresh();
+                var x0 = m.Map.StartX[0] + 90f;
+                var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(x0, -30f), new Vec2(1f, 0f));
+                var cav = m.SpawnRegiment(0, UnitClass.CavalleriaPesante, new Vec2(x0, 30f), new Vec2(1f, 0f));
+                var dest = new Vec2(x0 + 200f, 0f);
+                check(m.Apply(GameCommand.Move(0, new[] { inf.Id, cav.Id }, dest)), "armata: movimento accettato");
+                float maxGap = 0f;
+                for (int i = 0; i < 1500; i++) { m.Step(); maxGap = Math.Max(maxGap, Math.Abs(cav.Centroid.X - inf.Centroid.X)); }
+                check(maxGap < 25f, "armata: la cavalleria non corre avanti alla fanteria (scarto massimo " + maxGap.ToString("F0") + " m)");
+                check(Vec2.Distance(inf.Centroid, dest + new Vec2(0f, -30f)) < 15f && Vec2.Distance(cav.Centroid, dest + new Vec2(0f, 30f)) < 15f, "armata: disposizione conservata all'arrivo");
+            }
+
+            // Battaglia campale: eserciti dello stesso costo per ogni coppia di civiltà
+            {
+                float worst = 0f, budget = 24 * GameRules.BattleRegimentBudget;
+                foreach (var ca in Civilizations.All)
+                    foreach (var cb in Civilizations.All)
+                    {
+                        var m = new SimMatch(new SimSettings { Seed = 1, CivA = ca.Id, CivB = cb.Id, BattleMode = true, BattleRegiments = 24 });
+                        float a = m.BattleArmyCost(0), b = m.BattleArmyCost(1);
+                        worst = Math.Max(worst, Math.Max(Math.Abs(a - budget), Math.Abs(b - budget)) / budget);
+                    }
+                check(worst < 0.02f, "battaglia campale: ogni esercito costa il budget a meno del 2% (scarto massimo " + (100f * worst).ToString("F2") + "%)");
+            }
+        }
+
         /// <summary>Comandi di giocatore: serializzazione, movimento, pattuglia, tieni la posizione, autoproduzione, validità.</summary>
         public static void CommandTests(Action<bool, string> check)
         {
@@ -1042,6 +1197,7 @@ namespace VexillumTool
 
             SiegeTests(check);
             CommandTests(check);
+            PlayerTests(check);
             RosterTests(check);
 
             // Replay del simulatore: scrittura e rilettura
