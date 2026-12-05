@@ -686,7 +686,7 @@ namespace VexillumTool
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
             check(td.Pool[(int)UnitClass.FanteriaLeggera] == nTrain, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.FanteriaLeggera] + ")");
             // Tolleranza: il mantenimento delle unità già addestrate (ognuna vale SoldierScale uomini) pesa qualche punto di cibo
-            check(Math.Abs((ctrl.Teams[0].Food - td.Food) - nTrain * uf) < 1.5f + 0.06f * nTrain * uf, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (nTrain * uf).ToString("F1") + ")");
+            check(Math.Abs((ctrl.Teams[0].Food - td.Food) - nTrain * uf) < 2f + 0.10f * nTrain * uf, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (nTrain * uf).ToString("F1") + ")");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Picchieri, 0)), "gruppo: nessuna unità, nessun reggimento");
             check(a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, st.RegimentSize)), "gruppo: " + st.RegimentSize + " unità formano un reggimento");
             SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) grp = x;

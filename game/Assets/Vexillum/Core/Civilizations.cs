@@ -278,7 +278,8 @@ namespace Vexillum.Core
                 grifone.Units[i].CostGold *= 0.85f;
             }
             grifone.Units[F].Health *= 0.95f;
-            grifone.FoodProduction = 1.05f; // vassalli feudali
+            // Vassalli feudali: +2% di cibo (con +5% e l'IA che spende tutto il Grifone vinceva il 62% delle partite decise)
+            grifone.FoodProduction = 1.02f;
             // Cavalleggeri dell'Ordine già al tier 1 (la scuderia si costruisce dal tier 1): la cavalleria del Grifone entra in gioco presto
             grifone.Units[CL].Tier = 1;
             grifone.Units[S] = Special(UnitClass.CavalleriaPesante, new UnitStats
@@ -303,6 +304,9 @@ namespace Vexillum.Core
                 comuni.Units[i].RegimentSize = (int)Math.Round(comuni.Units[i].RegimentSize * 1.2f);
                 ScaleCosts(ref comuni.Units[i], 1.2f);
                 comuni.Units[i].RecruitTime *= 1.2f; // stesso tempo per soldato: il vantaggio di addestramento è solo il −10% sotto
+                // Fanteria −12% di costo: il −10% sul tempo di addestramento non conta quando la produzione è limitata dal
+                // reddito, e senza questo sconto i Comuni vincevano il 32–37% delle partite decise
+                ScaleCosts(ref comuni.Units[i], 0.88f);
             }
             foreach (int i in new[] { C, CL, MA })
             {
@@ -358,8 +362,10 @@ namespace Vexillum.Core
                 CostFood = 210f, CostWood = 50f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             aldria.SpecialDescription = "Uomini d'arme con alabarda: buoni contro fanteria e cavalleria.";
-            aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.03f;
-            aldria.UpkeepMultiplier = 0.9f;
+            // Nessun bonus economico: con produzione +3% e mantenimento −10% (un esercito più grande del 10–15% a parità di
+            // reddito) Aldria vinceva l'81% delle partite decise dopo che l'IA ha cominciato a spendere tutte le risorse
+            aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.0f;
+            aldria.UpkeepMultiplier = 1.0f;
             aldria.AiComposition = new[] { 0.25f, 0.20f, 0.20f, 0.15f, 0.20f };
 
             // Composizione dell'IA: l'assedio pesa il 14% (5% arieti, 5% mangani, 4% baliste), il resto si rinormalizza

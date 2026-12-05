@@ -1234,8 +1234,10 @@ namespace Vexillum.Core.Sim
                 // Le unità si pagano una per una quando comincia l'addestramento: basta poterne pagare due subito, il resto del
                 // lotto si paga con le entrate. Prima serviva il costo di un gruppo minimo intero (10 unità) e gli edifici
                 // restavano fermi con le risorse per qualche unità in mano (65% degli edifici di produzione nel torneo)
+                // (per le macchine d'assedio, reggimenti da una sola unità, basta una: due erano il costo di due reggimenti)
                 GameRules.UnitCost(st, out float uf, out float uw, out float ug);
-                float gf = uf * 2f, gw = uw * 2f, gg = ug * 2f;
+                float k2 = Math.Min(2, GameRules.MinGroupFor(st));
+                float gf = uf * k2, gw = uw * k2, gg = ug * k2;
                 if (td.Food < gf + 60f || td.Wood < gw || td.Gold < gg) continue;
                 // Durante il risparmio per l'evoluzione, solo classi che non intaccano le scorte riservate
                 if ((gw > 0f && td.Wood - gw < td.ReserveWood) || (gg > 0f && td.Gold - gg < td.ReserveGold)) continue;
