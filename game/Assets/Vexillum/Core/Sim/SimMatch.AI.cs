@@ -52,6 +52,10 @@ namespace Vexillum.Core.Sim
         readonly int[] _aiBoDone = new int[2];
         readonly float[] _aiBoSince = { -1f, -1f };
         readonly bool[] _aiBoActive = new bool[2];
+        // Legno e oro tenuti da parte per l'edificio che il passo del build order aspetta (il resto dell'economia continua)
+        readonly float[] _aiBoResW = new float[2], _aiBoResG = new float[2];
+        // Da quando l'IA vorrebbe evolvere senza ancora risparmiare (il risparmio parte vicino al costo o dopo un'attesa)
+        readonly float[] _aiTierWant = { -1f, -1f };
         readonly int[] _aiStyle = new int[2];
         // Strategia per squadra: ordine di apertura (null = quello di stile/civiltà), moltiplicatore d'assalto, torri di avvistamento in più
         readonly BoStep[][] _aiOrder = new BoStep[2][];
@@ -154,6 +158,8 @@ namespace Vexillum.Core.Sim
                 {
                     AIEconomy(t, td, own);
                     AIRecruit(t, td);
+                    AITrade(t, td);
+                    AIMerge(t, own);
                 }
                 if (own.Count == 0) continue;
                 if (!Settings.BattleMode) AIScout(t, own);
@@ -227,7 +233,8 @@ namespace Vexillum.Core.Sim
                     }
                     else
                     {
-                        // L'ondata finisce quando i reggimenti impegnati sono ridotti sotto il 35% della forza di partenza
+                        // L'ondata finisce quando i reggimenti impegnati sono ridotti sotto il 20% della forza di partenza (con il 35%
+                        // due ondate che si scontravano a metà mappa tornavano entrambe indietro e la partita non finiva)
                         float committed = 0f;
                         foreach (var r in own) if (_aiWaveSet[t].Contains(r.Id)) committed += r.Alive;
                         // Rinforzi: chi arriva al punto di raccolta durante l'ondata la raggiunge invece di aspettare la prossima
@@ -236,7 +243,7 @@ namespace Vexillum.Core.Sim
                             { _aiWaveSet[t].Add(r.Id); _aiWaveSize[t] += r.Alive; committed += r.Alive; _aiWaveSpeed[t] = Math.Min(_aiWaveSpeed[t], r.St.Speed); }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
                         bool stale = Time - _aiWaveStart[t] > 600f && Teams[1 - t].Municipio.Hp >= _aiWaveHp[t] - 1f;
-                        if (committed < 0.35f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
+                        if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
                 }
@@ -508,7 +515,7 @@ namespace Vexillum.Core.Sim
                 SimRegiment pick = null;
                 foreach (var r in own)
                 {
-                    if (set.Contains(r.Id) || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class) || r.St.Speed < 3.9f || r.Alive < 60) continue;
+                    if (set.Contains(r.Id) || r.Mode == RegimentMode.Combattimento || GameRules.IsSiegeClass(r.Class) || r.St.Speed < 3.9f || r.Alive * GameRules.SoldierScale < 60) continue;
                     if (pick == null || r.Alive > pick.Alive) pick = r;
                 }
                 if (pick == null) break;
@@ -558,17 +565,22 @@ namespace Vexillum.Core.Sim
             // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
             float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - 600f) / 600f));
             need -= late * 0.5f;
-            float minForce = ai.AssaultMin * (1f - 0.5f * late);
+            float minForce = ai.AssaultMin / GameRules.SoldierScale * (1f - 0.5f * late);
             // Un Municipio fortificato (torri e castello visti) chiede una superiorità maggiore: attaccarlo alla pari logora l'attaccante
             float fort = 0f;
             foreach (var kb in Buildings)
                 if (kb.Team != team && !kb.Destroyed && kb.Complete && IsBuildingKnown(team, kb) && Vec2.Distance(kb.Pos, Teams[1 - team].CapitalPos) < 150f)
                     fort += kb.Kind == BuildingKind.Castello ? 0.5f : (kb.Kind == BuildingKind.Torre ? 0.1f : 0f);
             need += fort;
+            // Colpo di grazia: un Municipio nemico visto sotto il 30% dei punti vita si attacca anche in leggera inferiorità
+            // (prima un Municipio a 200 punti vita su 20.000 restava in piedi per 10 minuti mentre l'esercito si radunava)
+            var enemyTown = Teams[1 - team].Municipio;
+            bool finishing = !enemyTown.Destroyed && IsBuildingKnown(team, enemyTown) && enemyTown.Hp < 0.3f * enemyTown.MaxHp;
+            if (finishing) { need = Math.Min(need, 0.6f); minForce *= 0.5f; }
             // L'assalto al Municipio parte solo dal tier 2 (o a partita molto avanzata): prima si costruisce l'esercito vero
             bool ready = Teams[team].Tier >= 2 || Time > ai.PressureStart + 600f;
             // Senza informazioni recenti sul Municipio nemico non si attacca alla cieca (salvo a partita molto lunga)
-            bool intelOk = CapitalIntelAge(team) <= ai.IntelFresh || late > 0f;
+            bool intelOk = CapitalIntelAge(team) <= ai.IntelFresh || late > 0f || finishing;
             bool assault = ready && intelOk && ownTotal >= need * enemyTotal && ownTotal >= minForce;
 
             var ranked = _aiRanked[team];
@@ -804,25 +816,70 @@ namespace Vexillum.Core.Sim
 
             if (_ai[team].ResearchMax >= 1 && !_aiSaving[team] && !_aiBoActive[team]) AIResearchBuildingTechs(team, td);
 
-            // Caserme: addestramento in parallelo, dopo l'apertura e con legno in avanzo
-            if (_ai[team].BarracksMax > 0 && !_aiSaving[team] && !_aiBoActive[team] && td.Wood >= 150f + 250f)
-            {
-                int barracks = 0;
-                foreach (var b in Buildings) if (b.Team == team && b.Kind == BuildingKind.Caserma && !b.Destroyed) barracks++;
-                if (barracks < _ai[team].BarracksMax)
-                {
-                    var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
-                    PlaceNear(team, BuildingKind.Caserma, td.CapitalPos + toB * 35f + Formation.Right(toB) * (barracks == 0 ? 40f : -40f), 0f, 35f, toB);
-                }
-            }
+            if (_ai[team].BarracksMax > 0 && !_aiSaving[team]) AIExpandProduction(team, td);
 
             // Fattorie
             int farms = 0, building = 0;
             foreach (var b in Buildings)
                 if (b.Team == team && b.Kind == BuildingKind.Fattoria) { farms++; if (!b.Complete) building++; }
-            // Il cibo è il tetto dell'esercito: finché il magazzino non è abbondante e le fattorie sono sotto l'obiettivo se ne costruiscono altre
-            if (farms < _ai[team].FarmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood && building < 2)
+            // Il cibo è il tetto dell'esercito: finché il magazzino non è abbondante e le fattorie sono sotto l'obiettivo se ne costruiscono altre.
+            // Con legno fermo e cibo scarso l'obiettivo raddoppia (il legno in avanzo diventa cibo, cioè esercito)
+            int farmTarget = _ai[team].FarmTarget;
+            if (td.Wood - td.ReserveWood > 350f && td.Food < 800f) farmTarget *= 3;
+            if (farms < farmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood + td.ReserveWood && building < 2)
                 PlaceFarm(team, td);
+        }
+
+        /// <summary>
+        /// Capacità produttiva: se tutti gli edifici di produzione lavorano e le risorse si accumulano, se ne costruisce un altro,
+        /// del tipo che addestra la classe più richiesta dalla composizione (al più 1 + BarracksMax per tipo).
+        /// </summary>
+        void AIExpandProduction(int team, SimTeam td)
+        {
+            int idle = 0;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed || !GameRules.IsTrainingBuilding(b.Kind)) continue;
+                if (!b.Complete) return; // uno alla volta
+                if (b.Training < 0 && b.TrainQueue.Count == 0) idle++;
+            }
+            if (idle > 0 || PopulationOf(team) > PopCap * 0.85f) return;
+            float spare = Math.Max(0f, td.Food - td.ReserveFood) + Math.Max(0f, td.Wood - td.ReserveWood) + Math.Max(0f, td.Gold - td.ReserveGold);
+            if (spare < 900f) return;
+            var civ = td.Civ;
+            var counts = new float[UnitClasses.Count];
+            float total = 0f, wsum = 0f;
+            for (int c = 0; c < UnitClasses.Count; c++) { counts[c] = ClassPipeline(team, (UnitClass)c); total += counts[c]; }
+            for (int c = 0; c < UnitClasses.Count; c++) if (civ.Stats((UnitClass)c).Tier <= td.Tier) wsum += civ.AiComposition[c];
+            if (wsum <= 0f) return;
+            var kindNeed = new float[32];
+            for (int c = 0; c < UnitClasses.Count; c++)
+            {
+                if (civ.Stats((UnitClass)c).Tier > td.Tier) continue;
+                var k = GameRules.ProducerOf((UnitClass)c);
+                if (k == BuildingKind.Castello) continue; // il Castello segue le fortificazioni
+                if (k == BuildingKind.Municipio) k = BuildingKind.Caserma;
+                kindNeed[(int)k] += Math.Max(0f, civ.AiComposition[c] / wsum * (total + 1f) - counts[c]) + civ.AiComposition[c] / wsum;
+            }
+            int bestK = -1; float bestNeed = 0f;
+            for (int k = 0; k < kindNeed.Length; k++)
+            {
+                if (kindNeed[k] <= bestNeed) continue;
+                var kind = (BuildingKind)k;
+                if (td.Tier < GameRules.BuildingTier(kind)) continue;
+                int have = 0;
+                foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) have++;
+                if (have >= 1 + _ai[team].BarracksMax) continue;
+                bestNeed = kindNeed[k]; bestK = k;
+            }
+            if (bestK < 0) return;
+            var bk = (BuildingKind)bestK;
+            GameRules.BuildingCostFull(bk, out float w, out float g, out _);
+            if (td.Wood < w + td.ReserveWood + 100f || td.Gold < g + td.ReserveGold) return;
+            int n = 0;
+            foreach (var b in Buildings) if (b.Team == team && GameRules.IsTrainingBuilding(b.Kind) && !b.Destroyed) n++;
+            var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            PlaceNear(team, bk, td.CapitalPos + toB * 30f + Formation.Right(toB) * ((n % 2 == 0 ? 1f : -1f) * (40f + 12f * (n / 2))), 0f, 45f, toB);
         }
 
         /// <summary>Una fattoria vicino a un granaio con un posto libero; se non ce n'è, prima un granaio nuovo (Municipio e granai sono i centri del cibo).</summary>
@@ -1014,9 +1071,19 @@ namespace Vexillum.Core.Sim
         /// Esegue il passo corrente del build order. Vero se il passo sta ancora trattenendo la spesa (aspetta risorse o reclutamenti):
         /// le altre spese libere (fortificazioni, ricerche, miglioramenti) restano ferme. Un passo che non riesce entro 120 s viene saltato.
         /// </summary>
+        /// <summary>Stato interno dell'IA per la diagnostica (strumenti di analisi).</summary>
+        public string AiDebug(int team)
+        {
+            var steps = _aiOrder[team] ?? BuildOrderFor(Teams[team].Civ.Id, _aiStyle[team]);
+            string step = _aiBo[team] < steps.Length ? steps[_aiBo[team]].Kind + ":" + steps[_aiBo[team]].Class + "/" + steps[_aiBo[team]].Building + "x" + steps[_aiBo[team]].N : "-";
+            return "bo " + _aiBo[team] + "/" + steps.Length + " " + step + (_aiBoActive[team] ? " attivo" : "") + (_aiSaving[team] ? " risparmio" : "") + " coda " + RegimentBacklog(team).ToString("F2");
+        }
+
         bool AIBuildOrder(int team, SimTeam td)
         {
             _aiBoActive[team] = false;
+            _aiBoResW[team] = _aiBoResG[team] = 0f;
+            bool block = false;
             var steps = _aiOrder[team] ?? BuildOrderFor(td.Civ.Id, _aiStyle[team]);
             // Le strategie apprese si eseguono per intero (salvo Facile, che ne fa solo l'inizio)
             int limit = Math.Min(steps.Length, _aiOrder[team] != null && Settings.LevelOf(team) != AiLevel.Facile ? 99 : _ai[team].BuildSteps);
@@ -1033,13 +1100,22 @@ namespace Vexillum.Core.Sim
                     foreach (var b in Buildings) if (b.Team == team && b.Kind == BuildingKind.Fattoria && !b.Destroyed) farms++;
                     if (farms >= st.N) done = true;
                     else if (td.Wood >= GameRules.FarmCostWood) PlaceFarm(team, td);
+                    else _aiBoResW[team] = GameRules.FarmCostWood;
                     break;
                 }
                 case BoKind.Recruit:
                 {
                     if (td.Civ.Stats(st.Class).Tier > td.Tier && td.TierTimeLeft <= 0f) { done = true; break; }
                     if (_aiBoDone[team] >= st.N) { done = true; break; }
-                    if (!EnsureProducer(team, td, st.Class)) break;
+                    if (!EnsureProducer(team, td, st.Class))
+                    {
+                        // Manca l'edificio: si mette da parte il suo costo e intanto si addestra il resto
+                        var pk = GameRules.ProducerOf(st.Class);
+                        GameRules.BuildingCostFull(pk, out float pw, out float pg, out _);
+                        _aiBoResW[team] = pw; _aiBoResG[team] = pg;
+                        break;
+                    }
+                    block = true;
                     if (RegimentBacklog(team) < _ai[team].Queue - 0.01f && TryRecruit(team, st.Class)) _aiBoDone[team]++;
                     break;
                 }
@@ -1056,6 +1132,7 @@ namespace Vexillum.Core.Sim
                         var side = Formation.Right(toB) * (have % 2 == 0 ? 40f : -40f);
                         PlaceNear(team, st.Building, td.CapitalPos + toB * 35f + side, 0f, 40f, toB);
                     }
+                    else { _aiBoResW[team] = bw; _aiBoResG[team] = bg; }
                     break;
                 }
                 case BoKind.Tier:
@@ -1067,8 +1144,10 @@ namespace Vexillum.Core.Sim
             }
             if (!done && Time - _aiBoSince[team] > 120f) done = true;
             if (done) { _aiBo[team]++; _aiBoDone[team] = 0; _aiBoSince[team] = -1f; }
-            // Dopo il passo i reclutamenti liberi riprendono solo a build order finito, ma il passo Tier non blocca l'addestramento
-            return st.Kind != BoKind.Tier;
+            // Solo un passo di reclutamento eseguibile sostituisce l'addestramento libero; edifici, fattorie ed evoluzioni in attesa
+            // tengono da parte il loro costo e lasciano lavorare le caserme (risorse ferme = esercito che manca)
+            if (done) _aiBoResW[team] = _aiBoResG[team] = 0f;
+            return block;
         }
 
         /// <summary>
@@ -1083,21 +1162,40 @@ namespace Vexillum.Core.Sim
             _aiSaving[team] = false;
             bool bo = AIBuildOrder(team, td);
             if (!bo && td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f && army >= 3 + 2 * td.Tier + _ai[team].TierExtra)
-                if (!TryUpgradeTier(team)) _aiSaving[team] = true;
+            {
+                if (TryUpgradeTier(team)) _aiTierWant[team] = -1f;
+                else if (GameRules.TierUpgrade(td.Tier + 1, out float nf, out float nw, out float ng, out _))
+                {
+                    // Si congela l'addestramento solo quando manca poco (tre quarti del costo in ogni risorsa) o dopo 150 s di attesa
+                    // (tornei da 288 partite: con metà del costo e 90 s i pareggi per tempo erano il 38–40%, così il 31–38%):
+                    // risparmiare da zero lascerebbe ferme le caserme per minuti
+                    if (_aiTierWant[team] < 0f) _aiTierWant[team] = Time;
+                    if ((td.Food >= 0.75f * nf && td.Wood >= 0.75f * nw && td.Gold >= 0.75f * ng) || Time - _aiTierWant[team] > 150f) _aiSaving[team] = true;
+                }
+            }
+            else if (!_aiSaving[team]) _aiTierWant[team] = -1f;
             // Mentre risparmia per l'evoluzione, l'addestramento in coda non consuma le scorte che servono
             if (_aiSaving[team] && GameRules.TierUpgrade(td.Tier + 1, out float rf, out float rw, out float rg, out _))
             { td.ReserveFood = rf; td.ReserveWood = rw; td.ReserveGold = rg; }
             else td.ReserveFood = td.ReserveWood = td.ReserveGold = 0f;
+            td.ReserveWood += _aiBoResW[team]; td.ReserveGold += _aiBoResG[team];
             if (bo) return;
 
-            // Scorte di cibo abbondanti: più reggimenti in addestramento insieme (il cibo fermo non serve a niente)
-            int queue = _ai[team].Queue;
+            // Un reggimento in addestramento per ogni edificio di produzione (almeno la coda del livello): caserme ferme = risorse sprecate
+            int producers = 0;
+            foreach (var pb in Buildings) if (pb.Team == team && IsProducer(pb)) producers++;
+            int queue = Math.Max(_ai[team].Queue, producers);
+            // Scorte abbondanti: ancora di più (le risorse ferme non servono a niente)...
+            float spare = Math.Max(0f, td.Food - td.ReserveFood) + Math.Max(0f, td.Wood - td.ReserveWood) + Math.Max(0f, td.Gold - td.ReserveGold);
             // ...ma solo se il cibo netto resta positivo: un esercito che non si può mantenere muore di fame
-            if (td.Food > 3000f && td.FoodRate > 3f) queue += 2;
-            else if (td.Food > 1500f && td.FoodRate > 1.5f) queue += 1;
+            if (spare > 3000f && td.FoodRate > 1f) queue += 2;
+            else if (spare > 1500f && td.FoodRate > 0.5f) queue += 1;
             // Cibo netto negativo e scorte in esaurimento (meno di 5 minuti): niente reggimenti nuovi
             if (td.FoodRate < 0f && td.Food < -td.FoodRate * 300f) return;
-            if (RegimentBacklog(team) >= queue - 0.01f || army >= AiMaxRegiments) return;
+            if (army >= AiMaxRegiments) return;
+            // Coda piena: si aggiunge solo un lotto per un edificio fermo con la coda vuota (le risorse non restano ferme)
+            bool backlogFull = RegimentBacklog(team) >= queue - 0.01f;
+            if (backlogFull && !HasAnyIdleProducer(team)) return;
             var civ = td.Civ;
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
@@ -1118,10 +1216,23 @@ namespace Vexillum.Core.Sim
 
             int pick = -1;
             float bestDeficit = float.MinValue;
+            // Adattamento alle scorte: le classi pagate soprattutto con le risorse in eccesso salgono di priorità
+            float sf = Math.Max(0f, td.Food - td.ReserveFood), sw = Math.Max(0f, td.Wood - td.ReserveWood), sg = Math.Max(0f, td.Gold - td.ReserveGold);
+            float ss = sf + sw + sg + 1f;
             // Le armi d'assedio hanno reggimenti piccoli (10–20 serventi): contarle a reggimenti le farebbe moltiplicare. Tetto: 15% dei reggimenti, almeno 2
             float siegeNow = 0f;
             for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
-            bool siegeFull = siegeNow >= Math.Max(2f, 0.15f * total);
+            // Vicino al tetto di popolazione contano le unità che valgono di più per posto occupato (le più costose, assedio compreso)
+            float pressure = Math.Max(0f, Math.Min(1f, (PopulationOf(team) - 0.7f * PopCap) / (0.25f * PopCap)));
+            bool siegeFull = siegeNow >= Math.Max(2f, (0.15f + 0.15f * pressure) * total);
+            float maxUnitCost = 1f;
+            for (int c = 0; c < UnitClasses.Count; c++)
+            {
+                var sc = civ.Stats((UnitClass)c);
+                if (sc.Tier > td.Tier) continue;
+                GameRules.UnitCost(sc, out float a1, out float a2, out float a3);
+                maxUnitCost = Math.Max(maxUnitCost, a1 + a2 + a3);
+            }
             int wanted = -1; float wantedDeficit = float.MinValue;
             for (int c = 0; c < UnitClasses.Count; c++)
             {
@@ -1131,18 +1242,39 @@ namespace Vexillum.Core.Sim
                 float want = wts[c] / weightSum * (total + 1f) - counts[c];
                 if (want > wantedDeficit) { wantedDeficit = want; wanted = c; }
                 if (!HasProducer(team, (UnitClass)c)) continue;
-                // Basta poter pagare un gruppo minimo di unità (il lotto sarà grande quanto le scorte permettono)
+                if (backlogFull && !HasIdleProducer(team, (UnitClass)c)) continue;
+                // Le unità si pagano una per una quando comincia l'addestramento: basta poterne pagare due subito, il resto del
+                // lotto si paga con le entrate. Prima serviva il costo di un gruppo minimo intero (10 unità) e gli edifici
+                // restavano fermi con le risorse per qualche unità in mano (65% degli edifici di produzione nel torneo)
                 GameRules.UnitCost(st, out float uf, out float uw, out float ug);
-                float gf = uf * GameRules.MinGroup, gw = uw * GameRules.MinGroup, gg = ug * GameRules.MinGroup;
+                float gf = uf * 2f, gw = uw * 2f, gg = ug * 2f;
                 if (td.Food < gf + 60f || td.Wood < gw || td.Gold < gg) continue;
                 // Durante il risparmio per l'evoluzione, solo classi che non intaccano le scorte riservate
                 if ((gw > 0f && td.Wood - gw < td.ReserveWood) || (gg > 0f && td.Gold - gg < td.ReserveGold)) continue;
                 float deficit = wts[c] / weightSum * (total + 1f) - counts[c];
+                // A parità di bisogno, la classe che occupa un edificio fermo (produzione in parallelo)
+                if (HasIdleProducer(team, (UnitClass)c)) deficit += 0.75f;
+                float cost = uf + uw + ug;
+                if (cost > 0f) deficit += 2f * ((uf * sf + uw * sw + ug * sg) / (cost * ss) - 1f / 3f);
+                if (pressure > 0f) deficit += pressure * 1.5f * cost / maxUnitCost;
                 if (deficit > bestDeficit) { bestDeficit = deficit; pick = c; }
             }
             // La classe più richiesta non ha ancora l'edificio che la addestra: si costruisce (intanto si addestra quel che si può)
             if (wanted >= 0 && wanted != pick) EnsureProducer(team, td, (UnitClass)wanted);
-            if (pick >= 0) TryRecruit(team, (UnitClass)pick);
+            if (pick >= 0) AIQueueLot(team, td, (UnitClass)pick);
+        }
+
+        /// <summary>Lotto grande quanto le scorte libere permettono, almeno il gruppo minimo e al più un reggimento pieno; la parte non coperta si paga man mano.</summary>
+        void AIQueueLot(int team, SimTeam td, UnitClass cls)
+        {
+            var st = td.Civ.Stats(cls);
+            GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+            float afford = float.MaxValue;
+            if (uf > 0f) afford = Math.Min(afford, Math.Max(0f, td.Food - td.ReserveFood) / uf);
+            if (uw > 0f) afford = Math.Min(afford, Math.Max(0f, td.Wood - td.ReserveWood) / uw);
+            if (ug > 0f) afford = Math.Min(afford, Math.Max(0f, td.Gold - td.ReserveGold) / ug);
+            int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(st.RegimentSize, Math.Floor(afford)));
+            TryRecruit(team, cls, n, true);
         }
 
         /// <summary>
@@ -1170,6 +1302,67 @@ namespace Vexillum.Core.Sim
                 GameRules.TechCost(tech, out float tw, out float tg, out float ts);
                 if (td.Tier >= 2 && td.Wood >= tw + td.ReserveWood + 300f && td.Gold >= tg + td.ReserveGold + 200f) TryResearchTech(team, tech);
             }
+        }
+
+        /// <summary>
+        /// Commercio: la risorsa che si accumula (oltre 600 sopra le riserve; oltre 150 se manca una risorsa per l'evoluzione) si
+        /// cede per quella che manca (sotto 200), finché il prezzo resta accettabile. Facile non commercia.
+        /// </summary>
+        void AITrade(int team, SimTeam td)
+        {
+            if (Settings.LevelOf(team) == AiLevel.Facile || td.Tier < GameRules.TradeTier) return;
+            for (int k = 0; k < 2; k++)
+            {
+                float f = td.Food - td.ReserveFood, w = td.Wood - td.ReserveWood, g = td.Gold - td.ReserveGold;
+                float[] spare = { f, w, g };
+                int hi = 0, lo = 0;
+                for (int r = 1; r < 3; r++) { if (spare[r] > spare[hi]) hi = r; if (spare[r] < spare[lo]) lo = r; }
+                // Mentre risparmia per l'evoluzione, la risorsa che manca alla riserva si compra con quella in eccesso anche
+                // sotto la soglia normale: altrimenti si aspettava il legno per minuti con 1.400 cibo e 900 oro fermi
+                bool shortForTier = _aiSaving[team] && spare[lo] < 0f;
+                if (hi == lo || spare[hi] < (shortForTier ? 150f : 600f) || spare[lo] > 200f) return;
+                if (TradeQuote(team, hi, lo) < 45f) return;
+                if (!TryTrade(team, hi, lo)) return;
+            }
+        }
+
+        /// <summary>
+        /// Resti delle ondate: reggimenti della stessa classe sotto metà effettivo, fuori combattimento ed entro la portata
+        /// del comando Unisci, si fondono nel più grande (al più due fusioni per turno).
+        /// </summary>
+        void AIMerge(int team, List<SimRegiment> own)
+        {
+            int merges = 0;
+            for (int i = 0; i < own.Count && merges < 2; i++)
+            {
+                var a = own[i];
+                if (a.Alive <= 0 || a.Mode == RegimentMode.Combattimento || a.Alive * 2 >= a.St.RegimentSize) continue;
+                SimRegiment best = null;
+                for (int j = 0; j < own.Count; j++)
+                {
+                    var b = own[j];
+                    if (b == a || b.Alive <= 0 || b.Class != a.Class || b.Mode == RegimentMode.Combattimento || b.Alive >= b.St.RegimentSize) continue;
+                    if (b.Alive < a.Alive || (b.Alive == a.Alive && b.Id > a.Id)) continue; // si unisce al più grande
+                    if (Vec2.Distance(a.Centroid, b.Centroid) > GameRules.MergeReach) continue;
+                    if (best == null || b.Alive > best.Alive) best = b;
+                }
+                if (best != null && MergeRegiments(best, a) > 0) merges++;
+            }
+            if (merges > 0) own.RemoveAll(r => r.Alive <= 0);
+        }
+
+        bool HasAnyIdleProducer(int team)
+        {
+            foreach (var b in Buildings)
+                if (b.Team == team && IsProducer(b) && b.Training < 0 && b.TrainQueue.Count == 0) return true;
+            return false;
+        }
+
+        bool HasIdleProducer(int team, UnitClass cls)
+        {
+            foreach (var b in Buildings)
+                if (b.Team == team && IsProducer(b) && GameRules.CanTrain(b.Kind, cls) && b.Training < 0 && b.TrainQueue.Count == 0) return true;
+            return false;
         }
 
         bool EnsureProducer(int team, SimTeam td, UnitClass cls)

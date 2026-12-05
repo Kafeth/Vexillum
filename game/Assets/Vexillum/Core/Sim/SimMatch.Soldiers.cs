@@ -310,7 +310,9 @@ namespace Vexillum.Core.Sim
         void SplashDamage(Vec2 center, float radius, float damage, int team, SimRegiment src, float buildingMul)
         {
             var buf = new int[512];
-            int n = GatherEnemies(center, radius, team, buf);
+            // Le unità sono distanziate SpacingScale volte di più: il raggio sui soldati cresce come la spaziatura, così ogni colpo
+            // prende la stessa quota di reggimento e lo stesso danno per bersaglio di progetto (gli edifici usano il raggio originale)
+            int n = GatherEnemies(center, radius * GameRules.SpacingScale, team, buf);
             for (int i = 0; i < n; i++) ApplyHit(buf[i], damage, src);
             foreach (var b in Buildings)
             {
@@ -482,7 +484,8 @@ namespace Vexillum.Core.Sim
             if (a.Splash > 0f) { SplashDamage(new Vec2(px, pz), a.Splash, a.Damage, a.Team, a.Src, a.BMul); return; }
             int cell = CellOf(px, pz);
             int cx = cell % GridSide, cz = cell / GridSide;
-            float best = 0.9f * 0.9f;
+            const float hitR = 0.9f * GameRules.SpacingScale; // raggio di impatto proporzionale alla spaziatura
+            float best = hitR * hitR;
             int hit = -1;
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)

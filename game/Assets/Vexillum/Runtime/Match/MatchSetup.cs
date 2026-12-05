@@ -205,6 +205,13 @@ namespace Vexillum.Runtime
             if (td.Food < st.CostFood || td.Wood < st.CostWood || td.Gold < st.CostGold) return false;
             var queue = em.GetBuffer<RecruitOrder>(e);
             if (queue.Length >= 8) return false;
+            // Tetto di popolazione (come nel simulatore): unità vive più reggimenti in coda
+            int pop = 0;
+            using (var q = em.CreateEntityQuery(ComponentType.ReadOnly<Regiment>()))
+            using (var regs = q.ToComponentDataArray<Regiment>(Unity.Collections.Allocator.Temp))
+                foreach (var r in regs) if (r.Team == team) pop += r.Alive;
+            for (int i = 0; i < queue.Length; i++) pop += MatchContext.Civs[team].Stats(queue[i].Class).RegimentSize;
+            if (pop + st.RegimentSize > GameRules.PopulationCap) return false;
             td.Food -= st.CostFood;
             td.Wood -= st.CostWood;
             td.Gold -= st.CostGold;

@@ -136,11 +136,76 @@ namespace Vexillum.Core.Sim
             CommandUpdate();
             AIUpdate(_dt);
             StepCount++;
+            if (StepCount % 100 == 0) SampleStats();
+        }
+
+        // Statistiche di gestione campionate ogni 10 s: scorte, edifici di produzione fermi, tempo al tetto, unità sulla mappa
+        readonly double[] _statStock = new double[2], _statIdle = new double[2], _statCap = new double[2], _statFree = new double[2], _statIdleAfford = new double[2];
+        readonly int[] _statFreeN = new int[2];
+        readonly double[] _statWhy = new double[4];
+        int _statSamples, _statPeakUnits;
+
+        void SampleStats()
+        {
+            _statSamples++;
+            int units = 0;
+            foreach (var r in Regiments) if (r.Alive > 0) units += r.Alive;
+            if (units > _statPeakUnits) _statPeakUnits = units;
+            for (int t = 0; t < 2; t++)
+            {
+                var td = Teams[t];
+                _statStock[t] += td.Food + td.Wood + td.Gold;
+                int prod = 0, idle = 0, idleAfford = 0;
+                var whyN = new int[4];
+                foreach (var b in Buildings)
+                    if (b.Team == t && IsProducer(b)) { prod++; if (b.Training < 0) { idle++; if (CanAffordAt(td, b.Kind)) { idleAfford++; whyN[IdleReason(t, td, b)]++; } } }
+                if (prod > 0) { _statIdle[t] += idle / (double)prod; _statIdleAfford[t] += idleAfford / (double)prod; for (int k = 0; k < 4; k++) _statWhy[k] += whyN[k] / (double)prod / 2.0; }
+                int pop = PopulationOf(t);
+                if (pop >= PopCap * 0.97f) _statCap[t] += 1.0;
+                if (pop < PopCap * 0.9f) { _statFree[t] += td.Food + td.Wood + td.Gold; _statFreeN[t]++; }
+            }
+        }
+
+        int IdleReason(int t, SimTeam td, SimBuilding b)
+        {
+            if (PopulationOf(t) >= PopCap) return 0;
+            if (b.TrainQueue.Count > 0)
+            {
+                var st = td.Civ.Stats(b.TrainQueue[0]);
+                GameRules.UnitCost(st, out float f, out float w, out float g);
+                bool raw = td.Food >= f && td.Wood >= w && td.Gold >= g;
+                return raw ? 1 : 2; // pagabile ma sotto la riserva, oppure non pagabile
+            }
+            return td.ReserveFood + td.ReserveWood + td.ReserveGold > 0f ? 1 : 3;
+        }
+
+        bool CanAffordAt(SimTeam td, BuildingKind kind)
+        {
+            for (int c = 0; c < UnitClasses.Count; c++)
+            {
+                if (!GameRules.CanTrain(kind, (UnitClass)c)) continue;
+                var st = td.Civ.Stats((UnitClass)c);
+                if (st.Tier > td.Tier) continue;
+                GameRules.UnitCost(st, out float f, out float w, out float g);
+                if (td.Food >= f && td.Wood >= w && td.Gold >= g) return true;
+            }
+            return false;
         }
 
         public SimResult BuildResult()
         {
             var res = new SimResult { Winner = Winner, Time = Time, Reason = EndReason };
+            res.PeakUnits = _statPeakUnits;
+            for (int t = 0; t < 2; t++) res.Traded[t] = Teams[t].Traded[0] + Teams[t].Traded[1] + Teams[t].Traded[2];
+            for (int t = 0; t < 2 && _statSamples > 0; t++)
+            {
+                res.AvgStock[t] = (float)(_statStock[t] / _statSamples);
+                res.IdleProducers[t] = (float)(_statIdle[t] / _statSamples);
+                res.IdleAfford[t] = (float)(_statIdleAfford[t] / _statSamples);
+                if (t == 0) for (int k = 0; k < 4; k++) res.IdleWhy[k] = (float)(_statWhy[k] / _statSamples);
+                res.AtCap[t] = (float)(_statCap[t] / _statSamples);
+                if (_statFreeN[t] > 0) res.FreeStock[t] = (float)(_statFree[t] / _statFreeN[t]);
+            }
             if (!Over)
             {
                 res.TimedOut = true;

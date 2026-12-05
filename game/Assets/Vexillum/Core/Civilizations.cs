@@ -378,6 +378,19 @@ namespace Vexillum.Core
                 w[(int)UnitClass.Balista] = 0.04f;
                 cv.AiComposition = w;
             }
+            // Scala delle unità: i valori sopra sono "per uomo"; ogni unità simulata ne raggruppa SoldierScale.
+            // Il reggimento conserva costo, tempo, vita totale, danno totale e mantenimento totale.
+            foreach (var cv in new[] { grifone, comuni, selva, aldria })
+                for (int i = 0; i < cv.Units.Length; i++)
+                {
+                    var u = cv.Units[i];
+                    int old = u.RegimentSize;
+                    int size = Math.Max(1, (int)Math.Round(old / (float)GameRules.SoldierScale, MidpointRounding.AwayFromZero));
+                    float f = old / (float)size;
+                    u.RegimentSize = size;
+                    u.Health *= f; u.MeleeDamage *= f; u.RangedDamage *= f; u.UpkeepFood *= f;
+                    cv.Units[i] = u;
+                }
             return new[] { grifone, comuni, selva, aldria };
         }
     }

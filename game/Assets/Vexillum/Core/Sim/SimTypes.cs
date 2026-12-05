@@ -31,6 +31,8 @@ namespace Vexillum.Core.Sim
         public float MaxSeconds = 0f;
         /// <summary>Se true, raccoglie gli eventi per il replay (costa memoria: spento nelle campagne di test).</summary>
         public bool RecordEvents;
+        /// <summary>Tetto di popolazione per giocatore (0 = <see cref="GameRules.PopulationCap"/>): impostazione della partita, come nelle lobby degli RTS.</summary>
+        public int PopulationCap;
         public AiLevel LevelOf(int team) { return team == 0 ? LevelA : LevelB; }
     }
 
@@ -59,6 +61,12 @@ namespace Vexillum.Core.Sim
         public bool Eliminated;
         public float Food, Wood, Gold;
         public float FoodRate, WoodRate, GoldRate;
+        /// <summary>Prezzi del commercio (0 cibo, 1 legno, 2 oro), 1 = base.</summary>
+        public readonly float[] Price = { 1f, 1f, 1f };
+        /// <summary>Totale ceduto con il commercio, per risorsa (statistiche).</summary>
+        public readonly float[] Traded = new float[3];
+        public float GetRes(int r) { return r == 0 ? Food : r == 1 ? Wood : Gold; }
+        public void AddRes(int r, float v) { if (r == 0) Food += v; else if (r == 1) Wood += v; else Gold += v; }
         /// <summary>Cibo consumato al secondo dall'esercito.</summary>
         public float Upkeep;
         public Vec2 CapitalPos;
@@ -191,5 +199,17 @@ namespace Vexillum.Core.Sim
         public int[,] Kills = new int[2, UnitClasses.Count];
         public int[,] SoldiersLost = new int[2, UnitClasses.Count];
         public int[,] RegimentsRaised = new int[2, UnitClasses.Count];
+        /// <summary>Gestione: scorte medie (cibo+legno+oro), quota media di edifici di produzione fermi, quota di tempo al tetto di popolazione.</summary>
+        public float[] AvgStock = new float[2], IdleProducers = new float[2], AtCap = new float[2];
+        /// <summary>Scorte medie nei campioni in cui la squadra era sotto il 90% del tetto di popolazione (poteva ancora reclutare); -1 se mai.</summary>
+        public float[] FreeStock = { -1f, -1f };
+        /// <summary>Frazione media di edifici di produzione fermi pur potendo pagare un'unità che addestrano (risorse sprecate).</summary>
+        public float[] IdleAfford = new float[2];
+        /// <summary>Perché gli edifici restano fermi con risorse (frazione media degli edifici, somma delle due squadre / 2): 0 tetto di popolazione, 1 riserva per l'evoluzione, 2 coda bloccata da un'unità non pagabile, 3 nessun ordine.</summary>
+        public float[] IdleWhy = new float[4];
+        /// <summary>Massimo di unità vive sulla mappa (entrambe le squadre): misura del carico di simulazione.</summary>
+        public int PeakUnits;
+        /// <summary>Risorse cedute con il commercio in tutta la partita, per squadra.</summary>
+        public float[] Traded = new float[2];
     }
 }

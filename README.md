@@ -1,6 +1,6 @@
 # Vexillum
 
-RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: migliaia di soldati simulati uno per uno, reggimenti comandati come unità, costruzione libera su mappe progettate a mano, simmetriche e con alture e montagne. Più un visualizzatore di replay che funziona senza il gioco.
+RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: centinaia di unità per giocatore simulate una per una (tetto di 800; ogni unità vale 4 uomini), reggimenti comandati come unità, costruzione libera su mappe progettate a mano, simmetriche e con alture e montagne. Più un visualizzatore di replay che funziona senza il gioco.
 
 | Cartella | Contenuto |
 |---|---|

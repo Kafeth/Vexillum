@@ -34,6 +34,7 @@ namespace VexillumTool
                 case "docs": return DocCommands.Units(args);
                 case "evolve": return EvolveCommands.Run(args);
                 case "timeline": return EvolveCommands.Timeline(args);
+                case "duel": return DuelCommand.Run(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
             }
         }
@@ -249,10 +250,10 @@ namespace VexillumTool
                 Check(Math.Abs(sp.CostFood + sp.CostWood + sp.CostGold - 420f) < 0.01f, "unità speciale: costo totale 420 " + civ.Id);
                 Check(sp.Tier == 4, "unità speciale al tier 4 " + civ.Id);
             }
-            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.FanteriaPesante).RegimentSize == 240, "Comuni: fanteria +20% soldati");
+            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.FanteriaPesante).RegimentSize == (int)Math.Round(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).RegimentSize * 1.2f), "Comuni: fanteria +20% soldati");
             Check(Math.Abs(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Arcieri).RangedRange - 112.5f) < 0.01f, "Selvascura: gittata +25%");
             Check(Math.Abs(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.CavalleriaPesante).ChargeBonus - 1.25f) < 0.001f, "Grifone: carica +25%");
-            Check(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).Health == 100f, "Aldria: nessun modificatore di classe");
+            Check(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).Health == 100f * GameRules.SoldierScale, "Aldria: nessun modificatore di classe");
             Check(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.Speciale).IsCavalry, "Grifone: speciale = cavalleria");
             Check(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Speciale).IsRanged, "Selvascura: speciale = tiratori");
             Check(Math.Abs(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Speciale).RecruitTime - 36f) < 0.01f, "Comuni: reclutamento -10% anche sulla speciale");

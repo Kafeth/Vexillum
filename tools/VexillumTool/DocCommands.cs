@@ -23,10 +23,10 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("## Come leggere le schede");
             sb.AppendLine();
-            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di soldati simulati uno per uno; ordini, selezione e formazione valgono per l'intero reggimento.");
+            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale " + GameRules.SoldierScale + " uomini dei valori di progetto: vita e danno sono già moltiplicati); ordini, selezione e formazione valgono per l'intero reggimento. Tetto di popolazione: " + GameRules.PopulationCap + " unità per giocatore.");
             sb.AppendLine("- **Tier**: livello del Municipio richiesto. Si sale evolvendo il Municipio (costo e tempo in fondo al documento).");
-            sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni soldato. Il danno al secondo è il rapporto.");
-            sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni soldato vivo; l'esercito intero consuma la somma.");
+            sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni unità. Il danno al secondo è il rapporto.");
+            sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni unità viva; l'esercito intero consuma la somma.");
             sb.AppendLine("- **Terreno**: tutte le unità rallentano in salita e accelerano un po' in discesa; da un'altura infliggono fino al +15% di danno, da un fondovalle subiscono fino al −15% (10 m di dislivello = 15%).");
             sb.AppendLine("- **Edifici**: la mischia infligge il 50% del danno agli edifici, le frecce il 15%. Per abbatterli servono gli arieti.");
             sb.AppendLine("- **Armi d'assedio**: arieti (edifici), mangani (soldati ammassati, danno ad area) e baliste (anti-assedio, dardo singolo). Sono deboli da sole: vanno scortate.");
@@ -57,7 +57,7 @@ namespace VexillumTool
                 if (Math.Abs(civ.UpkeepMultiplier - 1f) > 1e-3f) bonus.Append("mantenimento ×" + F(civ.UpkeepMultiplier) + "; ");
                 if (bonus.Length > 0) { sb.AppendLine("Economia: " + bonus.ToString().TrimEnd(' ', ';') + "."); sb.AppendLine(); }
 
-                sb.AppendLine("| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |");
+                sb.AppendLine("| Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |");
                 sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
                 for (int c = 0; c < UnitClasses.Count; c++)
                 {

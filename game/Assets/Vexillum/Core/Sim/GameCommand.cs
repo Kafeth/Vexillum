@@ -8,7 +8,7 @@ namespace Vexillum.Core.Sim
     {
         Move = 1, Attack = 2, AttackBuilding = 3, Patrol = 4, Stop = 5, Hold = 6,
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
-        Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16,
+        Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16, Merge = 17, Trade = 18,
     }
 
     /// <summary>
@@ -46,6 +46,10 @@ namespace Vexillum.Core.Sim
         /// <summary>Mette in coda <paramref name="count"/> unità singole in un edificio che addestra.</summary>
         public static GameCommand Train(int team, ushort building, UnitClass c, int count) { return new GameCommand { Type = CommandType.Train, Team = team, Building = building, Arg = (int)c, Count = count }; }
         /// <summary>Forma un reggimento con le unità addestrate di una classe (count ≤ 0: tutte fino a un reggimento pieno, minimo 20).</summary>
+        /// <summary>Unisci: il primo reggimento dell'elenco assorbe gli altri della stessa classe entro 80 m (fino al reggimento pieno).</summary>
+        public static GameCommand Merge(int team, ushort[] regs) { return new GameCommand { Type = CommandType.Merge, Team = team, Regiments = regs }; }
+        /// <summary>Commercio: cede un lotto di 100 della risorsa from (0 cibo, 1 legno, 2 oro) per la risorsa to.</summary>
+        public static GameCommand Trade(int team, int from, int to) { return new GameCommand { Type = CommandType.Trade, Team = team, Arg = from, Count = to }; }
         public static GameCommand Group(int team, UnitClass c, int count) { return new GameCommand { Type = CommandType.Group, Team = team, Arg = (int)c, Count = count }; }
         /// <summary>Raggruppamento automatico quando le unità di una classe bastano a un reggimento pieno.</summary>
         public static GameCommand AutoGroup(int team, bool on) { return new GameCommand { Type = CommandType.AutoGroup, Team = team, Arg = on ? 1 : 0 }; }
@@ -111,6 +115,21 @@ namespace Vexillum.Core.Sim
                 case CommandType.AutoGroup:
                     td.AutoGroup = c.Arg != 0;
                     return true;
+                case CommandType.Trade: return TryTrade(c.Team, c.Arg, c.Count);
+                case CommandType.Merge:
+                {
+                    if (c.Regiments.Length < 2) return false;
+                    var dst = Regiments.Find(x => x.Id == c.Regiments[0] && x.Team == c.Team && x.Alive > 0 && !x.Forming);
+                    if (dst == null) return false;
+                    int moved = 0;
+                    for (int i = 1; i < c.Regiments.Length; i++)
+                    {
+                        var src = Regiments.Find(x => x.Id == c.Regiments[i] && x.Team == c.Team && x.Alive > 0 && !x.Forming);
+                        if (src == null || src == dst || src.Class != dst.Class || Vec2.Distance(src.Centroid, dst.Centroid) > GameRules.MergeReach) continue;
+                        moved += MergeRegiments(dst, src);
+                    }
+                    return moved > 0;
+                }
             }
             bool any = false;
             foreach (var id in c.Regiments)

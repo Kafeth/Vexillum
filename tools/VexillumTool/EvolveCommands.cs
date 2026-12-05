@@ -178,9 +178,27 @@ namespace VexillumTool
         }
 
         /// <summary>Andamento di una partita ogni 100 s: soldati vivi, reggimenti, tier, risorse (diagnostica).</summary>
+        static string Producers(SimMatch m, int team)
+        {
+            int n = 0, busy = 0;
+            foreach (var b in m.Buildings)
+                if (b.Team == team && !b.Destroyed && b.Complete && SimMatch.IsProducer(b)) { n++; if (b.Training >= 0) busy++; }
+            return busy + ":" + n;
+        }
+
+        /// <summary>Edifici di produzione fermi con la coda vuota (diagnostica): tipo e, tra parentesi, se la squadra risparmia.</summary>
+        static string IdleProducers(SimMatch m, int team)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var b in m.Buildings)
+                if (b.Team == team && SimMatch.IsProducer(b) && b.Training < 0)
+                    sb.Append(b.Kind).Append(b.TrainQueue.Count > 0 ? "(coda)" : "").Append(' ');
+            return sb.Length == 0 ? "-" : sb.ToString().Trim();
+        }
+
         public static int Timeline(string[] args)
         {
-            var st = new SimSettings { Seed = 7, MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
+            var st = new SimSettings { Seed = int.Parse(Arg(args, "--seed", "7"), Ci), MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
             var m = new SimMatch(st);
             float next = 0f;
             while (!m.Over && m.Time < st.MaxSeconds)
@@ -200,7 +218,8 @@ namespace VexillumTool
                                 if (r.Team == dt2 && r.Alive > 0)
                                     Console.WriteLine($"    {r.Id} {r.Class} n={r.Alive} pos {r.Centroid.X:F0},{r.Centroid.Y:F0} modo {r.Mode} ondata {m.AiInWave(dt2, r.Id)} incursore {m.AiRaider(dt2, r.Id)} ordine {(r.Order.Active ? r.Order.Destination.X.ToString("F0") + "," + r.Order.Destination.Y.ToString("F0") : "-")} bersaglio {(r.Order.TargetBuilding != null ? r.Order.TargetBuilding.Kind.ToString() : (r.Order.Target != null ? "reggimento" : "-"))} forming {r.Forming}");
                         }
-                    Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1} municipio {m.Teams[0].Municipio.Hp:F0}/{m.Teams[1].Municipio.Hp:F0} dist {DistToEnemyTown(m, 0):F0}/{DistToEnemyTown(m, 1):F0} obiettivo {m.AiTargetOf(0)}{(m.AiWaveOf(0) ? "*" : "")}/{m.AiTargetOf(1)}{(m.AiWaveOf(1) ? "*" : "")}");
+                    Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1} municipio {m.Teams[0].Municipio.Hp:F0}/{m.Teams[1].Municipio.Hp:F0} dist {DistToEnemyTown(m, 0):F0}/{DistToEnemyTown(m, 1):F0} obiettivo {m.AiTargetOf(0)}{(m.AiWaveOf(0) ? "*" : "")}/{m.AiTargetOf(1)}{(m.AiWaveOf(1) ? "*" : "")} produttori {Producers(m, 0)}/{Producers(m, 1)} pop {m.PopulationOf(0)}/{m.PopulationOf(1)}");
+                    if (Arg(args, "--debug", null) != null) Console.WriteLine("        " + m.AiDebug(0) + " | " + m.AiDebug(1) + "   fermi: " + IdleProducers(m, 0) + " | " + IdleProducers(m, 1));
                 }
             }
             for (int t = 0; t < 2; t++)

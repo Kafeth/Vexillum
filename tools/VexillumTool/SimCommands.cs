@@ -159,6 +159,7 @@ namespace VexillumTool
             int firstSeed = int.Parse(Arg(args, "--first-seed", "1000"), Ci);
             float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
             string sameOrder = Arg(args, "--order", null); // stessa apertura per tutte le civiltà: isola le statistiche dalla strategia
+            int popCap = int.Parse(Arg(args, "--popcap", "0"), Ci); // 0 = tetto predefinito
             var lvl = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : Arg(args, "--level", "media") == "facile" ? AiLevel.Facile : AiLevel.Media;
 
             var all = Civilizations.All;
@@ -190,7 +191,7 @@ namespace VexillumTool
                 {
                     Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
-                    MaxSeconds = g.Mode == "battle" ? 600f : cap, LevelA = lvl, LevelB = lvl,
+                    MaxSeconds = g.Mode == "battle" ? 600f : cap, LevelA = lvl, LevelB = lvl, PopulationCap = popCap,
                     GenomeA = sameOrder != null ? all[g.CivA].Id + "|" + sameOrder + "|1.00|0|0" : null,
                     GenomeB = sameOrder != null ? all[g.CivB].Id + "|" + sameOrder + "|1.00|0|0" : null,
                 };
@@ -204,11 +205,11 @@ namespace VexillumTool
 
             if (csv != null)
             {
-                var sb = new StringBuilder("mode,seed,civ_team0,civ_team1,winner,seconds,reason,soldiers0,soldiers1,regions0,regions1,tier0,tier1\n");
+                var sb = new StringBuilder("mode,seed,civ_team0,civ_team1,winner,seconds,reason,soldiers0,soldiers1,regions0,regions1,tier0,tier1,map,town_hp0,town_hp1,traded0,traded1,stock0,stock1,freestock0,freestock1,idleafford0,idleafford1,atcap0,atcap1\n");
                 foreach (var g in games)
                 {
                     var r = g.Result;
-                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.ExtractorsHeld[0]},{r.ExtractorsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]}\n");
+                    sb.Append($"{g.Mode},{g.Seed},{all[g.CivA].Id},{all[g.CivB].Id},{r.Winner},{r.Time.ToString("F1", Ci)},{r.Reason},{r.SoldiersLeft[0]},{r.SoldiersLeft[1]},{r.ExtractorsHeld[0]},{r.ExtractorsHeld[1]},{r.FinalTier[0]},{r.FinalTier[1]},{g.MapId},{r.MunicipioHp[0].ToString("F2", Ci)},{r.MunicipioHp[1].ToString("F2", Ci)},{r.Traded[0]:F0},{r.Traded[1]:F0},{r.AvgStock[0]:F0},{r.AvgStock[1]:F0},{r.FreeStock[0]:F0},{r.FreeStock[1]:F0},{r.IdleAfford[0].ToString("F2", Ci)},{r.IdleAfford[1].ToString("F2", Ci)},{r.AtCap[0].ToString("F2", Ci)},{r.AtCap[1].ToString("F2", Ci)}\n");
                 }
                 File.WriteAllText(csv, sb.ToString());
                 Console.WriteLine("CSV: " + csv);
@@ -227,6 +228,7 @@ namespace VexillumTool
             for (int i = 0; i < n; i++) { civ[i] = new Tally(); for (int j = 0; j < n; j++) pair[i, j] = new Tally(); }
             side[0] = new Tally(); side[1] = new Tally();
             double sumTime = 0; int count = 0, timeouts = 0;
+            double sumStock = 0, sumIdle = 0, sumCap = 0, sumPeak = 0, sumTraded = 0, sumFree = 0, sumIdleAfford = 0; var sumWhy = new double[4]; int peakUnits = 0, nFree = 0;
             double[] teamsSold = new double[2];
 
             foreach (var g in games)
@@ -235,6 +237,8 @@ namespace VexillumTool
                 var r = g.Result;
                 count++; sumTime += r.Time;
                 if (r.TimedOut) timeouts++;
+                for (int t = 0; t < 2; t++) { sumStock += r.AvgStock[t]; sumIdle += r.IdleProducers[t]; sumIdleAfford += r.IdleAfford[t]; if (t == 0) for (int k = 0; k < 4; k++) sumWhy[k] += r.IdleWhy[k]; sumCap += r.AtCap[t]; sumTraded += r.Traded[t]; if (r.FreeStock[t] >= 0f) { sumFree += r.FreeStock[t]; nFree++; } }
+                peakUnits = Math.Max(peakUnits, r.PeakUnits); sumPeak += r.PeakUnits;
                 if (g.CivA != g.CivB)
                 {
                     Add(pair[g.CivA, g.CivB], r.Winner == 0 ? 1 : r.Winner == 1 ? -1 : 0);
@@ -249,6 +253,7 @@ namespace VexillumTool
             Console.WriteLine();
             Console.WriteLine($"══ Modalità: {(mode == "battle" ? "BATTAGLIA CAMPALE (tutte le unità, eserciti schierati)" : "PARTITA SUL TERRITORIO (economia, tier, cattura)")} ══");
             Console.WriteLine($"Partite: {count}   durata media: {sumTime / Math.Max(1, count):F0}s   pareggi per tempo: {timeouts} ({100.0 * timeouts / Math.Max(1, count):F1}%)");
+            Console.WriteLine($"Gestione: scorte medie {sumStock / Math.Max(1, 2 * count):F0} (cibo+legno+oro; sotto il 90% del tetto: {sumFree / Math.Max(1, nFree):F0})   produttori fermi {100.0 * sumIdle / Math.Max(1, 2 * count):F0}% (con risorse per un'unità: {100.0 * sumIdleAfford / Math.Max(1, 2 * count):F0}%: tetto {100.0 * sumWhy[0] / Math.Max(1, count):F0}, riserva per il tier {100.0 * sumWhy[1] / Math.Max(1, count):F0}, coda bloccata {100.0 * sumWhy[2] / Math.Max(1, count):F0}, nessun ordine {100.0 * sumWhy[3] / Math.Max(1, count):F0})   tempo al tetto di popolazione {100.0 * sumCap / Math.Max(1, 2 * count):F0}%   unità sulla mappa: picco medio {sumPeak / Math.Max(1, count):F0}, massimo {peakUnits}   commercio: {sumTraded / Math.Max(1, 2 * count):F0} risorse cedute per squadra");
             Console.WriteLine($"Vantaggio di lato (squadra 0 = angolo basso-sinistro): vittorie {Pct(side[0].Wins, side[0].Wins + side[0].Losses)} nelle partite decise");
 
             Console.WriteLine();
@@ -517,7 +522,7 @@ namespace VexillumTool
                 if (withTower) Complete(m.TryPlace(0, BuildingKind.Torre, pos));
                 var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
                 int before = e.Alive;
-                for (int i = 0; i < 100; i++) m.Step();
+                for (int i = 0; i < 300; i++) m.Step(); // 30 s: un'unità vale 4 uomini (400 punti vita)
                 int lost = before - AliveOf(m, 1);
                 if (withTower) { lostWith = lost; check(lost > 0, "torre: colpisce i nemici a portata (perdite " + lost + ")"); }
                 else { lostWithout = lost; check(lost == 0, "senza torre nessuna perdita"); }
@@ -680,12 +685,60 @@ namespace VexillumTool
             float need = 30f * GameRules.UnitTrainTime(st) + 1f;
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
             check(td.Pool[(int)UnitClass.FanteriaLeggera] == 30, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.FanteriaLeggera] + ")");
-            check(Math.Abs((ctrl.Teams[0].Food - td.Food) - 30f * uf) < 1.5f, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (30f * uf).ToString("F1") + ")");
+            // Tolleranza: il mantenimento delle unità già addestrate (ognuna vale SoldierScale uomini) pesa qualche punto di cibo
+            check(Math.Abs((ctrl.Teams[0].Food - td.Food) - 30f * uf) < 1.5f + 0.06f * 30f * uf, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (30f * uf).ToString("F1") + ")");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Picchieri, 0)), "gruppo: nessuna unità, nessun reggimento");
             check(a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 25)), "gruppo: 25 unità formano un reggimento");
             SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) grp = x;
             check(grp != null && grp.Alive == 25 && td.Pool[(int)UnitClass.FanteriaLeggera] == 5, "gruppo: il reggimento ha 25 soldati e ne restano 5 nel gruppo");
             check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+
+            // Scala delle unità: il reggimento conserva vita e danno totali di progetto; tetto di popolazione rispettato
+            {
+                var fp = Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante);
+                check(fp.RegimentSize * fp.Health == 200f * 100f && fp.RegimentSize * fp.MeleeDamage == 200f * 12f, "scala: reggimento con vita e danno totali di progetto (" + fp.RegimentSize + " unità da " + fp.Health + ")");
+                check(GameRules.MinGroupFor(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.Mangano)) <= Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.Mangano).RegimentSize, "scala: gruppo minimo dell'assedio non oltre il reggimento");
+                var pc = Fresh();
+                int guard = 0;
+                while (pc.PopulationOf(0) < pc.PopCap - 20 && guard++ < 100)
+                    pc.SpawnRegiment(0, UnitClass.FanteriaPesante, new Vec2(pc.Map.StartX[0] + 60f + (guard % 6) * 30f, pc.Map.StartZ[0] + 60f + (guard / 6) * 30f), new Vec2(1f, 0f),
+                        Math.Min(40, pc.PopCap - 20 - pc.PopulationOf(0)));
+                int start = pc.PopulationOf(0);
+                pc.Teams[0].Food = pc.Teams[0].Wood = pc.Teams[0].Gold = 1e6f;
+                pc.Apply(GameCommand.Train(0, pc.Teams[0].Municipio.Id, UnitClass.FanteriaLeggera, 40));
+                for (int i = 0; i < 3000; i++) pc.Step();
+                check(start < pc.PopCap && pc.PopulationOf(0) <= pc.PopCap && pc.PopulationOf(0) >= pc.PopCap - 2, "popolazione: l'addestramento si ferma al tetto (" + start + " → " + pc.PopulationOf(0) + " su " + pc.PopCap + ")");
+            }
+
+            // Commercio: solo dal tier 2, lotto di 100 al prezzo meno la commissione, i prezzi si muovono e tornano verso la base
+            {
+                var tm = Fresh();
+                var tt = tm.Teams[0];
+                tt.Tier = 1;
+                check(!tm.Apply(GameCommand.Trade(0, 2, 0)), "commercio: non disponibile al tier 1");
+                tt.Tier = 2;
+                float g0 = tt.Gold, f0 = tt.Food;
+                check(tm.Apply(GameCommand.Trade(0, 2, 0)) && Math.Abs(g0 - tt.Gold - 100f) < 1e-3f && Math.Abs(tt.Food - f0 - 70f) < 1e-2f, "commercio: 100 oro → 70 cibo al primo scambio (" + (tt.Food - f0).ToString("F1") + ")");
+                float q1 = tm.TradeQuote(0, 2, 0);
+                check(q1 < 70f, "commercio: il secondo scambio rende meno (" + q1.ToString("F1") + ")");
+                for (int i = 0; i < 6000; i++) tm.Step();
+                check(Math.Abs(tm.TradeQuote(0, 2, 0) - 70f) < 1f, "commercio: i prezzi tornano verso la base (" + tm.TradeQuote(0, 2, 0).ToString("F1") + ")");
+                check(!tm.Apply(GameCommand.Trade(0, 1, 1)), "commercio: niente scambio di una risorsa con sé stessa");
+            }
+
+            // Unisci: due reggimenti dimezzati della stessa classe diventano uno; classi diverse o lontane no
+            {
+                var mm = Fresh();
+                var mp0 = new Vec2(mm.Map.StartX[0] + 80f, mm.Map.StartZ[0] + 60f);
+                var r1 = mm.SpawnRegiment(0, UnitClass.FanteriaPesante, mp0, new Vec2(1f, 0f), 20);
+                var r2 = mm.SpawnRegiment(0, UnitClass.FanteriaPesante, mp0 + new Vec2(30f, 0f), new Vec2(1f, 0f), 15);
+                var r3 = mm.SpawnRegiment(0, UnitClass.Picchieri, mp0 + new Vec2(0f, 30f), new Vec2(1f, 0f), 15);
+                for (int i = 0; i < 3; i++) mm.Step();
+                check(!mm.Apply(GameCommand.Merge(0, new[] { r1.Id, r3.Id })), "unisci: classi diverse non si uniscono");
+                check(mm.Apply(GameCommand.Merge(0, new[] { r1.Id, r2.Id })) && r1.Alive == 35, "unisci: 20 + 15 unità nello stesso reggimento (" + r1.Alive + ")");
+                for (int i = 0; i < 20; i++) mm.Step();
+                check(!mm.Regiments.Contains(r2) && r1.Alive == 35 && AliveOf(mm, 0) == 50, "unisci: il reggimento svuotato scompare, nessuna unità persa");
+            }
 
             // Edifici di produzione: ogni classe si addestra solo nel suo edificio
             {
@@ -837,7 +890,8 @@ namespace VexillumTool
                     foreach (var x in vm.Regiments)
                     {
                         if (x.Alive <= 0) continue;
-                        if (last.TryGetValue(x.Id, out int prev)) maxJump = Math.Max(maxJump, x.Alive - prev);
+                        // Solo i blocchi in formazione crescono per addestramento (le fusioni del comando Unisci sono un'altra cosa)
+                        if (last.TryGetValue(x.Id, out int prev)) { if (x.Forming) maxJump = Math.Max(maxJump, x.Alive - prev); }
                         else if (x.Alive > 5 && i > 0) raisedBig++;
                         last[x.Id] = x.Alive;
                         if (x.Forming) formingSeen++;

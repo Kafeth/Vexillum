@@ -154,9 +154,9 @@ namespace Vexillum.Core.Sim
 
         /// <summary>
         /// Mette in coda un lotto di unità singole di una classe (<paramref name="units"/>; ≤ 0 = quante le scorte ne pagano, fino a un reggimento pieno).
-        /// Servono almeno <see cref="GameRules.MinGroup"/> unità pagabili: il lotto, finito l'addestramento, si raggruppa in un reggimento.
+        /// Servono almeno <see cref="GameRules.MinGroup"/> unità pagabili (con <paramref name="payAsTrained"/> basta il lotto minimo: le unità si pagano quando inizia il loro addestramento); il lotto, finito l'addestramento, si raggruppa in un reggimento.
         /// </summary>
-        public bool TryRecruit(int team, UnitClass cls, int units = 0)
+        public bool TryRecruit(int team, UnitClass cls, int units = 0, bool payAsTrained = false)
         {
             var td = Teams[team];
             var st = td.Civ.Stats(cls);
@@ -167,7 +167,7 @@ namespace Vexillum.Core.Sim
             if (uw > 0f) afford = Math.Min(afford, td.Wood / uw);
             if (ug > 0f) afford = Math.Min(afford, td.Gold / ug);
             int n = units > 0 ? units : (int)Math.Min(st.RegimentSize, Math.Floor(afford));
-            if (n < GameRules.MinGroup || n > afford + 0.001f) return false;
+            if (n < GameRules.MinGroupFor(st) || (!payAsTrained && n > afford + 0.001f)) return false;
             if (RegimentBacklog(team) >= 8f) return false;
             // Non esistono reggimenti pronti: si addestrano unità singole, una alla volta, che poi si raggruppano
             // Va all'edificio meno carico: con più caserme l'addestramento è in parallelo
@@ -324,6 +324,18 @@ namespace Vexillum.Core.Sim
             }
         }
 
+        /// <summary>Tetto di popolazione della partita.</summary>
+        public int PopCap { get { return Settings.PopulationCap > 0 ? Settings.PopulationCap : GameRules.PopulationCap; } }
+
+        /// <summary>Popolazione della squadra: unità vive (anche nei blocchi in formazione) più quelle in addestramento.</summary>
+        public int PopulationOf(int team)
+        {
+            int n = 0;
+            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0) n += r.Alive;
+            foreach (var b in Buildings) if (b.Team == team && !b.Destroyed && b.Training >= 0) n++;
+            return n;
+        }
+
         /// <summary>true se un edificio di quel tipo sta già ricercando una tecnologia.</summary>
         public bool IsResearchingAt(int team, BuildingKind kind)
         {
@@ -389,6 +401,9 @@ namespace Vexillum.Core.Sim
             if (_economyAccum < EconomyTick) return;
             float step = _economyAccum;
             _economyAccum = 0f;
+            // Prezzi del commercio: tornano verso il valore base
+            foreach (var tp in Teams)
+                for (int r = 0; r < 3; r++) tp.Price[r] += (1f - tp.Price[r]) * Math.Min(1f, GameRules.TradeRecover * step);
 
             // Costruzione: avanza solo se servita, i punti vita crescono fino al massimo
             foreach (var b in Buildings)
@@ -605,7 +620,7 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>Edificio che addestra: il Municipio o una Caserma completa.</summary>
-        static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && GameRules.IsTrainingBuilding(b.Kind); }
+        public static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && GameRules.IsTrainingBuilding(b.Kind); }
 
         /// <summary>La squadra ha un edificio completo che addestra questa classe?</summary>
         public bool HasProducer(int team, UnitClass cls)
@@ -638,7 +653,7 @@ namespace Vexillum.Core.Sim
             var f = td.Forming[c];
             int avail = f != null ? f.Alive : 0;
             int n = count <= 0 ? Math.Min(avail, st.RegimentSize) : Math.Min(count, st.RegimentSize);
-            if (f == null || n < GameRules.MinGroup || n > avail || td.Municipio.Destroyed) return null;
+            if (f == null || n < GameRules.MinGroupFor(st) || n > avail || td.Municipio.Destroyed) return null;
             if (n == avail)
             {
                 f.Forming = false; td.Forming[c] = null; td.Pool[c] = 0;
@@ -651,9 +666,48 @@ namespace Vexillum.Core.Sim
             for (int k = _n - 1; k >= 0 && moved < n; k--)
                 if (_reg[k] == f) { _reg[k] = grp; _slot[k] = moved++; }
             f.Alive -= n; f.FormationSize = f.Alive; f.MaxSoldiers = Math.Max(f.Alive, 1);
+            f.AccValid = false; grp.AccValid = false; // conteggi già esatti: niente ricalcolo con gli accumulatori vecchi
             f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype); f.Reform = true;
             td.Pool[c] = f.Alive;
             return grp;
+        }
+
+        /// <summary>Quanto si riceve cedendo un lotto di <paramref name="from"/> per <paramref name="to"/> ai prezzi attuali.</summary>
+        public float TradeQuote(int team, int from, int to)
+        {
+            var td = Teams[team];
+            return GameRules.TradeLot * td.Price[from] / td.Price[to] * (1f - GameRules.TradeFee);
+        }
+
+        /// <summary>Commercio al Municipio: cede un lotto di una risorsa per un'altra (dal tier 2, Municipio in piedi).</summary>
+        public bool TryTrade(int team, int from, int to)
+        {
+            var td = Teams[team];
+            if (from == to || from < 0 || from > 2 || to < 0 || to > 2) return false;
+            if (td.Tier < GameRules.TradeTier || td.Municipio == null || td.Municipio.Destroyed) return false;
+            if (td.GetRes(from) < GameRules.TradeLot) return false;
+            float get = TradeQuote(team, from, to);
+            td.AddRes(from, -GameRules.TradeLot); td.AddRes(to, get);
+            td.Traded[from] += GameRules.TradeLot;
+            td.Price[from] = Math.Max(GameRules.TradeMinPrice, td.Price[from] * (1f - GameRules.TradeStep));
+            td.Price[to] = Math.Min(GameRules.TradeMaxPrice, td.Price[to] * (1f + GameRules.TradeStep));
+            return true;
+        }
+
+        /// <summary>Sposta nel reggimento dst le unità di src (stessa classe) finché dst non è pieno; restituisce quante.</summary>
+        public int MergeRegiments(SimRegiment dst, SimRegiment src)
+        {
+            int n = Math.Min(Math.Max(0, dst.St.RegimentSize - dst.Alive), src.Alive);
+            if (n <= 0) return 0;
+            int moved = 0;
+            for (int k = 0; k < _n && moved < n; k++)
+                if (_reg[k] == src && _hp[k] > 0f) { _reg[k] = dst; _slot[k] = dst.FormationSize + moved; moved++; }
+            dst.Alive += moved; dst.FormationSize += moved; dst.MaxSoldiers += moved;
+            dst.Columns = Formation.ColumnsFor(Math.Max(1, dst.FormationSize), dst.Archetype); dst.Reform = true;
+            src.Alive -= moved; src.FormationSize = Math.Max(0, src.Alive); src.MaxSoldiers = Math.Max(1, src.Alive);
+            src.Columns = Formation.ColumnsFor(Math.Max(1, src.Alive), src.Archetype); src.Reform = true;
+            dst.AccValid = false; src.AccValid = false; // conteggi già esatti fino al prossimo passo
+            return moved;
         }
 
         /// <summary>Ci sono unità di questa classe in coda o in addestramento in qualche edificio della squadra?</summary>
@@ -712,6 +766,8 @@ namespace Vexillum.Core.Sim
                 _id[k] = _nextSoldierId++;
                 _reg[k] = reg;
                 reg.Alive++; reg.MaxSoldiers++; reg.FormationSize++;
+                // Gli accumulatori del passo valgono già per la recluta: il conteggio non torna indietro di uno al passo dopo
+                if (reg.AccValid) { reg.AccCount++; reg.AccSum += from; }
                 reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype);
             }
             td.Pool[c] = reg.Alive;
@@ -727,6 +783,7 @@ namespace Vexillum.Core.Sim
                 var td = Teams[t];
                 if (td.Eliminated) continue;
                 for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
+                int population = PopulationOf(t);
                 foreach (var b in Buildings)
                 {
                     if (b.Team != t || !IsProducer(b)) continue;
@@ -742,22 +799,28 @@ namespace Vexillum.Core.Sim
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;
                         if (next < 0) break;
+                        if (population >= PopCap) break; // tetto di popolazione
                         var st = td.Civ.Stats((UnitClass)next);
                         if (st.Tier > td.Tier) break;
                         GameRules.UnitCost(st, out float f, out float w, out float g);
                         if (td.Food < f || td.Wood < w || td.Gold < g) break;
                         if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
                         td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, 10] += w;
+                        population++;
                         if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
                         b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
                     }
                 }
                 // Raggruppamento automatico: le unità radunate diventano un reggimento quando sono almeno MinGroup
                 // e il lotto di quella classe è finito (nessuna in coda o in addestramento), oppure a reggimento pieno
+                // Al tetto di popolazione le unità in coda non partono: si raggruppa subito, altrimenti il blocco resterebbe fermo per sempre
                 if (td.AutoGroup)
+                {
+                    bool capped = PopulationOf(t) >= PopCap - 2;
                     for (int c = 0; c < UnitClasses.Count; c++)
-                        if (td.Pool[c] >= GameRules.MinGroup && (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize || !ClassInTraining(t, c)))
+                        if (td.Pool[c] >= GameRules.MinGroupFor(td.Civ.Stats((UnitClass)c)) && (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize || capped || !ClassInTraining(t, c)))
                             TryGroup(t, (UnitClass)c, 0);
+                }
             }
         }
 

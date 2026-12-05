@@ -61,6 +61,13 @@ namespace Vexillum.Core
         public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
         public const float FarmCostWood = 60f, FarmBuildTime = 30f, FarmFood = 1.0f;
+        /// <summary>
+        /// Commercio al Municipio (dal tier 2): si cede un lotto di 100 di una risorsa per un'altra, al rapporto dei prezzi meno il 30%
+        /// di commissione. Ogni scambio abbassa del 3% il prezzo della risorsa ceduta e alza del 3% quello della comprata; i prezzi
+        /// tornano verso 1 dello 0,5% al secondo. Serve a spendere la risorsa che si accumula quando il collo di bottiglia è un'altra.
+        /// </summary>
+        public const int TradeTier = 2;
+        public const float TradeLot = 100f, TradeFee = 0.30f, TradeStep = 0.03f, TradeRecover = 0.005f, TradeMinPrice = 0.3f, TradeMaxPrice = 3f;
         public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 0.45f;
         public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.35f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
@@ -73,7 +80,7 @@ namespace Vexillum.Core
         public const float BuildingSpacing = 11f;
         /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
         public const float BuilderRadius = 45f;
-        public const int BuilderMinSoldiers = 20;
+        public const int BuilderMinSoldiers = 5;
         /// <summary>Le fattorie vicino al proprio Municipio completato (m) non richiedono presenza di truppe.</summary>
         public const float FarmSafeRadius = 110f;
         /// <summary>Un edificio in costruzione parte da questa frazione dei punti vita e cresce fino al massimo.</summary>
@@ -98,8 +105,17 @@ namespace Vexillum.Core
 
         // ───────── Combattimento ─────────
         public const float EngageDistance = 45f;
-        public const float SoldierSpacing = 1.4f;
-        public const float CavalrySpacing = 2.6f;
+        /// <summary>
+        /// Scala delle unità (dicembre 2026): i valori di progetto delle civiltà sono per "4 uomini"; ogni unità simulata ne vale
+        /// <see cref="SoldierScale"/>, con vita, danno e mantenimento moltiplicati e reggimenti divisi. Le spaziature crescono
+        /// di √4 = 2, così un reggimento occupa la stessa area e le armi ad area colpiscono la stessa quota di reggimento.
+        /// </summary>
+        public const int SoldierScale = 4;
+        public const float SpacingScale = 2f;
+        /// <summary>Tetto di popolazione: unità vive (reggimenti, blocchi in formazione) più quelle in addestramento, per giocatore.</summary>
+        public const int PopulationCap = 800;
+        public const float SoldierSpacing = 1.4f * SpacingScale;
+        public const float CavalrySpacing = 2.6f * SpacingScale;
 
         // ───────── Replay ─────────
         public const float ReplaySampleInterval = 0.5f;
@@ -463,6 +479,8 @@ namespace Vexillum.Core
             splash = 0f; minRange = 0f;
             switch (k)
             {
+                // Danno per freccia invariato con la scala: le torri non si dividono per 4 come i reggimenti, e il fuoco è
+                // concentrato su un bersaglio (stesso danno al secondo di prima su un'unità che vale 4 uomini)
                 case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f; interval = 1.5f; return true;
                 case BuildingKind.Castello: range = 95f; shots = 8; damage = 12f; interval = 1.5f; return true;
                 default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
@@ -566,7 +584,11 @@ namespace Vexillum.Core
 
         // ───────── Addestramento di unità singole ─────────
         /// <summary>Soldati minimi per formare un reggimento dal gruppo di unità addestrate.</summary>
-        public const int MinGroup = 20;
+        public const int MinGroup = 10;
+        /// <summary>Distanza massima fra due reggimenti da unire (comando Unisci).</summary>
+        public const float MergeReach = 80f;
+        /// <summary>Unità minime per formare un reggimento della classe (al più il reggimento pieno: assedio e reggimenti piccoli).</summary>
+        public static int MinGroupFor(UnitStats st) { return System.Math.Min(MinGroup, System.Math.Max(1, st.RegimentSize)); }
 
         /// <summary>Costo di una singola unità: il costo del reggimento diviso i suoi soldati.</summary>
         public static void UnitCost(UnitStats st, out float food, out float wood, out float gold)

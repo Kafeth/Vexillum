@@ -353,7 +353,8 @@ namespace Vexillum.Runtime
             float2 p = new float2(a.Position.x, a.Position.z);
             int cx = (int)math.floor(p.x / SoldierSystem.CellSize);
             int cz = (int)math.floor(p.y / SoldierSystem.CellSize);
-            float best = 0.9f * 0.9f;
+            const float hitR = 0.9f * GameRules.SpacingScale; // raggio di impatto proporzionale alla spaziatura (come nel simulatore)
+            float best = hitR * hitR;
             Entity hit = Entity.Null;
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)

@@ -4,10 +4,10 @@ Questo documento è generato dai dati del gioco (`VexillumTool docs`): i numeri 
 
 ## Come leggere le schede
 
-- **Reggimento**: l'unità che comandi. Ha un numero fisso di soldati simulati uno per uno; ordini, selezione e formazione valgono per l'intero reggimento.
+- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale 4 uomini dei valori di progetto: vita e danno sono già moltiplicati); ordini, selezione e formazione valgono per l'intero reggimento. Tetto di popolazione: 800 unità per giocatore.
 - **Tier**: livello del Municipio richiesto. Si sale evolvendo il Municipio (costo e tempo in fondo al documento).
-- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni soldato. Il danno al secondo è il rapporto.
-- **Mantenimento**: cibo al secondo consumato da ogni soldato vivo; l'esercito intero consuma la somma.
+- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni unità. Il danno al secondo è il rapporto.
+- **Mantenimento**: cibo al secondo consumato da ogni unità viva; l'esercito intero consuma la somma.
 - **Terreno**: tutte le unità rallentano in salita e accelerano un po' in discesa; da un'altura infliggono fino al +15% di danno, da un fondovalle subiscono fino al −15% (10 m di dislivello = 15%).
 - **Edifici**: la mischia infligge il 50% del danno agli edifici, le frecce il 15%. Per abbatterli servono gli arieti.
 - **Armi d'assedio**: arieti (edifici), mangani (soldati ammassati, danno ad area) e baliste (anti-assedio, dardo singolo). Sono deboli da sole: vanno scortate.
@@ -29,20 +29,20 @@ La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: 
 
 Economia: cibo ×1.05.
 
-| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
+| Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Scudieri | 2 | 200 | 95 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
-| Lancieri feudali | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
-| Arcieri feudali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cavalieri del Grifone | 3 | 80 | 160 | 18 / 1.4 | — | 8.8 m/s | 110 / 0 / 68 | 30 s | 0.012 |
-| Cavalieri corazzati | 4 | 60 | 260 | 26 / 1.4 | — | 7.6 m/s | 220 / 0 / 200 | 40 s | 0.018 |
-| Arieti dell'Ordine | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
-| Mangani dell'Ordine | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
-| Baliste dell'Ordine | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Fanti di scorta | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
-| Balestrieri del Grifone | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleggeri dell'Ordine | 1 | 100 | 100 | 12 / 1.3 | — | 10.45 m/s | 85 / 0 / 34 | 22 s | 0.009 |
-| Arcieri a cavallo dell'Ordine | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 9.35 m/s | 80 / 60 / 43 | 28 s | 0.009 |
+| Scudieri | 2 | 50 | 380 | 48 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.018 |
+| Lancieri feudali | 2 | 50 | 360 | 40 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.018 |
+| Arcieri feudali | 1 | 38 | 276 | 19.74 / 1.4 | 35.53 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0178 |
+| Cavalieri del Grifone | 3 | 20 | 640 | 72 / 1.4 | — | 8.8 m/s | 110 / 0 / 68 | 30 s | 0.048 |
+| Cavalieri corazzati | 4 | 15 | 1040 | 104 / 1.4 | — | 7.6 m/s | 220 / 0 / 200 | 40 s | 0.072 |
+| Arieti dell'Ordine | 2 | 3 | 880 | 88 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.048 |
+| Mangani dell'Ordine | 3 | 5 | 320 | 16 / 1.5 | 240 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.048 |
+| Baliste dell'Ordine | 3 | 3 | 300 | 13.33 / 1.5 | 133.33 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.04 |
+| Fanti di scorta | 1 | 45 | 280 | 36 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0144 |
+| Balestrieri del Grifone | 2 | 30 | 320 | 20 / 1.4 | 64 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.018 |
+| Cavalleggeri dell'Ordine | 1 | 25 | 400 | 48 / 1.3 | — | 10.45 m/s | 85 / 0 / 34 | 22 s | 0.036 |
+| Arcieri a cavallo dell'Ordine | 3 | 23 | 313 | 23.48 / 1.4 | 31.3 a 70 m / 3 | 9.35 m/s | 80 / 60 / 43 | 28 s | 0.0352 |
 
 Schede:
 
@@ -63,20 +63,20 @@ Schede:
 
 *Specialità: Fanteria.* Città libere che armano le proprie milizie.
 
-| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
+| Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanti della Lega | 2 | 240 | 110 | 12 / 1.2 | — | 3.2 m/s | 144 / 0 / 72 | 22 s | 0.0045 |
-| Picchieri comunali | 2 | 240 | 99 | 10 / 1.4 | — | 2.8 m/s | 132 / 48 / 36 | 22 s | 0.0045 |
-| Arcieri comunali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 20 s | 0.0045 |
-| Cavalieri cittadini | 3 | 80 | 160 | 14.4 / 1.4 | — | 8 m/s | 132 / 0 / 96 | 27 s | 0.012 |
-| Guardia del Carroccio | 4 | 240 | 140 | 15 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 36 s | 0.006 |
-| Arieti comunali | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 25 s | 0.012 |
-| Mangani comunali | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 31 s | 0.012 |
-| Baliste comunali | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 27 s | 0.012 |
-| Milizia cittadina | 1 | 216 | 70 | 9 / 1 | — | 4 m/s | 120 / 0 / 42 | 17 s | 0.0036 |
-| Balestrieri comunali | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 22 s | 0.0045 |
-| Cavalleggeri cittadini | 2 | 100 | 100 | 9.6 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 20 s | 0.009 |
-| Arcieri a cavallo comunali | 3 | 90 | 80 | 4.8 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 25 s | 0.009 |
+| Fanti della Lega | 2 | 60 | 440 | 48 / 1.2 | — | 3.2 m/s | 144 / 0 / 72 | 22 s | 0.018 |
+| Picchieri comunali | 2 | 60 | 396 | 40 / 1.4 | — | 2.8 m/s | 132 / 48 / 36 | 22 s | 0.018 |
+| Arcieri comunali | 1 | 38 | 276 | 19.74 / 1.4 | 35.53 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 20 s | 0.0178 |
+| Cavalieri cittadini | 3 | 20 | 640 | 57.6 / 1.4 | — | 8 m/s | 132 / 0 / 96 | 27 s | 0.048 |
+| Guardia del Carroccio | 4 | 60 | 560 | 60 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 36 s | 0.024 |
+| Arieti comunali | 2 | 3 | 880 | 88 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 25 s | 0.048 |
+| Mangani comunali | 3 | 5 | 320 | 16 / 1.5 | 240 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 31 s | 0.048 |
+| Baliste comunali | 3 | 3 | 300 | 13.33 / 1.5 | 133.33 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 27 s | 0.04 |
+| Milizia cittadina | 1 | 54 | 280 | 36 / 1 | — | 4 m/s | 120 / 0 / 42 | 17 s | 0.0144 |
+| Balestrieri comunali | 2 | 30 | 320 | 20 / 1.4 | 64 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 22 s | 0.018 |
+| Cavalleggeri cittadini | 2 | 25 | 400 | 38.4 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 20 s | 0.036 |
+| Arcieri a cavallo comunali | 3 | 23 | 313 | 18.78 / 1.4 | 31.3 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 25 s | 0.0352 |
 
 Schede:
 
@@ -99,20 +99,20 @@ Schede:
 
 Economia: legno ×1.2.
 
-| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
+| Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Guerrieri del clan | 2 | 200 | 100 | 11.4 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
-| Lance di frassino | 2 | 200 | 90 | 9.5 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
-| Arcieri lunghi | 1 | 188 | 70 | 5 / 1.4 | 9.9 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cacciatori a cavallo | 3 | 80 | 128 | 18 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.012 |
-| Veterani dell'arco | 4 | 180 | 85 | 8 / 1.4 | 13 a 125 m / 2.4 | 3.4 m/s | 200 / 180 / 40 | 40 s | 0.006 |
-| Arieti del clan | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
-| Mangani del clan | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
-| Baliste del clan | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Esploratori del clan | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
-| Balestrieri del clan | 2 | 120 | 80 | 5 / 1.4 | 17.6 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleggeri del clan | 2 | 100 | 80 | 12 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.009 |
-| Arcieri a cavallo del clan | 3 | 112 | 80 | 6 / 1.4 | 8.8 a 88 m / 2.61 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.009 |
+| Guerrieri del clan | 2 | 50 | 400 | 45.6 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.018 |
+| Lance di frassino | 2 | 50 | 360 | 38 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.018 |
+| Arcieri lunghi | 1 | 47 | 280 | 20 / 1.4 | 39.6 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.018 |
+| Cacciatori a cavallo | 3 | 20 | 512 | 72 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.048 |
+| Veterani dell'arco | 4 | 45 | 340 | 32 / 1.4 | 52 a 125 m / 2.4 | 3.4 m/s | 200 / 180 / 40 | 40 s | 0.024 |
+| Arieti del clan | 2 | 3 | 880 | 88 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.048 |
+| Mangani del clan | 3 | 5 | 320 | 16 / 1.5 | 240 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.048 |
+| Baliste del clan | 3 | 3 | 300 | 13.33 / 1.5 | 133.33 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.04 |
+| Esploratori del clan | 1 | 45 | 280 | 36 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0144 |
+| Balestrieri del clan | 2 | 30 | 320 | 20 / 1.4 | 70.4 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.018 |
+| Cavalleggeri del clan | 2 | 25 | 320 | 48 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.036 |
+| Arcieri a cavallo del clan | 3 | 28 | 320 | 24 / 1.4 | 35.2 a 88 m / 2.61 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.036 |
 
 Schede:
 
@@ -135,20 +135,20 @@ Schede:
 
 Economia: cibo ×1.03; legno ×1.03; oro ×1.03; mantenimento ×0.9.
 
-| Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
+| Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanteria regia | 2 | 200 | 100 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
-| Picchieri regi | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
-| Arcieri regi | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cavalleria regia | 3 | 80 | 160 | 18 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.012 |
-| Compagnia d'arme | 4 | 200 | 135 | 15 / 1.3 | — | 3.1 m/s | 210 / 50 / 160 | 40 s | 0.006 |
-| Arieti regi | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
-| Mangani regi | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
-| Baliste regi | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Fanteria leggera regia | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
-| Balestrieri regi | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleria leggera regia | 2 | 100 | 100 | 12 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.009 |
-| Arcieri a cavallo regi | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.009 |
+| Fanteria regia | 2 | 50 | 400 | 48 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.018 |
+| Picchieri regi | 2 | 50 | 360 | 40 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.018 |
+| Arcieri regi | 1 | 38 | 276 | 19.74 / 1.4 | 35.53 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0178 |
+| Cavalleria regia | 3 | 20 | 640 | 72 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.048 |
+| Compagnia d'arme | 4 | 50 | 540 | 60 / 1.3 | — | 3.1 m/s | 210 / 50 / 160 | 40 s | 0.024 |
+| Arieti regi | 2 | 3 | 880 | 88 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.048 |
+| Mangani regi | 3 | 5 | 320 | 16 / 1.5 | 240 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.048 |
+| Baliste regi | 3 | 3 | 300 | 13.33 / 1.5 | 133.33 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.04 |
+| Fanteria leggera regia | 1 | 45 | 280 | 36 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0144 |
+| Balestrieri regi | 2 | 30 | 320 | 20 / 1.4 | 64 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.018 |
+| Cavalleria leggera regia | 2 | 25 | 400 | 48 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.036 |
+| Arcieri a cavallo regi | 3 | 23 | 313 | 23.48 / 1.4 | 31.3 a 70 m / 3 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.0352 |
 
 Schede:
 
