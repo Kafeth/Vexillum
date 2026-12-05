@@ -29,10 +29,14 @@ namespace Vexillum.Core.Sim
         /// <summary>Riporta al loro posto (o sull'ancora, se il posto è su terreno impraticabile) i soldati del reggimento lontani oltre 40 m dallo slot.</summary>
         void RescueSoldiers(SimRegiment r)
         {
+            // Ancora finita dentro una roccia (il percorso taglia gli spigoli: il controllo in linea retta campiona ogni 6 m): torna sulla
+            // cella libera più vicina, altrimenti i soldati non possono raggiungerla e il reggimento resta fermo per sempre (succedeva sulle
+            // Rocce Sparse a eserciti interi). Un controllo a ogni passo con ricalcolo del percorso rallentava la simulazione di 10 volte.
+            if (Map.IsBlockedAt(r.Anchor.X, r.Anchor.Y)) { r.Anchor = NavFor[r.Team].FreePoint(r.Anchor); r.Path = null; }
             for (int k = 0; k < _n; k++)
             {
                 if (_reg[k] != r) continue;
-                var want = Formation.SlotPosition(r.Anchor, r.Facing, r.Columns, r.FormationSize, r.Spacing, _slot[k]);
+                var want = Formation.SlotPosition(r.Anchor, r.Facing, r.Columns, r.FormationSize, r.Spacing, _slot[k], r.Kind);
                 if (Vec2.Distance(new Vec2(_px[k], _py[k]), want) <= 40f) continue;
                 if (Map.IsBlockedAt(want.X, want.Y)) want = r.Anchor;
                 if (Map.IsBlockedAt(want.X, want.Y)) continue;
@@ -120,6 +124,8 @@ namespace Vexillum.Core.Sim
                 // Edificio nemico più vicino (distanza dal bordo)
                 SimBuilding nearB = null;
                 float nearBDist = float.MaxValue;
+                // In battaglia campale gli edifici non sono bersagli: si vince solo annientando l'esercito
+                if (!Settings.BattleMode)
                 foreach (var b in Buildings)
                 {
                     if (b.Team == r.Team || b.Destroyed) continue;
@@ -144,10 +150,12 @@ namespace Vexillum.Core.Sim
                         if (!o.TargetBuilding.Destroyed) { hasT = true; tBuilding = true; tPos = o.TargetBuilding.Pos; tRad = o.TargetBuilding.Radius; }
                         else { o.Active = false; o.TargetBuilding = null; }
                     }
+                    // Destinazione dentro le rocce: si va al punto libero più vicino (prima l'ordine non si concludeva mai)
+                    else if (Map.IsBlockedAt(o.Destination.X, o.Destination.Y)) o.Destination = NavFor[r.Team].FreePoint(o.Destination);
                 }
 
                 bool ranged = st.RangedDamage > 0f;
-                float speed = st.Speed * TechSpeedMul(r);
+                float speed = st.Speed * MoveSpeedMul(r);
                 Vec2 moveTo = r.Anchor;
                 Vec2 wantFacing = r.Facing;
                 bool fireVolley = false, steer = false;
@@ -286,7 +294,7 @@ namespace Vexillum.Core.Sim
                 if (r.Alive > 0 && r.Alive < r.FormationSize && r.Mode != RegimentMode.Combattimento)
                 {
                     r.FormationSize = r.Alive;
-                    r.Columns = Formation.ColumnsFor(r.Alive, r.Archetype);
+                    r.Columns = Formation.ColumnsFor(r.Alive, r.Archetype, r.Kind);
                     r.Reform = true;
                 }
 

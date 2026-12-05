@@ -21,10 +21,18 @@ namespace Vexillum.Core.Sim
         readonly int[] _stamp;
         int _gen;
         readonly List<long> _heap = new List<long>();
+        // Squadra a est: a parità di costo sceglie lo specchio di ciò che sceglie quella a ovest (vedi il costruttore)
+        readonly bool _mirror;
 
-        public NavGrid(TerrainMap map)
+        /// <summary>
+        /// Con <paramref name="mirrorX"/> i pareggi (stesso costo, stessa distanza) si rompono verso est invece che verso ovest:
+        /// le mappe sono speculari rispetto a x = 0 e le due squadre devono trovare percorsi e celle libere speculari.
+        /// Prima entrambe preferivano la cella più a ovest, cioè verso casa per la squadra 0 e verso il nemico per la squadra 1.
+        /// </summary>
+        public NavGrid(TerrainMap map, bool mirrorX = false)
         {
             _map = map;
+            _mirror = mirrorX;
             _n = (int)Math.Round(map.Size / CellSize);
             _blocked = new bool[_n * _n];
             _extra = new bool[_n * _n];
@@ -84,6 +92,17 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>
+        /// Il punto stesso se è praticabile, altrimenti il centro della cella libera più vicina: serve a non mandare ancore e
+        /// destinazioni dentro le rocce (prima un reggimento poteva entrarci e i suoi soldati non riuscivano più a raggiungerlo).
+        /// </summary>
+        public Vec2 FreePoint(Vec2 p)
+        {
+            if (!_map.IsBlockedAt(p.X, p.Y) && !_extra[IZ(p.Y) * _n + IX(p.X)]) return p;
+            NearestFree(p, out int fx, out int fz);
+            return new Vec2(Cx(fx), Cz(fz));
+        }
+
         /// <summary>Cella libera più vicina al punto (ricerca ad anelli).</summary>
         void NearestFree(Vec2 p, out int fx, out int fz)
         {
@@ -93,9 +112,10 @@ namespace Vexillum.Core.Sim
             {
                 float best = float.MaxValue; fx = -1; fz = -1;
                 for (int dz = -r; dz <= r; dz++)
-                    for (int dx = -r; dx <= r; dx++)
+                    for (int ddx = -r; ddx <= r; ddx++)
                     {
-                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                        if (Math.Max(Math.Abs(ddx), Math.Abs(dz)) != r) continue;
+                        int dx = _mirror ? -ddx : ddx;
                         int x = cx + dx, z = cz + dz;
                         if (x < 0 || z < 0 || x >= _n || z >= _n || B(z * _n + x)) continue;
                         float d = (Cx(x) - p.X) * (Cx(x) - p.X) + (Cz(z) - p.Y) * (Cz(z) - p.Y);
@@ -106,9 +126,12 @@ namespace Vexillum.Core.Sim
             fx = cx; fz = cz;
         }
 
+        // Indice usato per rompere i pareggi nello heap: specchiato in x per la squadra a est
+        int TieKey(int node) { return _mirror ? (node / _n) * _n + (_n - 1 - node % _n) : node; }
+
         void Push(float f, int node)
         {
-            long key = ((long)BitConverter.SingleToInt32Bits(f) << 32) | (uint)node;
+            long key = ((long)BitConverter.SingleToInt32Bits(f) << 32) | (uint)TieKey(node);
             _heap.Add(key);
             int i = _heap.Count - 1;
             while (i > 0)
@@ -140,7 +163,7 @@ namespace Vexillum.Core.Sim
                 }
             }
             f = BitConverter.Int32BitsToSingle((int)(top >> 32));
-            return (int)(top & 0xFFFFFFFF);
+            return TieKey((int)(top & 0xFFFFFFFF));
         }
 
         /// <summary>
@@ -170,9 +193,10 @@ namespace Vexillum.Core.Sim
                 if (cur == end) { found = true; break; }
                 if (fcur - Heuristic(cx, cz, tx, tz) > _g[cur] + 1e-3f) continue; // voce superata
                 for (int dz = -1; dz <= 1; dz++)
-                    for (int dx = -1; dx <= 1; dx++)
+                    for (int ddx = -1; ddx <= 1; ddx++)
                     {
-                        if (dx == 0 && dz == 0) continue;
+                        if (ddx == 0 && dz == 0) continue;
+                        int dx = _mirror ? -ddx : ddx;
                         int x = cx + dx, z = cz + dz;
                         if (x < 0 || z < 0 || x >= _n || z >= _n || B(z * _n + x)) continue;
                         // Niente angoli tagliati attraverso le montagne

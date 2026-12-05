@@ -49,8 +49,8 @@ namespace Vexillum.Core.Sim
             Settings = settings;
             _dt = settings.Dt;
             Map = MapLibrary.Get(settings.MapId);
-            NavFor[0] = new NavGrid(Map);
-            NavFor[1] = new NavGrid(Map);
+            NavFor[0] = new NavGrid(Map, Map.StartX[0] > 0f);
+            NavFor[1] = new NavGrid(Map, Map.StartX[1] > 0f);
             DepositOwner = new SimBuilding[Map.Deposits.Length];
             var civs = new[] { Civilizations.Get(settings.CivA), Civilizations.Get(settings.CivB) };
 
@@ -88,7 +88,7 @@ namespace Vexillum.Core.Sim
 
         void PlaceStartFarms(int t, Vec2 toEnemy)
         {
-            var right = Formation.Right(toEnemy);
+            var right = SideOf(t, toEnemy);
             var basePos = Teams[t].CapitalPos;
             for (int k = 0; k < 2; k++)
             {
@@ -243,13 +243,14 @@ namespace Vexillum.Core.Sim
         // ───────────────────────── Creazione ─────────────────────────
 
         /// <param name="count">Soldati del reggimento; -1 = reggimento pieno della classe.</param>
-        public SimRegiment SpawnRegiment(int team, UnitClass cls, Vec2 center, Vec2 facing, int count = -1)
+        public SimRegiment SpawnRegiment(int team, UnitClass cls, Vec2 center, Vec2 facing, int count = -1, bool oversize = false)
         {
             var civ = Teams[team].Civ;
             var st = civ.Stats(cls);
             facing = Vec2.NormalizeSafe(facing, new Vec2(0f, 1f));
             ushort id = _nextRegimentId++;
-            int n = count > 0 ? Math.Min(count, st.RegimentSize) : st.RegimentSize;
+            // oversize: solo la battaglia campale, dove il moltiplicatore di budget della civiltà può riempire i reggimenti oltre la dimensione normale
+            int n = count > 0 ? (oversize ? count : Math.Min(count, st.RegimentSize)) : st.RegimentSize;
             float spacing = Formation.SpacingFor(st.Archetype);
             int cols = Formation.ColumnsFor(n, st.Archetype);
 
@@ -288,13 +289,17 @@ namespace Vexillum.Core.Sim
         /// Schieramento classico: fanteria e picchieri al centro, arcieri dietro, cavalleria sulle ali.
         /// L'unità speciale si schiera secondo il suo archetipo.
         /// </summary>
-        struct BattleEntry { public UnitClass C; public int N; } // N = unità; -1 = reggimento pieno
+        struct BattleEntry { public UnitClass C; public int N; } // N = unità del reggimento (può superare la dimensione normale)
 
         /// <summary>
-        /// Esercito della battaglia campale a parità di risorse: il budget (<paramref name="total"/> × <see cref="GameRules.BattleRegimentBudget"/>)
-        /// si divide fra le classi secondo la composizione della civiltà, a reggimenti pieni; il resto va in un reggimento parziale
-        /// della classe più sotto la sua quota, così i due eserciti costano uguale a meno di un'unità. Fino a dicembre 2026 si schierava
-        /// lo stesso numero di reggimenti, e una civiltà con reggimenti cari (Grifone) schierava un esercito più costoso.
+        /// Esercito della battaglia campale a parità di risorse. Il budget (<paramref name="total"/> × <see cref="GameRules.BattleRegimentBudget"/>
+        /// × <see cref="CivDefinition.BattleBudget"/>) si divide fra le classi secondo la composizione della civiltà, a unità: ogni classe riceve
+        /// la sua quota e le unità che avanzano vanno alle classi più sotto la quota, così l'esercito costa il budget a meno di un'unità.
+        /// Il numero di reggimenti per classe si calcola invece sul budget comune, senza il moltiplicatore della civiltà, e le unità si
+        /// dividono in parti uguali fra quei reggimenti (anche oltre la dimensione normale): così il moltiplicatore cambia solo la forza
+        /// dei reggimenti e non lo schieramento. Fino a dicembre 2026 si divideva a reggimenti interi più uno parziale: ogni reggimento in più
+        /// o in meno spostava tutta la linea (le posizioni vanno per indice), e un budget diverso dello 0,6% portava il Grifone dal 42% al
+        /// 64% delle battaglie vinte, anche nel verso sbagliato.
         /// </summary>
         List<BattleEntry> BattleArmy(CivDefinition civ, int total)
         {
@@ -306,42 +311,51 @@ namespace Vexillum.Core.Sim
             }
             int nc = mix.Length;
             var cost = new float[nc];
-            float budget = total * GameRules.BattleRegimentBudget, wsum = 0f;
+            var size = new int[nc];
+            float common = total * GameRules.BattleRegimentBudget, wsum = 0f;
             for (int c = 0; c < nc; c++)
             {
                 var st = civ.Stats((UnitClass)c);
                 cost[c] = st.CostFood + st.CostWood + st.CostGold;
+                size[c] = Math.Max(1, st.RegimentSize);
                 wsum += mix[c] * cost[c];
             }
+            var refUnits = UnitQuota(mix, cost, size, common, wsum);
+            var units = UnitQuota(mix, cost, size, common * civ.BattleBudget, wsum);
+            var list = new List<BattleEntry>();
+            for (int c = 0; c < nc; c++)
+            {
+                if (units[c] <= 0) continue;
+                int regs = Math.Max(1, (int)Math.Round(refUnits[c] / (double)size[c], MidpointRounding.AwayFromZero));
+                regs = Math.Min(regs, units[c]);
+                for (int k = 0; k < regs; k++)
+                    list.Add(new BattleEntry { C = (UnitClass)c, N = units[c] / regs + (k < units[c] % regs ? 1 : 0) });
+            }
+            return list;
+        }
+
+        /// <summary>Unità per classe con il budget dato: quote proporzionali alla composizione, poi le unità avanzate alle classi più sotto quota.</summary>
+        static int[] UnitQuota(float[] mix, float[] cost, int[] size, float budget, float wsum)
+        {
+            int nc = mix.Length;
             var target = new float[nc];
-            var n = new int[nc];
+            var units = new int[nc];
             float spent = 0f;
             for (int c = 0; c < nc; c++)
             {
-                target[c] = mix[c] * budget / Math.Max(1f, wsum);
-                n[c] = (int)Math.Floor(target[c]);
-                spent += n[c] * cost[c];
+                target[c] = mix[c] * budget / Math.Max(1f, wsum) * size[c];
+                units[c] = (int)Math.Floor(target[c] + 1e-4f);
+                spent += units[c] * cost[c] / size[c];
             }
-            for (int guard = 0; guard < 200; guard++)
+            for (int guard = 0; guard < 1000; guard++)
             {
                 int best = -1;
                 for (int c = 0; c < nc; c++)
-                    if (cost[c] <= budget - spent + 1e-3f && (best < 0 || target[c] - n[c] > target[best] - n[best])) best = c;
+                    if (mix[c] > 0f && cost[c] / size[c] <= budget - spent + 1e-3f && (best < 0 || target[c] - units[c] > target[best] - units[best])) best = c;
                 if (best < 0) break;
-                n[best]++; spent += cost[best];
+                units[best]++; spent += cost[best] / size[best];
             }
-            var list = new List<BattleEntry>();
-            for (int c = 0; c < nc; c++) for (int k = 0; k < n[c]; k++) list.Add(new BattleEntry { C = (UnitClass)c, N = -1 });
-            // Resto: un reggimento parziale (le unità costano il reggimento diviso le sue unità)
-            int pc = -1, pn = 0;
-            for (int c = 0; c < nc; c++)
-            {
-                var st = civ.Stats((UnitClass)c);
-                int units = Math.Min(st.RegimentSize - 1, (int)Math.Floor((budget - spent) / (cost[c] / st.RegimentSize) + 1e-4f));
-                if (units >= 1 && (pc < 0 || target[c] - n[c] > target[pc] - n[pc])) { pc = c; pn = units; }
-            }
-            if (pc >= 0) list.Add(new BattleEntry { C = (UnitClass)pc, N = pn });
-            return list;
+            return units;
         }
 
         /// <summary>Costo totale (cibo + legno + oro) dell'esercito schierato in battaglia campale da una squadra.</summary>
@@ -378,7 +392,7 @@ namespace Vexillum.Core.Sim
             }
             if (specialInLine) mixed.InsertRange(mixed.Count / 2, specials);
 
-            var right = Formation.Right(facing);
+            var right = SideOf(team, facing);
             const float frontStep = 46f, backStep = 38f, flankStep = 42f;
             const int perRow = 8;
             for (int k = 0; k < mixed.Count; k++)
@@ -386,7 +400,7 @@ namespace Vexillum.Core.Sim
                 int row = k / perRow, col = k % perRow;
                 int inRow = Math.Min(perRow, mixed.Count - row * perRow);
                 float lat = (col - (inRow - 1) * 0.5f) * frontStep;
-                SpawnRegiment(team, mixed[k].C, center + right * lat - facing * (row * 30f), facing, mixed[k].N);
+                SpawnRegiment(team, mixed[k].C, Free(team, center + right * lat - facing * (row * 30f)), facing, mixed[k].N, oversize: true);
             }
             int frontRows = (mixed.Count + perRow - 1) / perRow;
             for (int k = 0; k < back.Count; k++)
@@ -394,7 +408,7 @@ namespace Vexillum.Core.Sim
                 int row = k / perRow, col = k % perRow;
                 int inRow = Math.Min(perRow, back.Count - row * perRow);
                 float lat = (col - (inRow - 1) * 0.5f) * backStep;
-                SpawnRegiment(team, back[k].C, center + right * lat - facing * (frontRows * 30f + 25f + row * 26f), facing, back[k].N);
+                SpawnRegiment(team, back[k].C, Free(team, center + right * lat - facing * (frontRows * 30f + 25f + row * 26f)), facing, back[k].N, oversize: true);
             }
             int backRows = (back.Count + perRow - 1) / perRow;
             for (int k = 0; k < siege.Count; k++)
@@ -402,7 +416,7 @@ namespace Vexillum.Core.Sim
                 int row = k / perRow, col = k % perRow;
                 int inRow = Math.Min(perRow, siege.Count - row * perRow);
                 float lat = (col - (inRow - 1) * 0.5f) * backStep;
-                SpawnRegiment(team, siege[k].C, center + right * lat - facing * (frontRows * 30f + 25f + backRows * 26f + 20f + row * 20f), facing, siege[k].N);
+                SpawnRegiment(team, siege[k].C, Free(team, center + right * lat - facing * (frontRows * 30f + 25f + backRows * 26f + 20f + row * 20f)), facing, siege[k].N, oversize: true);
             }
             float edge = Math.Min(perRow, Math.Max(1, mixed.Count)) * frontStep * 0.5f + 45f;
             for (int k = 0; k < flank.Count; k++)
@@ -410,8 +424,34 @@ namespace Vexillum.Core.Sim
                 int side = k % 2 == 0 ? -1 : 1;
                 int idx = k / 2;
                 float lat = side * (edge + idx * flankStep);
-                SpawnRegiment(team, flank[k].C, center + right * lat - facing * 10f, facing, flank[k].N);
+                SpawnRegiment(team, flank[k].C, Free(team, center + right * lat - facing * 10f), facing, flank[k].N, oversize: true);
             }
         }
+
+        /// <summary>
+        /// Punto di schieramento: spostato a caso secondo il seme (±12 m di lato, ±8 m in profondità) e portato sul terreno libero
+        /// (sulle mappe con rocce sparse alcuni posti cadevano dentro un pilastro). Senza variazione ogni seme dava la stessa battaglia
+        /// e il tasso di vittoria saltava da un estremo all'altro per minime differenze di budget.
+        /// </summary>
+        /// <summary>
+        /// Lato "destro" speculare: le mappe sono simmetriche rispetto a x = 0 con le squadre ai due lati, quindi ogni scelta
+        /// laterale della squadra 1 deve essere lo specchio di quella della squadra 0, non la sua rotazione. Con <see cref="Formation.Right"/>
+        /// la squadra 0 metteva il primo edificio, la prima fattoria e il primo candidato di corsia a sud e la squadra 1 a nord:
+        /// a parità di civiltà le due partite non erano speculari e il lato ovest vinceva il 57–59% degli scontri speculari.
+        /// </summary>
+        Vec2 SideOf(int team, Vec2 dir) { var r = Formation.Right(dir); return Hand(team) > 0f ? r : -r; }
+
+        /// <summary>+1 per la squadra a ovest, −1 per quella a est: segno degli scarti angolari nelle ricerche di posto.</summary>
+        float Hand(int team) { return Teams[team].CapitalPos.X <= 0f ? 1f : -1f; }
+
+        Vec2 Free(int team, Vec2 p)
+        {
+            uint k = (uint)(team * 977 + _deployIndex++);
+            var right = new Vec2(1f, 0f);
+            var fwd = new Vec2(0f, 1f);
+            p += right * Hash.Range(_salt ^ 0xD3A1u, k * 2u, -12f, 12f) + fwd * Hash.Range(_salt ^ 0xD3A1u, k * 2u + 1u, -8f, 8f);
+            return NavFor[team].FreePoint(p);
+        }
+        int _deployIndex;
     }
 }

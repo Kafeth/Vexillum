@@ -30,6 +30,35 @@ namespace VexillumTool
             return false;
         }
 
+        /// <summary>Moltiplica campi numerici di <see cref="UnitStats"/>: "civ.Classe.Campo=fattore", separati da virgole.</summary>
+        static bool ApplyScale(string spec)
+        {
+            foreach (var item in spec.Split(','))
+            {
+                var kv = item.Split('=');
+                var path = kv[0].Split('.');
+                if (kv.Length != 2 || path.Length != 3) { Console.Error.WriteLine("--scale: formato civ.Classe.Campo=fattore: " + item); return false; }
+                float k = float.Parse(kv[1], Ci);
+                var field = typeof(UnitStats).GetField(path[2]);
+                if (field == null) { Console.Error.WriteLine("--scale: campo sconosciuto " + path[2]); return false; }
+                foreach (var cv in Civilizations.All)
+                {
+                    if (path[0] != "*" && cv.Id != path[0]) continue;
+                    for (int c = 0; c < cv.Units.Length; c++)
+                    {
+                        if (path[1] != "*" && ((UnitClass)c).ToString() != path[1]) continue;
+                        object boxed = cv.Units[c];
+                        var v = field.GetValue(boxed);
+                        if (v is float f) field.SetValue(boxed, f * k);
+                        else if (v is int n) field.SetValue(boxed, Math.Max(1, (int)Math.Round(n * k)));
+                        else { Console.Error.WriteLine("--scale: campo non numerico " + path[2]); return false; }
+                        cv.Units[c] = (UnitStats)boxed;
+                    }
+                }
+            }
+            return true;
+        }
+
         // ───────────────────────── sample ─────────────────────────
 
         public static int Sample(string[] args)
@@ -143,6 +172,19 @@ namespace VexillumTool
             string sameOrder = Arg(args, "--order", null); // stessa apertura per tutte le civiltà: isola le statistiche dalla strategia
             var lvl = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : Arg(args, "--level", "media") == "facile" ? AiLevel.Facile : AiLevel.Media;
             bool sameMix = Flag(args, "--same-mix"); // battaglia campale: stessa composizione per tutti
+            // Taratura della battaglia campale senza ricompilare: --battle-budget grifone=0.8,comuni=1.3
+            string bb = Arg(args, "--battle-budget", null);
+            if (bb != null)
+                foreach (var kv in bb.Split(','))
+                {
+                    var parts = kv.Split('=');
+                    var cv = Civilizations.Get(parts[0]);
+                    if (cv != null && parts.Length == 2) cv.BattleBudget = float.Parse(parts[1], Ci);
+                }
+            // Esperimenti sulle statistiche senza ricompilare: --scale grifone.CavalleriaPesante.ChargeBonus=0.8,comuni.*.Health=1.1
+            // (moltiplicatori; "*" al posto della civiltà o della classe = tutte)
+            string sc = Arg(args, "--scale", null);
+            if (sc != null && !ApplyScale(sc)) return 2;
 
             var all = Civilizations.All;
             var modes = new List<string>();
@@ -501,6 +543,137 @@ namespace VexillumTool
             return n;
         }
 
+        /// <summary>Campo di prova libero e pianeggiante fra le due basi della Valle del Falco (come il comando duel).</summary>
+        static SimMatch Field(out Vec2 center)
+        {
+            var m = new SimMatch(new SimSettings { Seed = 7, CivA = Civilizations.Aldria, CivB = Civilizations.Aldria, MaxSeconds = 900f, NoAi = true });
+            center = new Vec2(m.Map.StartX[0] + 220f, m.Map.StartZ[0] + 40f);
+            return m;
+        }
+
+        static float Step(SimMatch m, float seconds)
+        {
+            float end = m.Time + seconds;
+            while (m.Time < end - 1e-4f && !m.Over) m.Step();
+            return m.Time;
+        }
+
+        static void FormationTests(Action<bool, string> check)
+        {
+            var east = new Vec2(1f, 0f);
+            // Comando e regole
+            {
+                var m = Field(out var c);
+                var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
+                var cav = m.SpawnRegiment(0, UnitClass.CavalleriaPesante, c + new Vec2(0f, 70f), east);
+                var arc = m.SpawnRegiment(0, UnitClass.Arcieri, c + new Vec2(0f, -70f), east);
+                var ram = m.SpawnRegiment(0, UnitClass.Ariete, c + new Vec2(-70f, 0f), east);
+                check(inf.Kind == FormationKind.Linea, "formazioni: i reggimenti nascono in linea");
+                check(m.Apply(GameCommand.Formation(0, new[] { inf.Id }, FormationKind.Quadrato)) && inf.Kind == FormationKind.Quadrato
+                      && inf.Columns == (int)Math.Ceiling(Math.Sqrt(inf.FormationSize)), "formazioni: fanteria in quadrato (lato √n)");
+                check(!m.Apply(GameCommand.Formation(0, new[] { inf.Id }, FormationKind.Cuneo)) && inf.Kind == FormationKind.Quadrato, "formazioni: il cuneo è solo per la cavalleria");
+                check(!m.Apply(GameCommand.Formation(0, new[] { arc.Id }, FormationKind.Quadrato)), "formazioni: il quadrato è solo per fanteria e picchieri");
+                check(m.Apply(GameCommand.Formation(0, new[] { cav.Id }, FormationKind.Cuneo)) && cav.Kind == FormationKind.Cuneo && cav.Columns == Formation.ColumnsFor(cav.FormationSize, cav.Archetype), "formazioni: cavalleria a cuneo (fronte largo come la linea)");
+                check(m.Apply(GameCommand.Formation(0, new[] { arc.Id }, FormationKind.Sparso)) && Math.Abs(arc.Spacing - GameRules.SoldierSpacing * GameRules.LooseSpacingMul) < 1e-3f, "formazioni: tiratori in ordine sparso, spaziatura larga");
+                check(!m.Apply(GameCommand.Formation(0, new[] { ram.Id }, FormationKind.Colonna)) && ram.Kind == FormationKind.Linea, "formazioni: l'assedio resta in linea");
+                check(!m.Apply(GameCommand.Formation(1, new[] { inf.Id }, FormationKind.Linea)), "formazioni: niente ordini ai reggimenti dell'altra squadra");
+                check(!m.Apply(new GameCommand { Type = CommandType.Formation, Team = 0, Regiments = new[] { inf.Id }, Arg = 9 }), "formazioni: formazione sconosciuta rifiutata");
+                // Ordine misto: chi può cambia, chi non può resta com'è
+                check(m.Apply(GameCommand.Formation(0, new[] { inf.Id, cav.Id, ram.Id }, FormationKind.Colonna)) && inf.Kind == FormationKind.Colonna && cav.Kind == FormationKind.Colonna && ram.Kind == FormationKind.Linea, "formazioni: ordine a più reggimenti, l'assedio lo ignora");
+                check(inf.Columns == 3 && cav.Columns == 2, "formazioni: colonna di marcia stretta (3 file, cavalleria 2)");
+                var bc = GameCommand.FromBytes(GameCommand.Formation(0, new[] { inf.Id, cav.Id }, FormationKind.Sparso).ToBytes());
+                check(bc.Type == CommandType.Formation && bc.Arg == (int)FormationKind.Sparso && bc.Regiments.Length == 2 && bc.Regiments[1] == cav.Id, "formazioni: il comando si serializza");
+                // I soldati raggiungono i nuovi posti
+                Step(m, 20f);
+                float maxOff = 0f;
+                for (int i = 0; i < m.SoldierCount; i++)
+                {
+                    if (m.SoldierRegiment(i) != inf) continue;
+                    float best = float.MaxValue;
+                    for (int sl = 0; sl < inf.FormationSize; sl++)
+                        best = Math.Min(best, Vec2.Distance(new Vec2(m.SoldierX(i), m.SoldierZ(i)), Formation.SlotPosition(inf.Anchor, inf.Facing, inf.Columns, inf.FormationSize, inf.Spacing, sl, inf.Kind)));
+                    maxOff = Math.Max(maxOff, best);
+                }
+                check(maxOff < 2.5f, $"formazioni: dopo 20 s i soldati sono ai posti della colonna (scarto massimo {maxOff:F1} m)");
+            }
+            // Geometria del cuneo: nella prima riga il centro è più avanti delle ali, posti distinti, baricentro vicino all'ancora
+            {
+                int n = 9;
+                int cols = Formation.ColumnsFor(n, UnitClass.CavalleriaPesante, FormationKind.Cuneo);
+                var pts = new List<Vec2>();
+                for (int sl = 0; sl < n; sl++) pts.Add(Formation.SlotPosition(Vec2.Zero, east, cols, n, 3f, sl, FormationKind.Cuneo));
+                bool distinct = true;
+                var mean = Vec2.Zero;
+                for (int i = 0; i < n; i++)
+                {
+                    mean += pts[i] / n;
+                    for (int j = i + 1; j < n; j++) if (Vec2.Distance(pts[i], pts[j]) < 1f) distinct = false;
+                }
+                // Prima riga: posti 0..cols-1; il più centrale è il più avanzato (x maggiore: fronte verso est)
+                int centre = 0;
+                for (int i = 0; i < cols; i++) if (Math.Abs(pts[i].Y) < Math.Abs(pts[centre].Y)) centre = i;
+                bool tip = true;
+                for (int i = 0; i < cols; i++) if (i != centre && pts[i].X >= pts[centre].X - 1e-3f && Math.Abs(pts[i].Y) > Math.Abs(pts[centre].Y) + 1e-3f) tip = false;
+                check(tip && distinct && mean.Length < 3f, "formazioni: il cuneo ha il centro avanti e le ali arretrate, posti distinti");
+            }
+            // Velocità: colonna più veloce, quadrato più lento (stessa marcia di 250 m)
+            {
+                float Arrive(FormationKind k)
+                {
+                    var m = Field(out var c);
+                    var r = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
+                    m.Apply(GameCommand.Formation(0, new[] { r.Id }, k));
+                    Step(m, 15f); // il tempo di riformarsi
+                    float t0 = m.Time;
+                    m.Apply(GameCommand.Move(0, new[] { r.Id }, c + new Vec2(250f, 0f)));
+                    while (r.Order.Active && m.Time < t0 + 400f) m.Step();
+                    return m.Time - t0;
+                }
+                float tl = Arrive(FormationKind.Linea), tc = Arrive(FormationKind.Colonna), tq = Arrive(FormationKind.Quadrato);
+                check(tc < tl * 0.88f, $"formazioni: la colonna marcia più veloce ({tc:F0} s contro {tl:F0} s in linea)");
+                check(tq > tl * 1.4f, $"formazioni: il quadrato è lento ({tq:F0} s contro {tl:F0} s in linea)");
+            }
+            // Quadrato contro la carica: la cavalleria fa molto meno danno ai picchieri in quadrato che in linea
+            {
+                float Charge(FormationKind k, FormationKind cavKind)
+                {
+                    var m = Field(out var c);
+                    var pik = m.SpawnRegiment(1, UnitClass.FanteriaPesante, c + new Vec2(60f, 0f), -east);
+                    var cav = m.SpawnRegiment(0, UnitClass.CavalleriaPesante, c - new Vec2(80f, 0f), east);
+                    m.Apply(GameCommand.Formation(1, new[] { pik.Id }, k));
+                    m.Apply(GameCommand.Formation(0, new[] { cav.Id }, cavKind));
+                    Step(m, 12f);
+                    m.Apply(GameCommand.Hold(1, new[] { pik.Id }));
+                    m.Apply(GameCommand.Attack(0, new[] { cav.Id }, pik.Id));
+                    // Danno dell'urto: dal primo colpo, 5 s di mischia
+                    float t0 = m.Time;
+                    while (cav.DamageDealt <= 0f && m.Time < t0 + 60f) m.Step();
+                    Step(m, 5f);
+                    return cav.DamageDealt;
+                }
+                float line = Charge(FormationKind.Linea, FormationKind.Linea), square = Charge(FormationKind.Quadrato, FormationKind.Linea), wedge = Charge(FormationKind.Linea, FormationKind.Cuneo);
+                check(line > 0f && square < line * 0.75f, $"formazioni: il quadrato regge la carica (danno subito nei primi 5 s {square:F0} contro {line:F0} in linea)");
+                check(wedge > line * 1.05f, $"formazioni: il cuneo carica più forte (danno nei primi 5 s {wedge:F0} contro {line:F0} in linea)");
+            }
+            // Ordine sparso contro le frecce: un reggimento di arcieri bersagliato da altri arcieri perde meno vita
+            {
+                float Volley(FormationKind k)
+                {
+                    var m = Field(out var c);
+                    var target = m.SpawnRegiment(1, UnitClass.Arcieri, c + new Vec2(60f, 0f), east); // girati dall'altra parte: non rispondono subito
+                    var shooters = m.SpawnRegiment(0, UnitClass.Arcieri, c - new Vec2(20f, 0f), east);
+                    m.Apply(GameCommand.Formation(1, new[] { target.Id }, k));
+                    Step(m, 12f);
+                    m.Apply(GameCommand.Hold(1, new[] { target.Id }));
+                    m.Apply(GameCommand.Attack(0, new[] { shooters.Id }, target.Id));
+                    Step(m, 30f);
+                    return shooters.DamageDealt;
+                }
+                float line = Volley(FormationKind.Linea), loose = Volley(FormationKind.Sparso);
+                check(line > 0f && loose < line * 0.85f, $"formazioni: l'ordine sparso subisce meno frecce ({loose:F0} contro {line:F0} in linea)");
+            }
+        }
+
         static void RosterTests(Action<bool, string> check)
         {
             var civ = Civilizations.Get(Civilizations.Aldria);
@@ -712,6 +885,18 @@ namespace VexillumTool
         /// <summary>Giocatore umano: IA spenta per una squadra, annulla addestramento, demolisci, punto di raduno, linea, armata.</summary>
         public static void PlayerTests(Action<bool, string> check)
         {
+            // Tregua di Facile: contro un giocatore fermo il Municipio non subisce assalti nei primi 15 minuti
+            {
+                var m = new SimMatch(new SimSettings { Seed = 101, MapId = MapLibrary.ValleDelFalco, CivA = Civilizations.Aldria, CivB = Civilizations.Grifone, HumanA = true, LevelB = AiLevel.Facile, MaxSeconds = 960f });
+                float hp0 = m.Teams[0].Municipio.Hp, firstHit = -1f;
+                while (!m.Over && m.Time < 960f)
+                {
+                    m.Step();
+                    if (firstHit < 0f && m.Teams[0].Municipio.Hp < hp0 - 1f) firstHit = m.Time;
+                }
+                check(firstHit < 0f || firstHit >= 900f, "IA Facile: nessun danno al Municipio di un giocatore fermo prima di 15 minuti" + (firstHit >= 0f ? " (primo danno a " + firstHit.ToString("F0") + " s)" : ""));
+            }
+
             // Umano contro IA: la squadra umana resta ferma, l'altra gioca
             {
                 var m = new SimMatch(new SimSettings { Seed = 3, CivA = Civilizations.Aldria, CivB = Civilizations.Comuni, HumanA = true, MaxSeconds = 400f });
@@ -874,10 +1059,38 @@ namespace VexillumTool
                     foreach (var cb in Civilizations.All)
                     {
                         var m = new SimMatch(new SimSettings { Seed = 1, CivA = ca.Id, CivB = cb.Id, BattleMode = true, BattleRegiments = 24 });
-                        float a = m.BattleArmyCost(0), b = m.BattleArmyCost(1);
-                        worst = Math.Max(worst, Math.Max(Math.Abs(a - budget), Math.Abs(b - budget)) / budget);
+                        // Ogni civiltà ha il suo moltiplicatore di budget (CivDefinition.BattleBudget)
+                        float a = m.BattleArmyCost(0), b = m.BattleArmyCost(1), ba = budget * ca.BattleBudget, bb = budget * cb.BattleBudget;
+                        worst = Math.Max(worst, Math.Max(Math.Abs(a - ba) / ba, Math.Abs(b - bb) / bb));
                     }
-                check(worst < 0.02f, "battaglia campale: ogni esercito costa il budget a meno del 2% (scarto massimo " + (100f * worst).ToString("F2") + "%)");
+                check(worst < 0.02f, "battaglia campale: ogni esercito costa il budget della sua civiltà a meno del 2% (scarto massimo " + (100f * worst).ToString("F2") + "%)");
+                // La composizione varia in modo continuo col budget: +1% non sposta più di un'unità (più l'1%) per classe.
+                // Con la divisione a reggimenti interi cambiava la classe del reggimento parziale e la taratura era impossibile.
+                int worstJump = 0; bool sameLayout = true;
+                foreach (var cv in Civilizations.All)
+                {
+                    float keep = cv.BattleBudget;
+                    var counts = new int[2][];
+                    var regs = new int[2];
+                    for (int k = 0; k < 2; k++)
+                    {
+                        cv.BattleBudget = keep * (k == 0 ? 1f : 1.01f);
+                        var m = new SimMatch(new SimSettings { Seed = 1, CivA = cv.Id, CivB = cv.Id, BattleMode = true, BattleRegiments = 24 });
+                        counts[k] = new int[UnitClasses.Count];
+                        foreach (var r in m.Regiments) if (r.Team == 0) { counts[k][(int)r.Class] += r.MaxSoldiers; regs[k]++; }
+                    }
+                    cv.BattleBudget = keep;
+                    if (regs[0] != regs[1]) sameLayout = false;
+                    for (int c = 0; c < UnitClasses.Count; c++)
+                        worstJump = Math.Max(worstJump, Math.Abs(counts[1][c] - counts[0][c]) - (int)Math.Ceiling(0.01f * counts[0][c]));
+                }
+                check(worstJump <= 1, "battaglia campale: con +1% di budget ogni classe cambia al più di 1 unità oltre l'1% (eccesso massimo " + worstJump + ")");
+                check(sameLayout, "battaglia campale: il moltiplicatore di budget non cambia il numero di reggimenti (lo schieramento resta uguale)");
+                // Gli edifici non contano: dopo una battaglia intera i Municipi sono intatti e si vince annientando l'esercito
+                var bm = new SimMatch(new SimSettings { Seed = 4, MapId = MapLibrary.RocceSparse, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, BattleMode = true, BattleRegiments = 24, MaxSeconds = 900f });
+                var br = bm.Run();
+                check(bm.Teams[0].Municipio.Hp >= bm.Teams[0].Municipio.MaxHp && bm.Teams[1].Municipio.Hp >= bm.Teams[1].Municipio.MaxHp, "battaglia campale: i Municipi restano intatti");
+                check(!br.TimedOut && br.Reason == "esercito nemico annientato", "battaglia campale sulle Rocce Sparse: finisce per annientamento (" + br.Reason + ", " + br.Time.ToString("F0") + " s)");
             }
         }
 
@@ -1172,7 +1385,7 @@ namespace VexillumTool
 
             // Senza morale: un reggimento combatte finché non è annientato, quindi chi vince ha ancora soldati e chi perde nessuno
             int loser = 1 - a.Winner;
-            check(a.SoldiersLeft[a.Winner] > 0 && (a.SoldiersLeft[loser] == 0 || a.Reason == "Municipio distrutto"), "battaglia campale: lo sconfitto è annientato o ha perso il Municipio");
+            check(a.SoldiersLeft[a.Winner] > 0 && a.SoldiersLeft[loser] == 0 && a.Reason == "esercito nemico annientato", "battaglia campale: lo sconfitto è annientato (gli edifici non contano)");
 
             // Coerenza: i soldati vivi sono la somma dei reggimenti; a metà battaglia
             var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Selvascura, CivB = Civilizations.Aldria, BattleMode = true, BattleRegiments = 8 });
@@ -1199,6 +1412,7 @@ namespace VexillumTool
             CommandTests(check);
             PlayerTests(check);
             RosterTests(check);
+            FormationTests(check);
 
             // Replay del simulatore: scrittura e rilettura
             var settings = new SimSettings { Seed = 2, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, BattleMode = true, BattleRegiments = 6, RecordEvents = true };

@@ -97,8 +97,8 @@ namespace Vexillum.Core.Sim
                 bool inMelee = false;
 
                 float px = _px[i], py = _py[i];
-                float speed = st.Speed * TechSpeedMul(reg);
-                Vec2 desired = Formation.SlotPosition(reg.Anchor, reg.Facing, reg.Columns, reg.FormationSize, reg.Spacing, _slot[i]);
+                float speed = st.Speed * MoveSpeedMul(reg);
+                Vec2 desired = Formation.SlotPosition(reg.Anchor, reg.Facing, reg.Columns, reg.FormationSize, reg.Spacing, _slot[i], reg.Kind);
                 Vec2 face = reg.Facing;
 
                 float sepX = 0f, sepY = 0f;
@@ -147,7 +147,9 @@ namespace Vexillum.Core.Sim
                         {
                             float dmg = st.MeleeDamage * HeightMul(new Vec2(px, py), new Vec2(_px[enemy], _py[enemy]));
                             if (_reg[enemy].Archetype == UnitClass.CavalleriaPesante) dmg *= st.BonusVsCavalry;
-                            if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus * (Teams[reg.Team].Techs[GameRules.TechCaricaGrifone] ? GameRules.GriffinChargeMul : 1f);
+                            if (st.ChargeBonus > 0f && _run[i] > 20f)
+                                dmg *= 1f + st.ChargeBonus * (Teams[reg.Team].Techs[GameRules.TechCaricaGrifone] ? GameRules.GriffinChargeMul : 1f)
+                                                           * (reg.Kind == FormationKind.Cuneo ? GameRules.WedgeChargeMul : 1f);
                             dmg *= st.UnitFactor * AttackMul(reg.Team, 0);
                             _hits.Add(new Hit { Target = enemy, Amount = dmg, Src = reg });
                             _cd[i] = st.MeleeInterval * Hash.Range(_salt ^ _id[i] * 7919u, tick, 0.85f, 1.15f);
@@ -240,7 +242,7 @@ namespace Vexillum.Core.Sim
                 _px[i] = nx;
                 _py[i] = ny;
                 float vlen = (float)Math.Sqrt(vx * vx + vy * vy);
-                if (vlen > st.Speed * TechSpeedMul(reg) * 0.7f) _run[i] += vlen * dt;
+                if (vlen > st.Speed * MoveSpeedMul(reg) * 0.7f) _run[i] += vlen * dt;
                 else if (!inMelee) _run[i] = 0f;
             }
 
@@ -251,7 +253,7 @@ namespace Vexillum.Core.Sim
             for (int h = 0; h < _hits.Count; h++)
             {
                 var hit = _hits[h];
-                ApplyHit(hit.Target, hit.Amount, hit.Src);
+                ApplyHit(hit.Target, hit.Amount, hit.Src, true);
             }
 
             // Pulizia della griglia, poi somme per reggimento e compattazione dei morti
@@ -281,7 +283,7 @@ namespace Vexillum.Core.Sim
 
         void DamageBuilding(SimBuilding b, float amount, SimRegiment src)
         {
-            if (b.Hp <= 0f) return;
+            if (b.Hp <= 0f || Settings.BattleMode) return; // battaglia campale: gli edifici non si danneggiano
             if (Teams[b.Team].Techs[GameRules.TechMuratura]) amount *= GameRules.MasonryDamageMul;
             if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.MasonryDamageMul;
             if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
@@ -408,6 +410,30 @@ namespace Vexillum.Core.Sim
             return m;
         }
 
+        /// <summary>Velocità di movimento: tecnologie e formazione (colonna più veloce fuori dal combattimento, quadrato lento).</summary>
+        float MoveSpeedMul(SimRegiment r)
+        {
+            float m = TechSpeedMul(r);
+            if (r.Kind == FormationKind.Colonna && r.Mode != RegimentMode.Combattimento) m *= GameRules.ColumnSpeedMul;
+            else if (r.Kind == FormationKind.Quadrato) m *= GameRules.SquareSpeedMul;
+            return m;
+        }
+
+        /// <summary>Danno subito per la formazione del bersaglio (<paramref name="melee"/>: colpo in mischia; <paramref name="src"/> può mancare: torri).</summary>
+        static float FormationTakenMul(SimRegiment target, SimRegiment src, bool melee)
+        {
+            switch (target.Kind)
+            {
+                case FormationKind.Colonna: return GameRules.ColumnDamageTakenMul;
+                case FormationKind.Quadrato:
+                    if (!melee) return GameRules.SquareMissileTakenMul;
+                    return src != null && src.Archetype == UnitClass.CavalleriaPesante ? GameRules.SquareCavalryTakenMul : 1f;
+                case FormationKind.Cuneo: return melee ? GameRules.WedgeMeleeTakenMul : 1f;
+                case FormationKind.Sparso: return melee ? GameRules.LooseMeleeTakenMul : 1f;
+                default: return 1f;
+            }
+        }
+
         /// <summary>Moltiplicatore di velocità per le tecnologie: marcia forzata (fanteria).</summary>
         float TechSpeedMul(SimRegiment r)
         {
@@ -440,13 +466,14 @@ namespace Vexillum.Core.Sim
             return armor;
         }
 
-        void ApplyHit(int target, float amount, SimRegiment src)
+        void ApplyHit(int target, float amount, SimRegiment src, bool melee = false)
         {
             float hp = _hp[target];
             if (hp <= 0f) return;
             float pierce = src != null ? src.St.Pierce : 0f;
             amount *= 1f - Math.Min(GameRules.MaxArmor, Math.Max(0f, ArmorOf(_reg[target]) - pierce));
             amount *= TechDamageTakenMul(_reg[target]);
+            amount *= FormationTakenMul(_reg[target], src, melee);
             float dealt = Math.Min(hp, amount);
             _hp[target] = hp - amount;
             if (src != null) src.DamageDealt += dealt;

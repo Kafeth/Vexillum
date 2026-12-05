@@ -9,7 +9,7 @@ namespace Vexillum.Core.Sim
         Move = 1, Attack = 2, AttackBuilding = 3, Patrol = 4, Stop = 5, Hold = 6,
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
         Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16, Merge = 17, Trade = 18,
-        CancelTrain = 19, Demolish = 20, Rally = 21, Line = 22,
+        CancelTrain = 19, Demolish = 20, Rally = 21, Line = 22, Formation = 23,
     }
 
     /// <summary>
@@ -62,6 +62,8 @@ namespace Vexillum.Core.Sim
         public static GameCommand Rally(int team, Vec2 at, bool on = true) { return new GameCommand { Type = CommandType.Rally, Team = team, Pos = at, Arg = on ? 1 : 0 }; }
         /// <summary>Schiera i reggimenti in linea da <paramref name="from"/> a <paramref name="to"/>, fronte perpendicolare alla linea (verso cui si avanzava).</summary>
         public static GameCommand Line(int team, ushort[] regs, Vec2 from, Vec2 to) { return new GameCommand { Type = CommandType.Line, Team = team, Regiments = regs, Pos = from, Pos2 = to }; }
+        /// <summary>Cambia la formazione dei reggimenti (quelli che non possono assumerla la ignorano, vedi <see cref="GameRules.FormationAllowed"/>).</summary>
+        public static GameCommand Formation(int team, ushort[] regs, FormationKind kind) { return new GameCommand { Type = CommandType.Formation, Team = team, Regiments = regs, Arg = (int)kind }; }
 
         public byte[] ToBytes()
         {
@@ -131,6 +133,14 @@ namespace Vexillum.Core.Sim
                     td.HasRally = c.Arg != 0; td.Rally = c.Pos;
                     return true;
                 case CommandType.Line: return ApplyLine(c);
+                case CommandType.Formation:
+                {
+                    if (c.Arg < 0 || c.Arg > (int)FormationKind.Sparso) return false;
+                    bool changed = false;
+                    foreach (var r in CommandRegiments(c))
+                        if (GameRules.FormationAllowed(r.Class, r.Archetype, (FormationKind)c.Arg)) { SetFormation(r, (FormationKind)c.Arg); changed = true; }
+                    return changed;
+                }
                 case CommandType.Move:
                     if (c.Regiments.Length > 1) return ApplyArmyMove(c);
                     break;
@@ -168,7 +178,7 @@ namespace Vexillum.Core.Sim
                     case CommandType.AttackBuilding:
                     {
                         var b = Buildings.Find(x => x.Id == c.Arg && x.Team != c.Team && !x.Destroyed);
-                        if (b == null) { any = false; break; }
+                        if (b == null || Settings.BattleMode) { any = false; break; } // in battaglia campale gli edifici non contano
                         r.Order = new SimOrder { Active = true, Destination = b.Pos, TargetBuilding = b }; break;
                     }
                     case CommandType.Patrol:
@@ -194,6 +204,15 @@ namespace Vexillum.Core.Sim
         }
 
         static void ClearStanding(SimRegiment r) { r.Hold = false; r.Patrol = false; }
+
+        /// <summary>Nuova formazione: spaziatura e colonne si ricalcolano, i soldati raggiungono i nuovi posti.</summary>
+        public static void SetFormation(SimRegiment r, FormationKind kind)
+        {
+            r.Kind = kind;
+            r.Spacing = Formation.SpacingFor(r.Archetype, kind);
+            r.Columns = Formation.ColumnsFor(Math.Max(1, r.FormationSize), r.Archetype, kind);
+            r.Reform = true;
+        }
 
         /// <summary>
         /// Movimento in armata: i reggimenti conservano la disposizione relativa attorno al punto d'arrivo e marciano alla velocità

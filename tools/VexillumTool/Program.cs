@@ -37,6 +37,8 @@ namespace VexillumTool
                 case "evolve": return EvolveCommands.Run(args);
                 case "timeline": return EvolveCommands.Timeline(args);
                 case "duel": return DuelCommand.Run(args);
+                case "battletrace": return DuelCommand.Trace(args);
+                case "idlecheck": return DuelCommand.IdleCheck(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
             }
         }
@@ -148,9 +150,13 @@ namespace VexillumTool
         static int _failures;
         static int _checks;
 
+        /// <summary>VEXILLUM_TEST_VERBOSE=1 stampa anche le verifiche superate (con i valori misurati nei messaggi).</summary>
+        static readonly bool Verbose = Environment.GetEnvironmentVariable("VEXILLUM_TEST_VERBOSE") == "1";
+
         static void Check(bool cond, string what)
         {
             _checks++;
+            if (cond && Verbose) Console.WriteLine("ok: " + what);
             if (!cond)
             {
                 _failures++;

@@ -133,6 +133,8 @@ namespace Vexillum.Core.Sim
 
     public sealed class SimRegiment
     {
+        /// <summary>Formazione scelta (vedi <see cref="FormationKind"/>); i reggimenti nascono in linea.</summary>
+        public FormationKind Kind;
         public ushort Id;
         public int Team;
         public UnitClass Class;

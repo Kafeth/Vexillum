@@ -175,7 +175,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
 |---|---|---|---|---|---|
-| municipio | 20000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra fanteria leggera e evolve |
+| municipio | 10000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra fanteria leggera e evolve |
 | fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
 | segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
 | miniera | 1500 | 100 legno | 20 s | 0.35 oro/s (su un giacimento d'oro) |

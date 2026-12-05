@@ -266,7 +266,8 @@ namespace Vexillum.Runtime
             var regs = new List<SimRegiment>();
             foreach (var id in input.Selected) { var x = PlayerInput.FindRegiment(match, id); if (x != null) regs.Add(x); }
             if (regs.Count == 0) return;
-            var r = BottomPanel(150);
+            bool ownSel = regs[0].Team == GameSession.PlayerTeam && match.Settings.HumanA;
+            var r = BottomPanel(ownSel ? 184 : 150);
             GUILayout.BeginArea(new Rect(r.x + 10, r.y + 6, r.width - 20, r.height - 12));
             if (regs.Count == 1)
             {
@@ -274,7 +275,7 @@ namespace Vexillum.Runtime
                 var civ = match.Teams[g.Team].Civ;
                 var st = g.St;
                 GUILayout.Label("<b>" + civ.UnitName(g.Class) + "</b> (" + GameRules.ClassName(g.Class) + ") · " + (g.Team == GameSession.PlayerTeam ? "tuo" : "nemico") + (g.Forming ? " · in formazione" : ""), _label);
-                GUILayout.Label("Unità " + g.Alive + "/" + g.MaxSoldiers + " (×" + GameRules.SoldierScale + " uomini) · " + GameRules.ModeName(g.Mode) + (g.Hold ? " · tiene la posizione" : "") + (g.Patrol ? " · pattuglia" : ""), _label);
+                GUILayout.Label("Unità " + g.Alive + "/" + g.MaxSoldiers + " (×" + GameRules.SoldierScale + " uomini) · " + GameRules.FormationName(g.Kind) + " · " + GameRules.ModeName(g.Mode) + (g.Hold ? " · tiene la posizione" : "") + (g.Patrol ? " · pattuglia" : ""), _label);
                 string atk = st.RangedDamage > 0f ? "tiro " + st.RangedDamage.ToString("0") + " a " + st.RangedRange.ToString("0") + " m" : "mischia " + st.MeleeDamage.ToString("0");
                 GUILayout.Label("Vita " + st.Health.ToString("0") + " · " + atk + " · armatura " + Pct(st.Armor) + " · velocità " + st.Speed.ToString("0.0") + " m/s · uccisioni " + g.Kills, _small);
             }
@@ -289,7 +290,7 @@ namespace Vexillum.Runtime
                 foreach (var kv in counts) sb.Append(kv.Value).Append("× ").Append(match.Teams[regs[0].Team].Civ.UnitName(kv.Key)).Append("   ");
                 GUILayout.Label(sb.ToString(), _small);
             }
-            if (regs[0].Team == GameSession.PlayerTeam && match.Settings.HumanA)
+            if (ownSel)
             {
                 var own = input.OwnSelected(match);
                 GUILayout.FlexibleSpace();
@@ -300,9 +301,46 @@ namespace Vexillum.Runtime
                 if (GUILayout.Button("Unisci (M)", _button, GUILayout.Height(28))) GameSession.Issue(GameCommand.Merge(GameSession.PlayerTeam, own));
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
-                GUILayout.Label("Destro: muovi/attacca · destro trascinato: linea · Ctrl+destro: pattuglia", _small);
+                FormationButtons(regs);
+                // Il suggerimento del pulsante sotto il mouse prende il posto della riga di aiuto
+                GUILayout.Label(string.IsNullOrEmpty(GUI.tooltip) ? "Destro: muovi/attacca · destro trascinato: linea · Ctrl+destro: pattuglia" : GUI.tooltip, _small);
             }
             GUILayout.EndArea();
+        }
+
+        static readonly FormationKind[] Formations = { FormationKind.Linea, FormationKind.Colonna, FormationKind.Quadrato, FormationKind.Cuneo, FormationKind.Sparso };
+        static readonly string[] FormationTips =
+        {
+            "Linea: la formazione di base.",
+            "Colonna di marcia: +25% di velocità fuori dal combattimento, +30% di danno subito.",
+            "Quadrato (fanteria, picchieri): metà del danno dalla cavalleria in mischia, +25% dai tiri, velocità −40%.",
+            "Cuneo (cavalleria): carica più forte (bonus ×1,4), +15% di danno subito in mischia.",
+            "Ordine sparso (tiratori): spaziatura larga, meno colpiti dalle frecce, +30% di danno subito in mischia.",
+        };
+
+        /// <summary>Un pulsante per formazione: attivo se almeno un reggimento selezionato può assumerla; evidenziato se tutti ce l'hanno.</summary>
+        void FormationButtons(List<SimRegiment> regs)
+        {
+            var own = new List<ushort>();
+            foreach (var g in regs) if (g.Team == GameSession.PlayerTeam && !g.Forming) own.Add(g.Id);
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < Formations.Length; i++)
+            {
+                var k = Formations[i];
+                bool allowed = false, all = true;
+                foreach (var g in regs)
+                {
+                    if (g.Team != GameSession.PlayerTeam || g.Forming) continue;
+                    if (GameRules.FormationAllowed(g.Class, g.Archetype, k)) allowed = true;
+                    if (g.Kind != k) all = false;
+                }
+                GUI.enabled = allowed;
+                string label = (all ? "● " : "") + GameRules.FormationName(k);
+                if (GUILayout.Button(new GUIContent(label, FormationTips[i]), _button, GUILayout.Height(24)))
+                    GameSession.Issue(GameCommand.Formation(GameSession.PlayerTeam, own.ToArray(), k));
+            }
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
         }
 
         void BuildingPanel(SimMatch match, SimBuilding b)
@@ -660,7 +698,7 @@ namespace Vexillum.Runtime
 
         void Help()
         {
-            var r = Panel(new Rect((Screen.width - 520) * 0.5f, 60, 520, 330));
+            var r = Panel(new Rect((Screen.width - 520) * 0.5f, 60, 520, 360));
             GUILayout.BeginArea(new Rect(r.x + 14, r.y + 10, r.width - 28, r.height - 20));
             GUILayout.Label("<b>Comandi</b> (F1 per chiudere)", _label);
             GUILayout.Label(
@@ -668,6 +706,7 @@ namespace Vexillum.Runtime
                 "Selezione: clic sinistro, riquadro trascinando, Maiusc per aggiungere, doppio clic per tutti i reggimenti della stessa classe in vista.\n" +
                 "Ordini: destro sul terreno muove l'armata mantenendo la disposizione; sopra un nemico attacca; destro trascinato schiera in linea; Ctrl+destro pattuglia.\n" +
                 "H tieni la posizione, X fermati, M unisci reggimenti della stessa classe, Spazio centra la selezione.\n" +
+                "Formazioni dal pannello del reggimento: linea, colonna (veloce, vulnerabile), quadrato (contro la cavalleria), cuneo (carica), ordine sparso (contro le frecce).\n" +
                 "Gruppi: Ctrl+1..9 salva, 1..9 richiama (due volte: centra).\n" +
                 "Costruzione: scegli l'edificio a sinistra, clic sinistro per piazzare (Maiusc: più edifici), destro o Esc per annullare. Segherie e miniere si agganciano al giacimento. Lontano dal Municipio serve un reggimento vicino al cantiere.\n" +
                 "Edifici: clic per selezionare; addestra (Maiusc+clic: un reggimento intero), annulla la coda, ricerca, commercio, destro sul terreno per il punto di raduno, Canc per demolire.\n" +

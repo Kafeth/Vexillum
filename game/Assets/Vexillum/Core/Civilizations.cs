@@ -22,6 +22,11 @@ namespace Vexillum.Core
         public float WoodProduction = 1f;
         public float GoldProduction = 1f;
         public float UpkeepMultiplier = 1f;
+        /// <summary>
+        /// Moltiplicatore del budget della battaglia campale (solo quella modalità): in uno scontro già schierato contano solo
+        /// i modificatori delle unità e la carica iniziale, non l'economia che in partita bilancia le civiltà.
+        /// </summary>
+        public float BattleBudget = 1f;
         /// <summary>Pesi della composizione preferita dall'IA, indicizzati per <see cref="UnitClass"/>.</summary>
         public float[] AiComposition = { 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
 
@@ -290,6 +295,9 @@ namespace Vexillum.Core
             });
             grifone.SpecialDescription = "Cavalleria pesante corazzata: la carica più forte del gioco.";
             grifone.AiComposition = new[] { 0.20f, 0.10f, 0.15f, 0.35f, 0.20f };
+            // Battaglia campale (solo quella modalità): moltiplicatori del budget tarati a dicembre 2026 (6 mappe, 16 coppie a lati
+            // scambiati); verifica su 1.152 battaglie con 12 semi: Grifone 48,4%, Comuni 52,6%, Selvascura 46,2%, Aldria 52,9%.
+            grifone.BattleBudget = 1.14f;
 
             // Lega dei Liberi Comuni: fanteria.
             var comuni = NewCiv(Comuni, "Lega dei Liberi Comuni", "Fanteria",
@@ -322,6 +330,7 @@ namespace Vexillum.Core
             comuni.SpecialDescription = "Fanteria scelta a difesa del carro-stendardo: non arretra.";
             for (int i = 0; i < UnitClasses.Count; i++) comuni.Units[i].RecruitTime *= 0.9f;
             comuni.AiComposition = new[] { 0.30f, 0.25f, 0.15f, 0.05f, 0.25f };
+            comuni.BattleBudget = 0.88f;
 
             // Clan di Selvascura: arcieri.
             var selva = NewCiv(Selvascura, "Clan di Selvascura", "Arcieri",
@@ -349,6 +358,7 @@ namespace Vexillum.Core
             selva.SpecialDescription = "Arcieri veterani: gittata e precisione superiori a ogni altro tiratore.";
             selva.WoodProduction = 1.2f;
             selva.AiComposition = new[] { 0.15f, 0.15f, 0.40f, 0.10f, 0.20f };
+            selva.BattleBudget = 0.78f;
 
             // Corona di Aldria: polivalente.
             var aldria = NewCiv(Aldria, "Corona di Aldria", "Polivalente",
@@ -367,6 +377,7 @@ namespace Vexillum.Core
             aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.0f;
             aldria.UpkeepMultiplier = 1.0f;
             aldria.AiComposition = new[] { 0.25f, 0.20f, 0.20f, 0.15f, 0.20f };
+            aldria.BattleBudget = 1.03f;
 
             // Composizione dell'IA: l'assedio pesa il 14% (5% arieti, 5% mangani, 4% baliste), il resto si rinormalizza
             foreach (var cv in new[] { grifone, comuni, selva, aldria })

@@ -4,7 +4,7 @@ Percorso in sei passi sulla mappa **Valle del Falco**. Le schede complete delle 
 
 ## 1. Cosa devi sapere in un minuto
 
-- Vinci **distruggendo il Municipio nemico** (20.000 punti vita). Se perdi il tuo, perdi la partita.
+- Vinci **distruggendo il Municipio nemico** (10.000 punti vita). Se perdi il tuo, perdi la partita.
 - Non ci sono zone da conquistare: costruisci dove vuoi, sul terreno praticabile e abbastanza piano.
 - Si parte **senza soldati**: solo Municipio e due fattorie.
 - Tre risorse: **cibo** (fattorie, e il consumo dell'esercito lo drena), **legno** e **oro** (solo dai giacimenti della mappa, con un estrattore costruito sopra).
@@ -65,6 +65,7 @@ Mentre evolve, il Municipio continua a funzionare. Se viene distrutto la partita
 - **Fianchi e retro**: la cavalleria che carica sul fianco o sul retro (corsa lunga prima del colpo) vale molto più di una carica frontale. Contro una fila di picchieri vale poco.
 - **Picchieri sul fronte** contro la cavalleria nemica; **arcieri dietro** la fanteria; **fanteria al centro**.
 - **Altura prima di tutto**: se puoi scegliere, aspetta il nemico in cima e fai combattere lui in salita.
+- **Formazioni** (pulsanti nel pannello del reggimento): **colonna** per le marce lunghe (+25% di velocità, ma si subisce il 30% di danno in più: torna in linea prima del contatto); **quadrato** per fanteria e picchieri minacciati dalla cavalleria (metà del danno dalle sue cariche, ma lento e più esposto alle frecce); **cuneo** per la cavalleria che deve caricare (urto più forte, fianchi più esposti in mischia); **ordine sparso** per i tiratori sotto le frecce nemiche (meno colpiti, deboli in mischia).
 - Non c'è morale: un reggimento non scappa. Una battaglia persa si perde fino in fondo, quindi **ritira tu** i reggimenti in svantaggio prima di perderli.
 - Non attaccare il Municipio nemico senza superiorità: ha molti punti vita e il nemico ha tutto il tempo di addestrare difensori. Prima i giacimenti, poi la pressione.
 

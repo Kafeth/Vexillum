@@ -66,5 +66,84 @@ namespace VexillumTool
             }
             return 0;
         }
+        /// <summary>
+        /// Traccia di una battaglia campale: ogni 10 s, per squadra, soldati vivi per archetipo e distanza media dal centro.
+        /// Uso: battletrace civA civB [seed] [--same-mix] [--map id]
+        /// </summary>
+        public static int Trace(string[] args)
+        {
+            string a = args.Length > 1 ? args[1] : Civilizations.Grifone, b = args.Length > 2 ? args[2] : Civilizations.Comuni;
+            int seed = args.Length > 3 && !args[3].StartsWith("--") ? int.Parse(args[3], CultureInfo.InvariantCulture) : 1;
+            bool same = Array.IndexOf(args, "--same-mix") >= 0;
+            int mi = Array.IndexOf(args, "--map");
+            string map = mi >= 0 && mi + 1 < args.Length ? args[mi + 1] : MapLibrary.ValleDelFalco;
+            var m = new SimMatch(new SimSettings { Seed = seed, MapId = map, CivA = a, CivB = b, BattleMode = true, BattleRegiments = 24, BattleSameMix = same, MaxSeconds = 900f });
+            var arch = new[] { UnitClass.FanteriaPesante, UnitClass.Picchieri, UnitClass.Arcieri, UnitClass.CavalleriaPesante };
+            Console.WriteLine($"costo: {m.BattleArmyCost(0):F0} contro {m.BattleArmyCost(1):F0}");
+            Console.WriteLine("  t    | " + a + " (fant pic arc cav | vita)  ||  " + b);
+            for (int step = 0; !m.Over && m.Time < 900f; step++)
+            {
+                if (step % 100 == 0)
+                {
+                    var line = new System.Text.StringBuilder();
+                    line.Append($"{m.Time,5:F0}s |");
+                    for (int t = 0; t < 2; t++)
+                    {
+                        float hp = 0f;
+                        foreach (var ac in arch)
+                        {
+                            int n = 0;
+                            foreach (var r in m.Regiments) if (r.Team == t && r.Alive > 0 && (r.Archetype == ac)) n += r.Alive;
+                            line.Append($" {n,4}");
+                        }
+                        foreach (var r in m.Regiments) if (r.Team == t && r.Alive > 0) hp += r.Alive * r.St.Health;
+                        line.Append($" | {hp,7:F0}  ||");
+                    }
+                    Console.WriteLine(line.ToString());
+                }
+                m.Step();
+            }
+            if (Array.IndexOf(args, "--dump") >= 0)
+                foreach (var r in m.Regiments)
+                    if (r.Alive > 0)
+                        Console.WriteLine($"  sq{r.Team} {r.Class,-18} vivi {r.Alive,3} pos ({r.Centroid.X,6:F0},{r.Centroid.Y,6:F0}) modo {r.Mode,-14} ordine {(r.Order.Active ? "sì" : "no")} dest ({r.Order.Destination.X,5:F0},{r.Order.Destination.Y,5:F0}) bersaglio {(r.Order.Target != null ? r.Order.Target.Id + "/" + r.Order.Target.Alive : "-")} nemico {(r.Enemy != null ? r.Enemy.Id.ToString() : "-")} d {r.EnemyDistance,6:F0} id {r.Id} anc ({r.Anchor.X:F0},{r.Anchor.Y:F0}) path {(r.Path == null ? "-" : r.PathIndex + "/" + r.Path.Count + (r.PathIndex < r.Path.Count ? $" wp ({r.Path[r.PathIndex].X:F0},{r.Path[r.PathIndex].Y:F0})" : ""))} bloccata {m.Map.IsBlockedAt(r.Order.Destination.X, r.Order.Destination.Y)} ancora-bloccata {m.Map.IsBlockedAt(r.Anchor.X, r.Anchor.Y)} lag {Vec2.Distance(r.Anchor, r.Centroid):F0}");
+            Console.WriteLine($"fine a {m.Time:F0}s: vince {(m.Winner < 0 ? "nessuno" : m.Teams[m.Winner].Civ.Id)} ({m.EndReason})");
+            return 0;
+        }
+        /// <summary>
+        /// Giocatore umano fermo (squadra 0 senza ordini) contro l'IA di ogni livello: quando arriva il primo danno a un suo edificio
+        /// e quando cade il Municipio. Uso: idlecheck [semi]
+        /// </summary>
+        public static int IdleCheck(string[] args)
+        {
+            int seeds = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 2;
+            Console.WriteLine($"{"livello",-10} {"primo danno (mediana, min)",28} {"Municipio caduto (mediana, min)",33}");
+            foreach (var lvl in new[] { AiLevel.Facile, AiLevel.Media, AiLevel.Difficile })
+            {
+                var hits = new List<float>(); var falls = new List<float>();
+                foreach (var map in MapLibrary.All)
+                    foreach (var civ in Civilizations.All)
+                        for (int sd = 0; sd < seeds; sd++)
+                        {
+                            var m = new SimMatch(new SimSettings { Seed = 100 + sd, MapId = map.Id, CivA = Civilizations.Aldria, CivB = civ.Id, HumanA = true, LevelB = lvl, MaxSeconds = 2400f });
+                            float hit = -1f;
+                            var hp = new Dictionary<SimBuilding, float>();
+                            foreach (var b in m.Buildings) if (b.Team == 0) hp[b] = b.Hp;
+                            while (!m.Over && m.Time < 2400f)
+                            {
+                                m.Step();
+                                if (hit < 0f && (m.StepCount % 10) == 0)
+                                    foreach (var b in m.Buildings)
+                                        if (b.Team == 0 && hp.TryGetValue(b, out float h0) && (b.Hp < h0 - 1f || b.Destroyed)) { hit = m.Time; break; }
+                            }
+                            hits.Add(hit < 0f ? 9999f : hit);
+                            falls.Add(m.Over && m.Winner == 1 ? m.Time : 9999f);
+                        }
+                hits.Sort(); falls.Sort();
+                string F(List<float> v) => v[v.Count / 2] >= 9999f ? "oltre 40" : $"{v[v.Count / 2] / 60f:F1} (min {v[0] / 60f:F1})";
+                Console.WriteLine($"{lvl,-10} {F(hits),28} {F(falls),33}");
+            }
+            return 0;
+        }
     }
 }

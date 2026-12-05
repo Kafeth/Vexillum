@@ -604,7 +604,7 @@ namespace Vexillum.Core.Sim
                 if (!spawn[t]) continue;
                 var td = Teams[t];
                 var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
-                var right = Formation.Right(toEnemy);
+                var right = SideOf(t, toEnemy);
                 float lateral = ((_nextRegimentId % 3) - 1) * 48f;
                 SpawnRegiment(t, spawnClass[t], td.CapitalPos + toEnemy * 60f + right * lateral, toEnemy);
             }
@@ -668,7 +668,7 @@ namespace Vexillum.Core.Sim
                 if (_reg[k] == f) { _reg[k] = grp; _slot[k] = moved++; }
             f.Alive -= n; f.FormationSize = f.Alive; f.MaxSoldiers = Math.Max(f.Alive, 1);
             f.AccValid = false; grp.AccValid = false; // conteggi già esatti: niente ricalcolo con gli accumulatori vecchi
-            f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype); f.Reform = true;
+            f.Columns = Formation.ColumnsFor(Math.Max(1, f.Alive), f.Archetype, f.Kind); f.Reform = true;
             td.Pool[c] = f.Alive;
             SendToRally(td, grp);
             return grp;
@@ -710,9 +710,9 @@ namespace Vexillum.Core.Sim
             for (int k = 0; k < _n && moved < n; k++)
                 if (_reg[k] == src && _hp[k] > 0f) { _reg[k] = dst; _slot[k] = dst.FormationSize + moved; moved++; }
             dst.Alive += moved; dst.FormationSize += moved; dst.MaxSoldiers += moved;
-            dst.Columns = Formation.ColumnsFor(Math.Max(1, dst.FormationSize), dst.Archetype); dst.Reform = true;
+            dst.Columns = Formation.ColumnsFor(Math.Max(1, dst.FormationSize), dst.Archetype, dst.Kind); dst.Reform = true;
             src.Alive -= moved; src.FormationSize = Math.Max(0, src.Alive); src.MaxSoldiers = Math.Max(1, src.Alive);
-            src.Columns = Formation.ColumnsFor(Math.Max(1, src.Alive), src.Archetype); src.Reform = true;
+            src.Columns = Formation.ColumnsFor(Math.Max(1, src.Alive), src.Archetype, src.Kind); src.Reform = true;
             dst.AccValid = false; src.AccValid = false; // conteggi già esatti fino al prossimo passo
             return moved;
         }
@@ -740,7 +740,7 @@ namespace Vexillum.Core.Sim
         {
             var td = Teams[team];
             var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
-            var right = Formation.Right(toEnemy);
+            var right = SideOf(team, toEnemy);
             return td.CapitalPos + toEnemy * (55f + (c / 4) * 45f) + right * (((c % 4) - 1.5f) * 70f);
         }
 
@@ -775,7 +775,7 @@ namespace Vexillum.Core.Sim
                 reg.Alive++; reg.MaxSoldiers++; reg.FormationSize++;
                 // Gli accumulatori del passo valgono già per la recluta: il conteggio non torna indietro di uno al passo dopo
                 if (reg.AccValid) { reg.AccCount++; reg.AccSum += from; }
-                reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype);
+                reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype, reg.Kind);
             }
             td.Pool[c] = reg.Alive;
             // Reggimento completo: si scioglie dalla formazione e diventa utilizzabile (con raggruppamento automatico)

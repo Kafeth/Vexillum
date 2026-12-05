@@ -12,9 +12,45 @@ namespace Vexillum.Core.Sim
             return Math.Max(4, (int)Math.Round(Math.Sqrt(Math.Max(1, soldiers) * aspect)));
         }
 
+        /// <summary>Colonne per formazione: colonna di marcia 3 (cavalleria 2), quadrato lato √n; il cuneo ha le colonne della linea.</summary>
+        public static int ColumnsFor(int soldiers, UnitClass archetype, FormationKind kind)
+        {
+            int n = Math.Max(1, soldiers);
+            switch (kind)
+            {
+                case FormationKind.Colonna: return Math.Min(n, archetype == UnitClass.CavalleriaPesante ? 2 : 3);
+                case FormationKind.Quadrato: return Math.Max(2, (int)Math.Ceiling(Math.Sqrt(n)));
+                default: return ColumnsFor(soldiers, archetype);
+            }
+        }
+
         public static float SpacingFor(UnitClass archetype)
         {
             return archetype == UnitClass.CavalleriaPesante ? GameRules.CavalrySpacing : GameRules.SoldierSpacing;
+        }
+
+        public static float SpacingFor(UnitClass archetype, FormationKind kind)
+        {
+            return SpacingFor(archetype) * (kind == FormationKind.Sparso ? GameRules.LooseSpacingMul : 1f);
+        }
+
+        /// <summary>Arretramento delle ali del cuneo per metro di distanza dal centro.</summary>
+        public const float WedgeSweep = 0.6f;
+
+        /// <summary>
+        /// Posto nella formazione. Il cuneo è una punta di freccia: le righe della linea con le ali arretrate, così il centro urta per
+        /// primo ma il fronte resta largo (un triangolo pieno metteva a contatto solo la punta e l'urto valeva meno di quello in linea).
+        /// </summary>
+        public static Vec2 SlotPosition(Vec2 anchor, Vec2 facing, int columns, int formationSize, float spacing, int slot, FormationKind kind)
+        {
+            var p = SlotPosition(anchor, facing, columns, formationSize, spacing, slot);
+            if (kind != FormationKind.Cuneo) return p;
+            var right = Right(facing);
+            float lx = Vec2.Dot(p - anchor, right);
+            int cols = Math.Max(1, columns);
+            float half = (cols - 1) * 0.5f * spacing;
+            // Arretramento centrato: il baricentro resta sull'ancora
+            return p - facing * (WedgeSweep * (Math.Abs(lx) - half * 0.5f));
         }
 
         /// <summary>Vettore "destra" della formazione dato il fronte (rotazione oraria di 90°).</summary>

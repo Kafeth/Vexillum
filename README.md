@@ -11,12 +11,12 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 | `game/` | Progetto Unity: il gioco giocabile, costruito sopra il simulatore del nucleo (presentazione con GPU instancing, interfaccia IMGUI) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
-| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, decisa al minuto 35); `samples/ia/` cinque partite fra livelli diversi dell'IA |
+| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, decisa al minuto 28); `samples/ia/` cinque partite fra livelli diversi dell'IA |
 
 ## Il prototipo in sintesi
 
 - **Tre risorse**: cibo dalle fattorie, costruibili ovunque; legno e oro da segherie e miniere costruite sui giacimenti fissi e infiniti della mappa, da conquistare e tenere (il nemico distrugge l'estrattore e ci costruisce il suo).
-- **Vittoria**: distruggere il Municipio avversario (20.000 punti vita).
+- **Vittoria**: distruggere il Municipio avversario (10.000 punti vita).
 - **Mappe fisse e simmetriche** (specchio sull'asse centrale) con colline, valli, mesas e montagne impraticabili: Valle del Falco, Passo del Corvo, Altopiano, Tre Strade, L'Anello, Rocce Sparse. Pendenza e altura contano (±15% di danno).
 - **Municipio a 4 tier**, uguale per tutte le civiltà: tier 1 fanteria e arcieri, tier 2 picchieri, tier 3 cavalleria, tier 4 l'unità speciale della civiltà.
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
@@ -34,9 +34,9 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 
 Il gioco usa lo stesso simulatore dello strumento .NET (`Core/Sim/SimMatch`): la squadra blu è comandata dal giocatore (`SimSettings.HumanA`), la rossa dall'IA. La simulazione avanza a passo fisso di 0,1 s e la presentazione interpola le posizioni dei soldati; gli ordini diventano `GameCommand` applicati tra un passo e l'altro. Ogni unità simulata (16 uomini) è disegnata come un blocco di 4×4 figure, o come un parallelepipedo da lontano. Nebbia di guerra sul terreno e sulle unità nemiche (F2 la spegne).
 
-Comandi principali: WASD/frecce per la telecamera, rotella per lo zoom, Q/E per ruotare, tasto centrale per trascinare, clic sulla minimappa per spostarsi; sinistro per selezionare (riquadro, Maiusc, doppio clic), destro per muovere l'armata o attaccare, destro trascinato per schierare in linea, Ctrl+destro per pattugliare; H tieni la posizione, X fermati, M unisci; Ctrl+1…9 salva i gruppi; P pausa, +/− velocità, Esc menu, F1 l'aiuto completo. Costruzione dal pannello a sinistra, addestramento, ricerca, commercio, raduno e demolizione dal pannello dell'edificio selezionato; le reclute si raggruppano in reggimenti dal pannello «Reclute».
+Comandi principali: WASD/frecce per la telecamera, rotella per lo zoom, Q/E per ruotare, tasto centrale per trascinare, clic sulla minimappa per spostarsi; sinistro per selezionare (riquadro, Maiusc, doppio clic), destro per muovere l'armata o attaccare, destro trascinato per schierare in linea, Ctrl+destro per pattugliare; H tieni la posizione, X fermati, M unisci; formazioni (linea, colonna, quadrato, cuneo, ordine sparso) dal pannello del reggimento; Ctrl+1…9 salva i gruppi; P pausa, +/− velocità, Esc menu, F1 l'aiuto completo. Costruzione dal pannello a sinistra, addestramento, ricerca, commercio, raduno e demolizione dal pannello dell'edificio selezionato; le reclute si raggruppano in reggimenti dal pannello «Reclute».
 
-Stato della verifica: il runtime compila senza errori né avvisi fuori da Unity contro le librerie reali di UnityEngine (2021.3; le API usate esistono anche in Unity 6) con il percorso del vecchio Input Manager; il percorso dell'Input System non è stato compilato qui. La logica di gioco è quella del nucleo, coperta dai test automatici, compresa una partita «dal vivo» con giocatore umano, ordini tra un passo e l'altro e replay riletto. **Non è ancora stato eseguito nell'editor Unity**: aspettati aggiustamenti di presentazione al primo avvio (materiali, proporzioni, leggibilità).
+Stato della verifica: il runtime compila senza errori né avvisi fuori da Unity contro le librerie reali di UnityEngine (2021.3; le API usate esistono anche in Unity 6) con il percorso del vecchio Input Manager. Il percorso dell'Input System non si può compilare qui (il pacchetto 1.20.2 richiede Unity 6), ma ogni nome usato (tasti, `Keyboard.current`, `altKey`, `leftCommandKey`, pulsanti, posizione e rotella del mouse, `wasPressedThisFrame`) è stato controllato sul sorgente del pacchetto, e il riferimento `Unity.InputSystem` dell'asmdef corrisponde al nome del suo assembly. La logica di gioco è quella del nucleo, coperta dai test automatici, compresa una partita «dal vivo» con giocatore umano, ordini tra un passo e l'altro e replay riletto. **Non è ancora stato eseguito nell'editor Unity**: aspettati aggiustamenti di presentazione al primo avvio (materiali, proporzioni, leggibilità).
 
 ## Visualizzatore di replay
 

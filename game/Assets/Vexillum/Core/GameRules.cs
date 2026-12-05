@@ -58,7 +58,7 @@ namespace Vexillum.Core
         public const float UpkeepScale = 3f;
 
         // ───────── Edifici ─────────
-        public const float MunicipioHp = 20000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
+        public const float MunicipioHp = 10000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
         public const float FarmCostWood = 60f, FarmBuildTime = 30f, FarmFood = 1.0f;
         /// <summary>
@@ -153,6 +153,43 @@ namespace Vexillum.Core
                 case 3: food = 600f; wood = 400f; gold = 300f; seconds = 75f; return true;
                 case 4: food = 900f; wood = 600f; gold = 600f; seconds = 105f; return true;
                 default: food = wood = gold = seconds = 0f; return false;
+            }
+        }
+
+        // ───── Formazioni (GDD 6.5) ─────
+        /// <summary>Colonna di marcia: velocità fuori dal combattimento e danno subito.</summary>
+        public const float ColumnSpeedMul = 1.25f, ColumnDamageTakenMul = 1.3f;
+        /// <summary>Quadrato: velocità, danno subito in mischia dalla cavalleria e dai tiri.</summary>
+        public const float SquareSpeedMul = 0.6f, SquareCavalryTakenMul = 0.5f, SquareMissileTakenMul = 1.25f;
+        /// <summary>Cuneo: moltiplicatore del bonus di carica e danno subito in mischia.</summary>
+        public const float WedgeChargeMul = 1.4f, WedgeMeleeTakenMul = 1.15f;
+        /// <summary>Ordine sparso: spaziatura (le frecce colpiscono chi trovano, quindi colpiscono meno) e danno subito in mischia.</summary>
+        public const float LooseSpacingMul = 1.6f, LooseMeleeTakenMul = 1.3f;
+
+        public static string FormationName(FormationKind k)
+        {
+            switch (k)
+            {
+                case FormationKind.Colonna: return "Colonna";
+                case FormationKind.Quadrato: return "Quadrato";
+                case FormationKind.Cuneo: return "Cuneo";
+                case FormationKind.Sparso: return "Ordine sparso";
+                default: return "Linea";
+            }
+        }
+
+        /// <summary>La formazione è permessa a questa classe? (archetipo = comportamento della classe, vedi <see cref="UnitStats.Archetype"/>).</summary>
+        public static bool FormationAllowed(UnitClass cls, UnitClass archetype, FormationKind k)
+        {
+            if (k == FormationKind.Linea) return true;
+            if (IsSiegeClass(cls)) return false;
+            switch (k)
+            {
+                case FormationKind.Colonna: return true;
+                case FormationKind.Quadrato: return archetype == UnitClass.FanteriaPesante || archetype == UnitClass.Picchieri;
+                case FormationKind.Cuneo: return archetype == UnitClass.CavalleriaPesante;
+                case FormationKind.Sparso: return archetype == UnitClass.Arcieri;
+                default: return false;
             }
         }
 

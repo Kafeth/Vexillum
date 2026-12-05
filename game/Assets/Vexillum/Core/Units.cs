@@ -1,6 +1,13 @@
 namespace Vexillum.Core
 {
     /// <summary>
+    /// Formazione di un reggimento (GDD 6.5). Linea per tutti; colonna di marcia (più veloce fuori dal combattimento, più vulnerabile)
+    /// per tutti tranne l'assedio; quadrato (lento, regge la cavalleria, soffre i tiri) per fanteria e picchieri; cuneo (carica più
+    /// forte, fianchi esposti) per la cavalleria; ordine sparso (spaziatura larga: meno colpi dalle frecce, debole in mischia) per i tiratori.
+    /// </summary>
+    public enum FormationKind : byte { Linea = 0, Colonna = 1, Quadrato = 2, Cuneo = 3, Sparso = 4 }
+
+    /// <summary>
     /// Le quattro classi base più l'unità speciale della civiltà (tier 4).
     /// Il valore numerico è usato nel formato replay: non cambiarlo.
     /// </summary>
