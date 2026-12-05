@@ -158,7 +158,7 @@ namespace Vexillum.Core.Sim
         /// Mette in coda un lotto di unità singole di una classe (<paramref name="units"/>; ≤ 0 = quante le scorte ne pagano, fino a un reggimento pieno).
         /// Servono almeno <see cref="GameRules.MinGroup"/> unità pagabili (con <paramref name="payAsTrained"/> basta il lotto minimo: le unità si pagano quando inizia il loro addestramento); il lotto, finito l'addestramento, si raggruppa in un reggimento.
         /// </summary>
-        public bool TryRecruit(int team, UnitClass cls, int units = 0, bool payAsTrained = false)
+        public bool TryRecruit(int team, UnitClass cls, int units = 0, bool payAsTrained = false, bool ignoreBacklog = false)
         {
             var td = Teams[team];
             var st = td.Civ.Stats(cls);
@@ -170,7 +170,7 @@ namespace Vexillum.Core.Sim
             if (ug > 0f) afford = Math.Min(afford, td.Gold / ug);
             int n = units > 0 ? units : (int)Math.Min(st.RegimentSize, Math.Floor(afford));
             if (n < GameRules.MinGroupFor(st) || (!payAsTrained && n > afford + 0.001f)) return false;
-            if (RegimentBacklog(team) >= 8f) return false;
+            if (!ignoreBacklog && RegimentBacklog(team) >= 8f) return false;
             // Non esistono reggimenti pronti: si addestrano unità singole, una alla volta, che poi si raggruppano
             // Va all'edificio meno carico: con più caserme l'addestramento è in parallelo
             SimBuilding best = null; int bestLoad = int.MaxValue;

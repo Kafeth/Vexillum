@@ -11,7 +11,7 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 | `game/` | Progetto Unity: il gioco giocabile, costruito sopra il simulatore del nucleo (presentazione con GPU instancing, interfaccia IMGUI) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
-| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, arrivata al limite di 100 minuti senza vincitore); `samples/ia/` cinque partite fra livelli diversi dell'IA |
+| `samples/` | Replay d'esempio: `esempio.vxr` (partita da zero di 600 s), `partita.vxr` (Grifone contro Selvascura su Valle del Falco, vinta dal Grifone dopo 36 minuti con la caduta del Municipio); `samples/ia/` cinque partite fra livelli diversi dell'IA |
 
 ## Il prototipo in sintesi
 

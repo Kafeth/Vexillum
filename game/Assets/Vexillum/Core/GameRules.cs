@@ -92,7 +92,7 @@ namespace Vexillum.Core
         /// non cade a forza di fanteria, serve l'assedio (ariete ×8, mangano ×5). Fino a dicembre 2026 un reggimento di fanteria pesante
         /// (2000 danni/s di mischia, ×0,5 contro gli edifici) faceva più di un ariete (120 × 0,5 × 8 = 480).
         /// </summary>
-        public const float NonSiegeBuildingMul = 0.10f;
+        public const float NonSiegeBuildingMul = 0.04f;
         /// <summary>Distanza dal bordo di un edificio oltre la quale un reggimento non lo attacca da solo (m).</summary>
         public const float BuildingEngageDistance = 25f;
 

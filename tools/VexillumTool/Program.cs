@@ -267,7 +267,7 @@ namespace VexillumTool
             { var afp = Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante); Check(Math.Abs(afp.Health * afp.RegimentSize - 100f * 200f) < 1f, "Aldria: nessun modificatore di classe (vita totale del reggimento 200 × 100)"); }
             Check(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.Speciale).IsCavalry, "Grifone: speciale = cavalleria");
             Check(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Speciale).IsRanged, "Selvascura: speciale = tiratori");
-            Check(Math.Abs(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Speciale).RecruitTime - 36f) < 0.01f, "Comuni: reclutamento -10% anche sulla speciale");
+            Check(Math.Abs(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Speciale).RecruitTime - 38.8f) < 0.01f, "Comuni: reclutamento -3% anche sulla speciale");
 
             // Tier: sblocchi e costi di evoluzione crescenti, uguali per tutti
             Check(GameRules.TierOf(UnitClass.FanteriaLeggera) == 1 && GameRules.TierOf(UnitClass.Arcieri) == 1, "tier 1: fanteria leggera e arcieri");

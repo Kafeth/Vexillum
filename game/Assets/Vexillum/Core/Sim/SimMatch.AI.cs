@@ -205,6 +205,27 @@ namespace Vexillum.Core.Sim
                                : (tg == -2 ? Teams[1 - t].CapitalPos : armyCenter);
                 var approach = Vec2.NormalizeSafe(targetPos - armyCenter, new Vec2(1f, 0f));
                 var right = SideOf(t, approach);
+                // Difese statiche: nell'assalto al Municipio si abbattono prima torri e castelli che lo proteggono (entro 200 m), con
+                // l'assedio; il resto dell'ondata aspetta fuori portata. Prima tutti marciavano sul Municipio sotto il loro tiro.
+                SimBuilding defTarget = null;
+                if (tg == -2 && !Settings.BattleMode)
+                {
+                    var etown = Teams[1 - t].Municipio;
+                    bool haveSiege = false;
+                    foreach (var o in own) if (GameRules.IsSiegeClass(o.Class) && o.Class != UnitClass.Balista && (!_aiWave[t] || _aiWaveSet[t].Contains(o.Id))) { haveSiege = true; break; }
+                    if (haveSiege && !etown.Destroyed)
+                    {
+                        float dbest = float.MaxValue;
+                        foreach (var eb in Buildings)
+                        {
+                            if (eb.Team == t || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
+                            if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
+                            if (Vec2.Distance(eb.Pos, etown.Pos) > 200f) continue;
+                            float d = Vec2.Distance(eb.Pos, armyCenter);
+                            if (d < dbest) { dbest = d; defTarget = eb; }
+                        }
+                    }
+                }
                 SimBuilding enemyOnTarget0 = tg >= 0 ? KnownOwner(t, tg) : null;
                 if (enemyOnTarget0 != null && enemyOnTarget0.Team == t) enemyOnTarget0 = null;
 
@@ -332,16 +353,7 @@ namespace Vexillum.Core.Sim
                             if (tg == -2 && !enemyTown.Destroyed && IsBuildingKnown(t, enemyTown))
                             {
                                 tb = enemyTown;
-                                // Prima le torri e i castelli che difendono il Municipio (entro 130 m): gli arieti che ci passano in mezzo muoiono
-                                float tbd = float.MaxValue;
-                                foreach (var eb in Buildings)
-                                {
-                                    if (eb.Team == t || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
-                                    if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
-                                    if (Vec2.Distance(eb.Pos, enemyTown.Pos) > 130f) continue;
-                                    float d = Vec2.Distance(eb.Pos, r.Centroid);
-                                    if (d < tbd) { tbd = d; tb = eb; }
-                                }
+                                if (defTarget != null) tb = defTarget;
                             }
                             else if (tb == null || tg == -2)
                             {
@@ -396,6 +408,16 @@ namespace Vexillum.Core.Sim
                     {
                         // Assedio del Municipio
                         var m = Teams[1 - t].Municipio;
+                        if (defTarget != null && !GameRules.IsSiegeClass(r.Class))
+                        {
+                            // Si aspetta fuori dalla portata della difesa (torre 75 m, castello 95 m, più i potenziamenti) mentre l'assedio la abbatte
+                            float hold = (defTarget.Kind == BuildingKind.Castello ? 140f : 125f);
+                            var wp = defTarget.Pos + Vec2.NormalizeSafe(armyCenter - defTarget.Pos, new Vec2(1f, 0f)) * hold;
+                            if (Map.IsBlockedAt(wp.X, wp.Y)) wp = armyCenter;
+                            if (Vec2.Distance(r.Centroid, wp) > 40f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, wp) < 15f))
+                                r.Order = new SimOrder { Active = true, Destination = wp, SpeedLimit = _aiWaveSpeed[t] };
+                            continue;
+                        }
                         if (!m.Destroyed && r.Order.TargetBuilding != m)
                             r.Order = new SimOrder { Active = true, Destination = m.Pos, TargetBuilding = m, SpeedLimit = Settings.BattleMode ? 0f : _aiWaveSpeed[t] };
                         continue;
@@ -1298,6 +1320,7 @@ namespace Vexillum.Core.Sim
             float siegeNow = 0f;
             for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
             bool siegeFull = siegeNow >= Math.Max(8f, 0.60f * total);
+            bool siegePicked = false;
             int wanted = -1; float wantedDeficit = float.MinValue;
             for (int c = 0; c < UnitClasses.Count; c++)
             {
@@ -1347,15 +1370,16 @@ namespace Vexillum.Core.Sim
                     if (td.Food < uf * 2f || td.Wood < uw * 2f || td.Gold < ug * 2f) continue;
                     if (sbest < 0 || counts[c] < counts[sbest]) sbest = c;
                 }
-                if (sbest >= 0) pick = sbest;
+                if (sbest >= 0) { pick = sbest; siegePicked = true; }
             }
             // La classe più richiesta non ha ancora l'edificio che la addestra: si costruisce (intanto si addestra quel che si può)
             if (wanted >= 0 && wanted != pick) EnsureProducer(team, td, (UnitClass)wanted);
-            if (pick >= 0) AIQueueLot(team, td, (UnitClass)pick);
+            // L'assedio minimo non aspetta che la coda generale si svuoti: con la coda piena (8 reggimenti) non veniva mai addestrato
+            if (pick >= 0) AIQueueLot(team, td, (UnitClass)pick, siegePicked);
         }
 
         /// <summary>Lotto grande quanto le scorte libere permettono, almeno il gruppo minimo e al più un reggimento pieno; la parte non coperta si paga man mano.</summary>
-        void AIQueueLot(int team, SimTeam td, UnitClass cls)
+        void AIQueueLot(int team, SimTeam td, UnitClass cls, bool ignoreBacklog = false)
         {
             var st = td.Civ.Stats(cls);
             GameRules.UnitCost(st, out float uf, out float uw, out float ug);
@@ -1364,7 +1388,7 @@ namespace Vexillum.Core.Sim
             if (uw > 0f) afford = Math.Min(afford, Math.Max(0f, td.Wood - td.ReserveWood) / uw);
             if (ug > 0f) afford = Math.Min(afford, Math.Max(0f, td.Gold - td.ReserveGold) / ug);
             int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(st.RegimentSize, Math.Floor(afford)));
-            TryRecruit(team, cls, n, true);
+            TryRecruit(team, cls, n, true, ignoreBacklog);
         }
 
         /// <summary>

@@ -27,6 +27,8 @@ La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: 
 
 *Specialità: Cavalleria.* Ordine cavalleresco feudale: pochi, costosi, decisivi.
 
+Economia: cibo ×1.05.
+
 | Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
 | Scudieri | 2 | 13 | 1462 | 184.62 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0692 |
@@ -63,18 +65,18 @@ Schede:
 
 | Unità | Tier | Unità per reggimento | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanti della Lega | 2 | 15 | 1760 | 192 / 1.2 | — | 3.2 m/s | 127 / 0 / 63 | 22 s | 0.072 |
-| Picchieri comunali | 2 | 15 | 1584 | 160 / 1.4 | — | 2.8 m/s | 116 / 42 / 32 | 22 s | 0.072 |
-| Arcieri comunali | 1 | 9 | 1167 | 83.33 / 1.4 | 150 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 20 s | 0.075 |
-| Cavalieri cittadini | 3 | 5 | 2560 | 230.4 / 1.4 | — | 8 m/s | 132 / 0 / 96 | 27 s | 0.192 |
-| Guardia del Carroccio | 4 | 15 | 2240 | 240 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 36 s | 0.096 |
-| Arieti comunali | 2 | 1 | 2640 | 264 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 25 s | 0.144 |
-| Mangani comunali | 3 | 1 | 1600 | 80 / 1.5 | 1200 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 31 s | 0.24 |
-| Baliste comunali | 3 | 1 | 900 | 40 / 1.5 | 400 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 27 s | 0.12 |
-| Milizia cittadina | 1 | 14 | 1080 | 138.86 / 1 | — | 4 m/s | 106 / 0 / 37 | 17 s | 0.0555 |
-| Balestrieri comunali | 2 | 8 | 1200 | 75 / 1.4 | 240 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 22 s | 0.0675 |
-| Cavalleggeri cittadini | 2 | 6 | 1667 | 160 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 20 s | 0.15 |
-| Arcieri a cavallo comunali | 3 | 6 | 1200 | 72 / 1.4 | 120 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 25 s | 0.135 |
+| Fanti della Lega | 2 | 15 | 1648 | 192 / 1.2 | — | 3.2 m/s | 140 / 0 / 70 | 23 s | 0.072 |
+| Picchieri comunali | 2 | 15 | 1483 | 160 / 1.4 | — | 2.8 m/s | 128 / 47 / 35 | 23 s | 0.072 |
+| Arcieri comunali | 1 | 9 | 1167 | 83.33 / 1.4 | 150 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 21 s | 0.075 |
+| Cavalieri cittadini | 3 | 5 | 2560 | 230.4 / 1.4 | — | 8 m/s | 132 / 0 / 96 | 29 s | 0.192 |
+| Guardia del Carroccio | 4 | 15 | 2240 | 240 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 39 s | 0.096 |
+| Arieti comunali | 2 | 1 | 2640 | 264 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 27 s | 0.144 |
+| Mangani comunali | 3 | 1 | 1600 | 80 / 1.5 | 1200 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 33 s | 0.24 |
+| Baliste comunali | 3 | 1 | 900 | 40 / 1.5 | 400 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 29 s | 0.12 |
+| Milizia cittadina | 1 | 14 | 1080 | 138.86 / 1 | — | 4 m/s | 116 / 0 / 41 | 19 s | 0.0555 |
+| Balestrieri comunali | 2 | 8 | 1200 | 75 / 1.4 | 240 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 23 s | 0.0675 |
+| Cavalleggeri cittadini | 2 | 6 | 1667 | 160 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 21 s | 0.15 |
+| Arcieri a cavallo comunali | 3 | 6 | 1200 | 72 / 1.4 | 120 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 27 s | 0.135 |
 
 Schede:
 

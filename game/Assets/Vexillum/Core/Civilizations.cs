@@ -283,8 +283,8 @@ namespace Vexillum.Core
                 grifone.Units[i].CostGold *= 0.85f;
             }
             grifone.Units[F].Health *= 0.95f;
-            // Vassalli feudali: nessun bonus di cibo (con +5% vinceva il 62% delle partite decise, con +2% il 56% su 864 partite)
-            grifone.FoodProduction = 1.00f;
+            // Vassalli feudali: +5% di cibo (con le armi d'assedio al ritmo attuale i Grifoni non sono più il vincitore automatico di prima)
+            grifone.FoodProduction = 1.05f;
             // Cavalleggeri dell'Ordine già al tier 1 (la scuderia si costruisce dal tier 1): la cavalleria del Grifone entra in gioco presto
             grifone.Units[CL].Tier = 1;
             grifone.Units[S] = Special(UnitClass.CavalleriaPesante, new UnitStats
@@ -307,14 +307,13 @@ namespace Vexillum.Core
             foreach (int i in new[] { F, P, FL })
             {
                 // Vita +10% solo a fanteria pesante e picchieri: la milizia leggera si addestra al Municipio dal primo minuto
-                if (i != FL) comuni.Units[i].Health *= 1.10f;
+                if (i != FL) comuni.Units[i].Health *= 1.03f;
                 // Reggimenti più grandi a parità di costo per soldato (con le unità singole un reggimento più grande non è più uno sconto)
                 comuni.Units[i].RegimentSize = (int)Math.Round(comuni.Units[i].RegimentSize * 1.2f);
                 ScaleCosts(ref comuni.Units[i], 1.2f);
                 comuni.Units[i].RecruitTime *= 1.2f; // stesso tempo per soldato: il vantaggio di addestramento è solo il −10% sotto
-                // Fanteria −12% di costo: il −10% sul tempo di addestramento non conta quando la produzione è limitata dal
-                // reddito, e senza questo sconto i Comuni vincevano il 32–37% delle partite decise
-                ScaleCosts(ref comuni.Units[i], 0.88f);
+                // Fanteria −3% di costo: il vantaggio di addestramento non conta quando la produzione è limitata dal reddito
+                ScaleCosts(ref comuni.Units[i], 0.97f);
             }
             foreach (int i in new[] { C, CL, MA })
             {
@@ -328,8 +327,8 @@ namespace Vexillum.Core
                 CostFood = 220f, CostWood = 40f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             comuni.SpecialDescription = "Fanteria scelta a difesa del carro-stendardo: non arretra.";
-            for (int i = 0; i < UnitClasses.Count; i++) comuni.Units[i].RecruitTime *= 0.9f;
-            comuni.AiComposition = new[] { 0.30f, 0.25f, 0.15f, 0.05f, 0.25f };
+            for (int i = 0; i < UnitClasses.Count; i++) comuni.Units[i].RecruitTime *= 0.97f;
+            comuni.AiComposition = new[] { 0.27f, 0.20f, 0.20f, 0.08f, 0.25f };
             comuni.BattleBudget = 0.88f;
 
             // Clan di Selvascura: arcieri.
