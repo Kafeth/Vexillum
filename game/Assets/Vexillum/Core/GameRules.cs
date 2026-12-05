@@ -80,7 +80,7 @@ namespace Vexillum.Core
         public const float BuildingSpacing = 11f;
         /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
         public const float BuilderRadius = 45f;
-        public const int BuilderMinSoldiers = 5;
+        public const int BuilderMinSoldiers = 2;
         /// <summary>Le fattorie vicino al proprio Municipio completato (m) non richiedono presenza di truppe.</summary>
         public const float FarmSafeRadius = 110f;
         /// <summary>Un edificio in costruzione parte da questa frazione dei punti vita e cresce fino al massimo.</summary>
@@ -106,14 +106,14 @@ namespace Vexillum.Core
         // ───────── Combattimento ─────────
         public const float EngageDistance = 45f;
         /// <summary>
-        /// Scala delle unità (dicembre 2026): i valori di progetto delle civiltà sono per "4 uomini"; ogni unità simulata ne vale
-        /// <see cref="SoldierScale"/>, con vita, danno e mantenimento moltiplicati e reggimenti divisi. Le spaziature crescono
-        /// di √4 = 2, così un reggimento occupa la stessa area e le armi ad area colpiscono la stessa quota di reggimento.
+        /// Scala delle unità (dicembre 2026): i valori di progetto delle civiltà sono per uomo; ogni unità simulata ne vale
+        /// <see cref="SoldierScale"/>, con vita, danno e mantenimento moltiplicati e reggimenti divisi (costo e tempo per unità
+        /// crescono di conseguenza, quindi escono meno unità). Le spaziature crescono di √16 = 4, così un reggimento occupa la
+        /// stessa area e le armi ad area colpiscono la stessa quota di reggimento. Nessun tetto di popolazione: l'esercito è
+        /// limitato dal reddito e dal mantenimento in cibo.
         /// </summary>
-        public const int SoldierScale = 4;
-        public const float SpacingScale = 2f;
-        /// <summary>Tetto di popolazione: unità vive (reggimenti, blocchi in formazione) più quelle in addestramento, per giocatore.</summary>
-        public const int PopulationCap = 800;
+        public const int SoldierScale = 16;
+        public const float SpacingScale = 4f;
         public const float SoldierSpacing = 1.4f * SpacingScale;
         public const float CavalrySpacing = 2.6f * SpacingScale;
 
@@ -584,7 +584,7 @@ namespace Vexillum.Core
 
         // ───────── Addestramento di unità singole ─────────
         /// <summary>Soldati minimi per formare un reggimento dal gruppo di unità addestrate.</summary>
-        public const int MinGroup = 10;
+        public const int MinGroup = 3;
         /// <summary>Distanza massima fra due reggimenti da unire (comando Unisci).</summary>
         public const float MergeReach = 80f;
         /// <summary>Unità minime per formare un reggimento della classe (al più il reggimento pieno: assedio e reggimenti piccoli).</summary>

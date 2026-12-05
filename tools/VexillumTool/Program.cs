@@ -250,10 +250,10 @@ namespace VexillumTool
                 Check(Math.Abs(sp.CostFood + sp.CostWood + sp.CostGold - 420f) < 0.01f, "unità speciale: costo totale 420 " + civ.Id);
                 Check(sp.Tier == 4, "unità speciale al tier 4 " + civ.Id);
             }
-            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.FanteriaPesante).RegimentSize == (int)Math.Round(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).RegimentSize * 1.2f), "Comuni: fanteria +20% soldati");
+            Check(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.FanteriaPesante).RegimentSize == (int)Math.Round(240f / GameRules.SoldierScale, MidpointRounding.AwayFromZero), "Comuni: fanteria +20% soldati (240 uomini di progetto contro 200)");
             Check(Math.Abs(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Arcieri).RangedRange - 112.5f) < 0.01f, "Selvascura: gittata +25%");
             Check(Math.Abs(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.CavalleriaPesante).ChargeBonus - 1.25f) < 0.001f, "Grifone: carica +25%");
-            Check(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante).Health == 100f * GameRules.SoldierScale, "Aldria: nessun modificatore di classe");
+            { var afp = Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante); Check(Math.Abs(afp.Health * afp.RegimentSize - 100f * 200f) < 1f, "Aldria: nessun modificatore di classe (vita totale del reggimento 200 × 100)"); }
             Check(Civilizations.Get(Civilizations.Grifone).Stats(UnitClass.Speciale).IsCavalry, "Grifone: speciale = cavalleria");
             Check(Civilizations.Get(Civilizations.Selvascura).Stats(UnitClass.Speciale).IsRanged, "Selvascura: speciale = tiratori");
             Check(Math.Abs(Civilizations.Get(Civilizations.Comuni).Stats(UnitClass.Speciale).RecruitTime - 36f) < 0.01f, "Comuni: reclutamento -10% anche sulla speciale");

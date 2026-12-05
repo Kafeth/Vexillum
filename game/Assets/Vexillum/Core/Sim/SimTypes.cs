@@ -31,8 +31,6 @@ namespace Vexillum.Core.Sim
         public float MaxSeconds = 0f;
         /// <summary>Se true, raccoglie gli eventi per il replay (costa memoria: spento nelle campagne di test).</summary>
         public bool RecordEvents;
-        /// <summary>Tetto di popolazione per giocatore (0 = <see cref="GameRules.PopulationCap"/>): impostazione della partita, come nelle lobby degli RTS.</summary>
-        public int PopulationCap;
         public AiLevel LevelOf(int team) { return team == 0 ? LevelA : LevelB; }
     }
 
@@ -199,14 +197,12 @@ namespace Vexillum.Core.Sim
         public int[,] Kills = new int[2, UnitClasses.Count];
         public int[,] SoldiersLost = new int[2, UnitClasses.Count];
         public int[,] RegimentsRaised = new int[2, UnitClasses.Count];
-        /// <summary>Gestione: scorte medie (cibo+legno+oro), quota media di edifici di produzione fermi, quota di tempo al tetto di popolazione.</summary>
-        public float[] AvgStock = new float[2], IdleProducers = new float[2], AtCap = new float[2];
-        /// <summary>Scorte medie nei campioni in cui la squadra era sotto il 90% del tetto di popolazione (poteva ancora reclutare); -1 se mai.</summary>
-        public float[] FreeStock = { -1f, -1f };
+        /// <summary>Gestione: scorte medie (cibo+legno+oro), quota media di edifici di produzione fermi.</summary>
+        public float[] AvgStock = new float[2], IdleProducers = new float[2];
         /// <summary>Frazione media di edifici di produzione fermi pur potendo pagare un'unità che addestrano (risorse sprecate).</summary>
         public float[] IdleAfford = new float[2];
-        /// <summary>Perché gli edifici restano fermi con risorse (frazione media degli edifici, somma delle due squadre / 2): 0 tetto di popolazione, 1 riserva per l'evoluzione, 2 coda bloccata da un'unità non pagabile, 3 nessun ordine.</summary>
-        public float[] IdleWhy = new float[4];
+        /// <summary>Perché gli edifici restano fermi con risorse (frazione media degli edifici, somma delle due squadre / 2): 0 riserva per l'evoluzione, 1 coda bloccata da un'unità non pagabile, 2 nessun ordine.</summary>
+        public float[] IdleWhy = new float[3];
         /// <summary>Massimo di unità vive sulla mappa (entrambe le squadre): misura del carico di simulazione.</summary>
         public int PeakUnits;
         /// <summary>Risorse cedute con il commercio in tutta la partita, per squadra.</summary>

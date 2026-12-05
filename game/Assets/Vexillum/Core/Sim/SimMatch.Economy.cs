@@ -324,8 +324,6 @@ namespace Vexillum.Core.Sim
             }
         }
 
-        /// <summary>Tetto di popolazione della partita.</summary>
-        public int PopCap { get { return Settings.PopulationCap > 0 ? Settings.PopulationCap : GameRules.PopulationCap; } }
 
         /// <summary>Popolazione della squadra: unità vive (anche nei blocchi in formazione) più quelle in addestramento.</summary>
         public int PopulationOf(int team)
@@ -783,7 +781,6 @@ namespace Vexillum.Core.Sim
                 var td = Teams[t];
                 if (td.Eliminated) continue;
                 for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
-                int population = PopulationOf(t);
                 foreach (var b in Buildings)
                 {
                     if (b.Team != t || !IsProducer(b)) continue;
@@ -799,26 +796,22 @@ namespace Vexillum.Core.Sim
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;
                         if (next < 0) break;
-                        if (population >= PopCap) break; // tetto di popolazione
                         var st = td.Civ.Stats((UnitClass)next);
                         if (st.Tier > td.Tier) break;
                         GameRules.UnitCost(st, out float f, out float w, out float g);
                         if (td.Food < f || td.Wood < w || td.Gold < g) break;
                         if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
                         td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, 10] += w;
-                        population++;
                         if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
                         b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
                     }
                 }
                 // Raggruppamento automatico: le unità radunate diventano un reggimento quando sono almeno MinGroup
                 // e il lotto di quella classe è finito (nessuna in coda o in addestramento), oppure a reggimento pieno
-                // Al tetto di popolazione le unità in coda non partono: si raggruppa subito, altrimenti il blocco resterebbe fermo per sempre
                 if (td.AutoGroup)
                 {
-                    bool capped = PopulationOf(t) >= PopCap - 2;
                     for (int c = 0; c < UnitClasses.Count; c++)
-                        if (td.Pool[c] >= GameRules.MinGroupFor(td.Civ.Stats((UnitClass)c)) && (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize || capped || !ClassInTraining(t, c)))
+                        if (td.Pool[c] >= GameRules.MinGroupFor(td.Civ.Stats((UnitClass)c)) && (td.Pool[c] >= td.Civ.Stats((UnitClass)c).RegimentSize || !ClassInTraining(t, c)))
                             TryGroup(t, (UnitClass)c, 0);
                 }
             }

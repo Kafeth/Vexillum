@@ -139,10 +139,9 @@ namespace Vexillum.Core.Sim
             if (StepCount % 100 == 0) SampleStats();
         }
 
-        // Statistiche di gestione campionate ogni 10 s: scorte, edifici di produzione fermi, tempo al tetto, unità sulla mappa
-        readonly double[] _statStock = new double[2], _statIdle = new double[2], _statCap = new double[2], _statFree = new double[2], _statIdleAfford = new double[2];
-        readonly int[] _statFreeN = new int[2];
-        readonly double[] _statWhy = new double[4];
+        // Statistiche di gestione campionate ogni 10 s: scorte, edifici di produzione fermi, unità sulla mappa
+        readonly double[] _statStock = new double[2], _statIdle = new double[2], _statIdleAfford = new double[2];
+        readonly double[] _statWhy = new double[3];
         int _statSamples, _statPeakUnits;
 
         void SampleStats()
@@ -156,27 +155,23 @@ namespace Vexillum.Core.Sim
                 var td = Teams[t];
                 _statStock[t] += td.Food + td.Wood + td.Gold;
                 int prod = 0, idle = 0, idleAfford = 0;
-                var whyN = new int[4];
+                var whyN = new int[3];
                 foreach (var b in Buildings)
                     if (b.Team == t && IsProducer(b)) { prod++; if (b.Training < 0) { idle++; if (CanAffordAt(td, b.Kind)) { idleAfford++; whyN[IdleReason(t, td, b)]++; } } }
-                if (prod > 0) { _statIdle[t] += idle / (double)prod; _statIdleAfford[t] += idleAfford / (double)prod; for (int k = 0; k < 4; k++) _statWhy[k] += whyN[k] / (double)prod / 2.0; }
-                int pop = PopulationOf(t);
-                if (pop >= PopCap * 0.97f) _statCap[t] += 1.0;
-                if (pop < PopCap * 0.9f) { _statFree[t] += td.Food + td.Wood + td.Gold; _statFreeN[t]++; }
+                if (prod > 0) { _statIdle[t] += idle / (double)prod; _statIdleAfford[t] += idleAfford / (double)prod; for (int k = 0; k < 3; k++) _statWhy[k] += whyN[k] / (double)prod / 2.0; }
             }
         }
 
         int IdleReason(int t, SimTeam td, SimBuilding b)
         {
-            if (PopulationOf(t) >= PopCap) return 0;
             if (b.TrainQueue.Count > 0)
             {
                 var st = td.Civ.Stats(b.TrainQueue[0]);
                 GameRules.UnitCost(st, out float f, out float w, out float g);
                 bool raw = td.Food >= f && td.Wood >= w && td.Gold >= g;
-                return raw ? 1 : 2; // pagabile ma sotto la riserva, oppure non pagabile
+                return raw ? 0 : 1; // pagabile ma sotto la riserva, oppure non pagabile
             }
-            return td.ReserveFood + td.ReserveWood + td.ReserveGold > 0f ? 1 : 3;
+            return td.ReserveFood + td.ReserveWood + td.ReserveGold > 0f ? 0 : 2;
         }
 
         bool CanAffordAt(SimTeam td, BuildingKind kind)
@@ -202,9 +197,7 @@ namespace Vexillum.Core.Sim
                 res.AvgStock[t] = (float)(_statStock[t] / _statSamples);
                 res.IdleProducers[t] = (float)(_statIdle[t] / _statSamples);
                 res.IdleAfford[t] = (float)(_statIdleAfford[t] / _statSamples);
-                if (t == 0) for (int k = 0; k < 4; k++) res.IdleWhy[k] = (float)(_statWhy[k] / _statSamples);
-                res.AtCap[t] = (float)(_statCap[t] / _statSamples);
-                if (_statFreeN[t] > 0) res.FreeStock[t] = (float)(_statFree[t] / _statFreeN[t]);
+                if (t == 0) for (int k = 0; k < 3; k++) res.IdleWhy[k] = (float)(_statWhy[k] / _statSamples);
             }
             if (!Over)
             {

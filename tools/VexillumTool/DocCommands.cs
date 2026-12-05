@@ -23,7 +23,7 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("## Come leggere le schede");
             sb.AppendLine();
-            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale " + GameRules.SoldierScale + " uomini dei valori di progetto: vita e danno sono già moltiplicati); ordini, selezione e formazione valgono per l'intero reggimento. Tetto di popolazione: " + GameRules.PopulationCap + " unità per giocatore.");
+            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale " + GameRules.SoldierScale + " uomini dei valori di progetto: vita e danno sono già moltiplicati); ordini, selezione e formazione valgono per l'intero reggimento. Nessun tetto di popolazione: l'esercito è limitato dal reddito e dal mantenimento.");
             sb.AppendLine("- **Tier**: livello del Municipio richiesto. Si sale evolvendo il Municipio (costo e tempo in fondo al documento).");
             sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni unità. Il danno al secondo è il rapporto.");
             sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni unità viva; l'esercito intero consuma la somma.");

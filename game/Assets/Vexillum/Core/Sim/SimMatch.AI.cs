@@ -20,7 +20,6 @@ namespace Vexillum.Core.Sim
         AiParams[] _ai;
         readonly float[] _aiTimers = new float[2];
         const float AiStrategyTick = 10f;
-        const int AiMaxRegiments = 80;
         readonly float[] _aiStrategyTimer = new float[2];
         // Obiettivo strategico: giacimento (>= 0), Municipio nemico (-2), nessuno (-1)
         readonly int[] _aiTarget = { -1, -1 };
@@ -843,7 +842,7 @@ namespace Vexillum.Core.Sim
                 if (!b.Complete) return; // uno alla volta
                 if (b.Training < 0 && b.TrainQueue.Count == 0) idle++;
             }
-            if (idle > 0 || PopulationOf(team) > PopCap * 0.85f) return;
+            if (idle > 0) return;
             float spare = Math.Max(0f, td.Food - td.ReserveFood) + Math.Max(0f, td.Wood - td.ReserveWood) + Math.Max(0f, td.Gold - td.ReserveGold);
             if (spare < 900f) return;
             var civ = td.Civ;
@@ -1192,7 +1191,6 @@ namespace Vexillum.Core.Sim
             else if (spare > 1500f && td.FoodRate > 0.5f) queue += 1;
             // Cibo netto negativo e scorte in esaurimento (meno di 5 minuti): niente reggimenti nuovi
             if (td.FoodRate < 0f && td.Food < -td.FoodRate * 300f) return;
-            if (army >= AiMaxRegiments) return;
             // Coda piena: si aggiunge solo un lotto per un edificio fermo con la coda vuota (le risorse non restano ferme)
             bool backlogFull = RegimentBacklog(team) >= queue - 0.01f;
             if (backlogFull && !HasAnyIdleProducer(team)) return;
@@ -1222,17 +1220,7 @@ namespace Vexillum.Core.Sim
             // Le armi d'assedio hanno reggimenti piccoli (10–20 serventi): contarle a reggimenti le farebbe moltiplicare. Tetto: 15% dei reggimenti, almeno 2
             float siegeNow = 0f;
             for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
-            // Vicino al tetto di popolazione contano le unità che valgono di più per posto occupato (le più costose, assedio compreso)
-            float pressure = Math.Max(0f, Math.Min(1f, (PopulationOf(team) - 0.7f * PopCap) / (0.25f * PopCap)));
-            bool siegeFull = siegeNow >= Math.Max(2f, (0.15f + 0.15f * pressure) * total);
-            float maxUnitCost = 1f;
-            for (int c = 0; c < UnitClasses.Count; c++)
-            {
-                var sc = civ.Stats((UnitClass)c);
-                if (sc.Tier > td.Tier) continue;
-                GameRules.UnitCost(sc, out float a1, out float a2, out float a3);
-                maxUnitCost = Math.Max(maxUnitCost, a1 + a2 + a3);
-            }
+            bool siegeFull = siegeNow >= Math.Max(2f, 0.15f * total);
             int wanted = -1; float wantedDeficit = float.MinValue;
             for (int c = 0; c < UnitClasses.Count; c++)
             {
@@ -1256,7 +1244,6 @@ namespace Vexillum.Core.Sim
                 if (HasIdleProducer(team, (UnitClass)c)) deficit += 0.75f;
                 float cost = uf + uw + ug;
                 if (cost > 0f) deficit += 2f * ((uf * sf + uw * sw + ug * sg) / (cost * ss) - 1f / 3f);
-                if (pressure > 0f) deficit += pressure * 1.5f * cost / maxUnitCost;
                 if (deficit > bestDeficit) { bestDeficit = deficit; pick = c; }
             }
             // La classe più richiesta non ha ancora l'edificio che la addestra: si costruisce (intanto si addestra quel che si può)
