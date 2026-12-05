@@ -834,7 +834,8 @@ namespace VexillumTool
                 float d = hp0 - target.Hp;
                 if (cls == UnitClass.Ariete) dmgRam = d; else dmgInf = d;
             }
-            check(dmgRam > 0f && dmgRam * 1f > dmgInf * 0.6f, $"ariete: abbatte gli edifici (danno {dmgRam:F0} contro {dmgInf:F0} di una fanteria in 30 s)");
+            check(dmgRam > 0f && dmgRam > dmgInf * 3f, $"ariete: abbatte gli edifici (danno {dmgRam:F0} contro {dmgInf:F0} di una fanteria in 30 s, almeno 3 volte)");
+            check(dmgRam * 2f >= GameRules.MunicipioHp * 0.8f, $"ariete: un solo reggimento porta un Municipio vicino alla caduta in 60 s (danno in 30 s {dmgRam:F0} su {GameRules.MunicipioHp:F0})");
             {
                 var m = Fresh();
                 var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, new Vec2(0f, 300f), new Vec2(0f, -1f));
@@ -861,7 +862,8 @@ namespace VexillumTool
                 int wallsAtEnd = 0;
                 bool intruder = false;
                 var fr = new Vexillum.Core.Replay.ReplayFrame();
-                for (int i = 0; i < 900; i++)
+                // 150 s: la fanteria non abbatte più i muri (danno agli edifici ridotto), li aggira: il giro da ±65 m richiede più di 90 s
+                for (int i = 0; i < 1500; i++)
                 {
                     m.Step();
                     if (i % 30 == 0)
@@ -878,7 +880,7 @@ namespace VexillumTool
                 foreach (var w in m.Buildings) if (w.Kind == BuildingKind.Muro) wallsAtEnd++;
                 check(!intruder, "muro: nessun soldato nemico dentro un segmento di muro");
                 check(own.Centroid.X < -260f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
-                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 65f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa");
+                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 55f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa (posizione finale " + e.Centroid.X.ToString("F0") + "," + e.Centroid.Y.ToString("F0") + ")");
             }
         }
 

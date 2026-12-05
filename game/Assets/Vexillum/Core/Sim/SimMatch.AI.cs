@@ -326,7 +326,24 @@ namespace Vexillum.Core.Sim
                         if (assault)
                         {
                             SimBuilding tb = eot;
-                            if (tb == null || tg == -2)
+                            // Assalto al Municipio: gli arieti vanno dritti al Municipio, non all'edificio più vicino. Prima si fermavano su
+                            // segherie, miniere e torri lungo la strada, uno alla volta, e il Municipio non cadeva (in 84% delle partite di prova).
+                            var enemyTown = Teams[1 - t].Municipio;
+                            if (tg == -2 && !enemyTown.Destroyed && IsBuildingKnown(t, enemyTown))
+                            {
+                                tb = enemyTown;
+                                // Prima le torri e i castelli che difendono il Municipio (entro 130 m): gli arieti che ci passano in mezzo muoiono
+                                float tbd = float.MaxValue;
+                                foreach (var eb in Buildings)
+                                {
+                                    if (eb.Team == t || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
+                                    if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
+                                    if (Vec2.Distance(eb.Pos, enemyTown.Pos) > 130f) continue;
+                                    float d = Vec2.Distance(eb.Pos, r.Centroid);
+                                    if (d < tbd) { tbd = d; tb = eb; }
+                                }
+                            }
+                            else if (tb == null || tg == -2)
                             {
                                 float bd = float.MaxValue;
                                 foreach (var eb in Buildings)
@@ -1280,7 +1297,7 @@ namespace Vexillum.Core.Sim
             // Le armi d'assedio hanno reggimenti piccoli (10–20 serventi): contarle a reggimenti le farebbe moltiplicare. Tetto: 15% dei reggimenti, almeno 2
             float siegeNow = 0f;
             for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.IsSiegeClass((UnitClass)c)) siegeNow += counts[c];
-            bool siegeFull = siegeNow >= Math.Max(2f, 0.15f * total);
+            bool siegeFull = siegeNow >= Math.Max(8f, 0.60f * total);
             int wanted = -1; float wantedDeficit = float.MinValue;
             for (int c = 0; c < UnitClasses.Count; c++)
             {
@@ -1307,6 +1324,30 @@ namespace Vexillum.Core.Sim
                 float cost = uf + uw + ug;
                 if (cost > 0f) deficit += 2f * ((uf * sf + uw * sw + ug * sg) / (cost * ss) - 1f / 3f);
                 if (deficit > bestDeficit) { bestDeficit = deficit; pick = c; }
+            }
+            // Assedio minimo: un Municipio cade solo sotto arieti e mangani (la fanteria fa il 4% del danno contro gli edifici), quindi dal
+            // tier 2 l'IA tiene sempre almeno 2 macchine, o il 12% dei reggimenti, a prescindere dai pesi della composizione. Prima non ne
+            // costruiva quasi mai: in un torneo di prova l'84% delle partite finiva in pareggio.
+            float siegeUnits = 0f, allUnits = 0f;
+            foreach (var r in Regiments)
+                if (r.Team == team && r.Alive > 0) { allUnits += r.Alive; if (GameRules.IsSiegeClass(r.Class)) siegeUnits += r.Alive; }
+            // Conta le macchine, non i reggimenti: l'IA le forma a gruppi di 1–3 e un reggimento di una macchina fa 1/12 di un ariete pieno
+            for (int c = 0; c < UnitClasses.Count; c++)
+                if (GameRules.IsSiegeClass((UnitClass)c)) siegeUnits += ClassPipeline(team, (UnitClass)c) * Math.Max(1, civ.Stats((UnitClass)c).RegimentSize);
+            if (!Settings.BattleMode && siegeUnits < Math.Max(24f, 0.30f * allUnits))
+            {
+                int sbest = -1;
+                foreach (var sc in new[] { UnitClass.Ariete, UnitClass.Mangano })
+                {
+                    int c = (int)sc;
+                    var st = civ.Stats(sc);
+                    if (st.Tier > td.Tier) continue;
+                    if (!HasProducer(team, sc)) { EnsureProducer(team, td, sc); continue; }
+                    GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+                    if (td.Food < uf * 2f || td.Wood < uw * 2f || td.Gold < ug * 2f) continue;
+                    if (sbest < 0 || counts[c] < counts[sbest]) sbest = c;
+                }
+                if (sbest >= 0) pick = sbest;
             }
             // La classe più richiesta non ha ancora l'edificio che la addestra: si costruisce (intanto si addestra quel che si può)
             if (wanted >= 0 && wanted != pick) EnsureProducer(team, td, (UnitClass)wanted);

@@ -87,6 +87,12 @@ namespace Vexillum.Core
         public const float BuildingStartHpFraction = 0.35f;
         /// <summary>Le armi in mischia fanno questa frazione del danno contro gli edifici, le frecce molto meno.</summary>
         public const float BuildingMeleeFactor = 0.5f, BuildingArrowFactor = 0.15f;
+        /// <summary>
+        /// Le unità che non sono armi d'assedio fanno solo questa frazione del danno contro gli edifici (mischia e frecce): un Municipio
+        /// non cade a forza di fanteria, serve l'assedio (ariete ×8, mangano ×5). Fino a dicembre 2026 un reggimento di fanteria pesante
+        /// (2000 danni/s di mischia, ×0,5 contro gli edifici) faceva più di un ariete (120 × 0,5 × 8 = 480).
+        /// </summary>
+        public const float NonSiegeBuildingMul = 0.10f;
         /// <summary>Distanza dal bordo di un edificio oltre la quale un reggimento non lo attacca da solo (m).</summary>
         public const float BuildingEngageDistance = 25f;
 

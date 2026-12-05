@@ -175,7 +175,7 @@ namespace Vexillum.Core.Sim
                         face = new Vec2(bx / bl, by / bl);
                         if (_cd[i] <= 0f)
                         {
-                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * AttackMul(reg.Team, 0);
+                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * (GameRules.IsSiegeClass(reg.Class) ? 1f : GameRules.NonSiegeBuildingMul) * AttackMul(reg.Team, 0);
                             DamageBuilding(bd, dmg, reg);
                             _cd[i] = st.MeleeInterval * Hash.Range(_salt ^ _id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
@@ -200,7 +200,7 @@ namespace Vexillum.Core.Sim
                         {
                             From = new Vec2(px, py),
                             To = reg.VolleyTarget + new Vec2((float)Math.Sin(ang), (float)Math.Cos(ang)) * rad,
-                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(_salt ^ seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, SMul = st.SiegeFactor,
+                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(_salt ^ seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor * (GameRules.IsSiegeClass(reg.Class) ? 1f : GameRules.NonSiegeBuildingMul), SMul = st.SiegeFactor,
                         });
                     }
                 }
