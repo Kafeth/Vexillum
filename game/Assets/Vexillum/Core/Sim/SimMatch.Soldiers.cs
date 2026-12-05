@@ -132,7 +132,7 @@ namespace Vexillum.Core.Sim
                             if (st.ChargeBonus > 0f && _run[i] > 20f) dmg *= 1f + st.ChargeBonus * (Teams[reg.Team].Techs[GameRules.TechCaricaGrifone] ? GameRules.GriffinChargeMul : 1f);
                             dmg *= st.UnitFactor * AttackMul(reg.Team, 0);
                             _hits.Add(new Hit { Target = enemy, Amount = dmg, Src = reg });
-                            _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
+                            _cd[i] = st.MeleeInterval * Hash.Range(_salt ^ _id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
                         }
                     }
@@ -157,7 +157,7 @@ namespace Vexillum.Core.Sim
                         {
                             float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * AttackMul(reg.Team, 0);
                             DamageBuilding(bd, dmg, reg);
-                            _cd[i] = st.MeleeInterval * Hash.Range(_id[i] * 7919u, tick, 0.85f, 1.15f);
+                            _cd[i] = st.MeleeInterval * Hash.Range(_salt ^ _id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
                         }
                     }
@@ -174,13 +174,13 @@ namespace Vexillum.Core.Sim
                     if (!inMelee && reg.Mode == RegimentMode.Combattimento)
                     {
                         uint seed = _id[i] * 2654435761u + (uint)reg.VolleyCounter;
-                        float ang = Hash.Unit(seed, 11u) * 6.2831853f;
-                        float rad = (float)Math.Sqrt(Hash.Unit(seed, 12u)) * reg.VolleySpread;
+                        float ang = Hash.Unit(_salt ^ seed, 11u) * 6.2831853f;
+                        float rad = (float)Math.Sqrt(Hash.Unit(_salt ^ seed, 12u)) * reg.VolleySpread;
                         _spawns.Add(new ArrowSpawn
                         {
                             From = new Vec2(px, py),
                             To = reg.VolleyTarget + new Vec2((float)Math.Sin(ang), (float)Math.Cos(ang)) * rad,
-                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, SMul = st.SiegeFactor,
+                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(_salt ^ seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, SMul = st.SiegeFactor,
                         });
                     }
                 }
@@ -352,7 +352,7 @@ namespace Vexillum.Core.Sim
                 uint seed = tick * 2654435761u + b.Id * 40503u;
                 if (splash > 0f)
                 {
-                    int k = _gather[(int)(Hash.Unit(seed, 21u) * n) % n];
+                    int k = _gather[(int)(Hash.Unit(_salt ^ seed, 21u) * n) % n];
                     var at = new Vec2(_px[k], _py[k]);
                     SplashDamage(at, splash, damage * HeightMul(b.Pos, at), b.Team, null, 3f);
                 }
@@ -368,8 +368,11 @@ namespace Vexillum.Core.Sim
                         float d2 = dx * dx + dy * dy;
                         if (d2 < bd) { bd = d2; best = k; }
                     }
+                    float dmg = damage * HeightMul(b.Pos, new Vec2(_px[best], _py[best]));
+                    float reach = b.Radius + GameRules.MurderHolesReach;
+                    if (bd <= reach * reach && Teams[b.Team].Techs[GameRules.TechCaditoie]) dmg *= GameRules.MurderHolesMul;
                     for (int s = 0; s < shots; s++)
-                        ApplyHit(best, damage * HeightMul(b.Pos, new Vec2(_px[best], _py[best])), null);
+                        ApplyHit(best, dmg, null);
                 }
             }
         }

@@ -56,6 +56,7 @@ namespace VexillumTool
             int seed = int.Parse(Arg(args, "--seed", "1"), Ci);
             string dir = Arg(args, "--dir", "strategies");
             string coreDir = Arg(args, "--core", "");
+            bool migrants = Arg(args, "--migrants", "1") != "0";
             Directory.CreateDirectory(dir);
             var rng = new Random(seed);
             _ = MapLibrary.All; // inizializza le mappe prima del parallelo
@@ -99,6 +100,16 @@ namespace VexillumTool
                 {
                     var list = new List<Genome>();
                     foreach (var s in survivors[c]) list.Add(s.Clone());
+                    // Migranti: le aperture campioni delle altre civiltà (tutte le classi esistono per tutte), così una scoperta
+                    // fortunata di una civiltà non resta un vantaggio di strategia invece che di statistiche
+                    if (migrants)
+                        for (int c2 = 0; c2 < 4; c2++)
+                        {
+                            if (c2 == c || champions[c2] == null) continue;
+                            var mg = champions[c2].Clone();
+                            mg.Origin = "migrante da " + CivIds[c2];
+                            if (list.All(x => x.Key != mg.Key)) list.Add(mg);
+                        }
                     if (list.Count == 0)
                     {
                         for (int style = 0; style < SimMatch.BuildStyleCount; style++)

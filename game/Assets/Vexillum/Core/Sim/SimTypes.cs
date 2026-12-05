@@ -142,6 +142,8 @@ namespace Vexillum.Core.Sim
         public bool Patrol, PatrolToB, Hold;
         /// <summary>Reggimento in formazione (le unità addestrate si aggiungono una a una); l'IA non lo comanda finché non è raggruppato.</summary>
         public bool Forming;
+        /// <summary>Transitorio: il reggimento si cura in questo passo economico (medicina).</summary>
+        public bool Healing;
         public Vec2 PatrolA, PatrolB, HoldPos;
         public SimBuilding EnemyBuilding;
         // Percorso corrente sul terreno
@@ -176,6 +178,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
         public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
+        /// <summary>Tecnologie completate a fine partita.</summary>
+        public bool[,] Techs = new bool[2, GameRules.TechCount];
         public int[,] Buildings = new int[2, 14];
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
         public int[,] BuildingsBuilt = new int[2, 14];

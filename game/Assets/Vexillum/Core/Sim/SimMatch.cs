@@ -37,12 +37,15 @@ namespace Vexillum.Core.Sim
         public int Winner = -1;
         public string EndReason = "";
         public long StepCount;
+        /// <summary>Sale del generatore a hash, dal seme della partita.</summary>
+        readonly uint _salt;
         readonly float _dt;
         ushort _nextRegimentId = 1;
         uint _nextSoldierId = 1;
 
         public SimMatch(SimSettings settings)
         {
+            _salt = Hash.Mix((uint)settings.Seed * 0x9E3779B1u + 0x632BE5ABu); // il seme cambia la casualità della partita
             Settings = settings;
             _dt = settings.Dt;
             Map = MapLibrary.Get(settings.MapId);
@@ -158,6 +161,7 @@ namespace Vexillum.Core.Sim
                 res.Flanks[t] = _aiLaneCount[t];
             }
             for (int tt = 0; tt < 2; tt++) for (int u = 0; u < GameRules.UpgradeLines; u++) res.Upgrades[tt, u] = Teams[tt].Upgrade[u];
+            for (int tt = 0; tt < 2; tt++) for (int u = 0; u < GameRules.TechCount; u++) res.Techs[tt, u] = Teams[tt].Techs[u];
             foreach (var eb in _everBuilt)
                 if (eb.Complete && eb.Kind != BuildingKind.Municipio) res.BuildingsBuilt[eb.Team, (int)eb.Kind]++;
             foreach (var b in Buildings)
@@ -190,7 +194,7 @@ namespace Vexillum.Core.Sim
                 Anchor = center, Facing = facing, DesiredFacing = facing, Centroid = center,
                 Alive = n, MaxSoldiers = n, FormationSize = n, Columns = cols, Spacing = spacing,
                 Mode = RegimentMode.Fermo, EnemyPos = center, EnemyDistance = float.MaxValue,
-                VolleyTimer = Hash.Range(id, 1u, 0f, Math.Max(0.1f, st.RangedInterval)),
+                VolleyTimer = Hash.Range(_salt ^ id, 1u, 0f, Math.Max(0.1f, st.RangedInterval)),
             };
             Regiments.Add(reg);
             _everRaised.Add(reg);
@@ -202,7 +206,7 @@ namespace Vexillum.Core.Sim
                 int k = _n++;
                 _px[k] = pos.X; _py[k] = pos.Y;
                 _hp[k] = st.Health;
-                _cd[k] = Hash.Range(_nextSoldierId, 2u, 0f, st.MeleeInterval);
+                _cd[k] = Hash.Range(_salt ^ _nextSoldierId, 2u, 0f, st.MeleeInterval);
                 _run[k] = 0f;
                 _slot[k] = i;
                 _lastVolley[k] = 0;

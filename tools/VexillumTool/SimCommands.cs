@@ -157,6 +157,9 @@ namespace VexillumTool
             string saveDir = Arg(args, "--save-dir", null);
             string csv = Arg(args, "--csv", null);
             int firstSeed = int.Parse(Arg(args, "--first-seed", "1000"), Ci);
+            float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
+            string sameOrder = Arg(args, "--order", null); // stessa apertura per tutte le civiltà: isola le statistiche dalla strategia
+            var lvl = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : Arg(args, "--level", "media") == "facile" ? AiLevel.Facile : AiLevel.Media;
 
             var all = Civilizations.All;
             var modes = new List<string>();
@@ -187,7 +190,9 @@ namespace VexillumTool
                 {
                     Seed = g.Seed, MapId = g.MapId, CivA = all[g.CivA].Id, CivB = all[g.CivB].Id,
                     BattleMode = g.Mode == "battle", BattleRegiments = regiments,
-                    MaxSeconds = g.Mode == "battle" ? 600f : 0f,
+                    MaxSeconds = g.Mode == "battle" ? 600f : cap, LevelA = lvl, LevelB = lvl,
+                    GenomeA = sameOrder != null ? all[g.CivA].Id + "|" + sameOrder + "|1.00|0|0" : null,
+                    GenomeB = sameOrder != null ? all[g.CivB].Id + "|" + sameOrder + "|1.00|0|0" : null,
                 };
                 g.Result = new SimMatch(st).Run();
                 int d = Interlocked.Increment(ref done);
@@ -310,6 +315,33 @@ namespace VexillumTool
                 Console.Write("Tier finale raggiunto dalle squadre: ");
                 for (int t = 1; t <= GameRules.MaxTier; t++) Console.Write($"T{t} {100.0 * tiers[t] / Math.Max(1, fin):F0}%  ");
                 Console.WriteLine();
+
+                // Durata per civiltà e tecnologie: frequenza e tasso di vittoria di chi le aveva a fine partita
+                Console.WriteLine();
+                Console.WriteLine("Durata media delle partite per civiltà: ");
+                for (int c = 0; c < n; c++)
+                {
+                    double sum = 0; int cnt = 0;
+                    foreach (var g in games) if (g.Mode == mode && (g.CivA == c || g.CivB == c)) { sum += g.Result.Time; cnt++; }
+                    Console.WriteLine($"  {all[c].Id,-12} {sum / Math.Max(1, cnt),6:F0} s");
+                }
+                Console.WriteLine();
+                Console.WriteLine("Tecnologie a fine partita (squadre che l'avevano; vittorie di queste nelle partite decise):");
+                for (int tech = 0; tech < GameRules.TechCount; tech++)
+                {
+                    int have = 0, w = 0, l = 0;
+                    foreach (var g in games)
+                    {
+                        if (g.Mode != mode) continue;
+                        for (int team = 0; team < 2; team++)
+                        {
+                            if (!g.Result.Techs[team, tech]) continue;
+                            have++;
+                            if (g.Result.Winner == team) w++; else if (g.Result.Winner == 1 - team) l++;
+                        }
+                    }
+                    Console.WriteLine($"  {GameRules.TechName(tech),-24} {100.0 * have / Math.Max(1, fin),5:F1}%   vittorie {Pct(w, w + l)}");
+                }
             }
         }
 
@@ -403,7 +435,7 @@ namespace VexillumTool
             var civ = Civilizations.Get(Civilizations.Aldria);
             var fl = civ.Stats(UnitClass.FanteriaLeggera);
             var fp = civ.Stats(UnitClass.FanteriaPesante);
-            check(fl.Speed > fp.Speed && fl.CostFood + fl.CostGold < 0.6f * (fp.CostFood + fp.CostGold), "fanteria leggera: più veloce e molto più economica della pesante");
+            check(fl.Speed > fp.Speed && (fl.CostFood + fl.CostGold) / fl.RegimentSize < 0.9f * (fp.CostFood + fp.CostGold) / fp.RegimentSize, "fanteria leggera: più veloce e più economica della pesante per soldato");
             check(fl.MeleeDamage / fl.MeleeInterval * fl.BuildingFactor > fp.MeleeDamage / fp.MeleeInterval * fp.BuildingFactor, "fanteria leggera: più efficace contro gli edifici per soldato");
             check(civ.Stats(UnitClass.CavalleriaLeggera).Speed > civ.Stats(UnitClass.CavalleriaPesante).Speed && civ.Stats(UnitClass.CavalleriaLeggera).Armor < civ.Stats(UnitClass.CavalleriaPesante).Armor, "cavalleria leggera: più veloce e meno corazzata");
             var ac = civ.Stats(UnitClass.ArcieriACavallo);
@@ -727,11 +759,42 @@ namespace VexillumTool
                     check(qt.Techs[GameRules.TechSergenti] && qt.Techs[GameRules.TechBalistica] && qt.Techs[GameRules.TechRotazione], "tecnologie: completate");
                     check(qt.FoodRate > rate0 + 0.1f, "rotazione delle colture: più cibo (" + rate0.ToString("F2") + " → " + qt.FoodRate.ToString("F2") + " /s)");
                     check(Math.Abs(qm.TrainTimeMul(0, UnitClass.Picchieri) - GameRules.FastTrainMul) < 1e-4f && qm.TrainTimeMul(0, UnitClass.Arcieri) == 1f, "sergenti istruttori: fanteria più rapida, arcieri no");
+                    // Medicina: un reggimento ferito accanto al Municipio si cura solo con la tecnologia
+                    var med = qm.SpawnRegiment(0, UnitClass.FanteriaPesante, qt.CapitalPos + new Vec2(-30f, 0f), new Vec2(1f, 0f));
+                    qm.SetRegimentHpFraction(med, 0.5f);
+                    float h0 = qm.RegimentHp(med);
+                    for (int i = 0; i < 100; i++) qm.Step();
+                    float h1 = qm.RegimentHp(med);
+                    qt.Techs[GameRules.TechMedicina] = true;
+                    for (int i = 0; i < 100; i++) qm.Step();
+                    float h2 = qm.RegimentHp(med);
+                    check(Math.Abs(h1 - h0) < 1f && h2 > h1 * 1.2f, "medicina: cura solo con la tecnologia (" + h0.ToString("F0") + " → " + h1.ToString("F0") + " → " + h2.ToString("F0") + ")");
                     int own = 0;
                     foreach (int ct in new[] { GameRules.TechCaricaGrifone, GameRules.TechCarroccio, GameRules.TechArchiLunghi, GameRules.TechTesoroCorona })
                         if (qm.TryResearchTech(0, ct)) own++;
                     check(own == 1, "castello: solo la tecnologia unica della propria civiltà (" + own + ")");
                 }
+            }
+
+            // Caditoie: la torre colpisce più forte chi le sta addosso
+            {
+                float hurt(bool tech)
+                {
+                    var km = Fresh();
+                    var kt = km.Teams[0];
+                    kt.Wood = 5000f; kt.Gold = 5000f;
+                    var tower = km.TryPlace(0, BuildingKind.Torre, kt.CapitalPos + new Vec2(0f, 70f));
+                    if (tower == null) return -1f;
+                    Complete(tower);
+                    kt.Techs[GameRules.TechCaditoie] = tech;
+                    var foe = km.SpawnRegiment(1, UnitClass.FanteriaPesante, tower.Pos + new Vec2(9f, 0f), new Vec2(-1f, 0f), 20);
+                    foe.Hold = true;
+                    float a0 = km.RegimentHp(foe);
+                    for (int i = 0; i < 60; i++) km.Step();
+                    return a0 - km.RegimentHp(foe);
+                }
+                float without = hurt(false), with = hurt(true);
+                check(without > 0f && with > without * 1.3f, "caditoie: più danno sotto la torre (" + without.ToString("F0") + " → " + with.ToString("F0") + ")");
             }
 
             // Granai: solo le fattorie attorno a un granaio (o al Municipio) producono cibo

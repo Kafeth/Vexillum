@@ -112,7 +112,8 @@ namespace Vexillum.Core
                     {
                         RegimentSize = 180, Health = 70f, MeleeDamage = 9f, MeleeInterval = 1.0f, MeleeRange = 1.5f,
                         Speed = 4.0f, BonusVsCavalry = 1f, RecruitTime = 16f, Armor = 0.05f, BuildingMul = 1.25f,
-                        CostFood = 80f, CostWood = 0f, CostGold = 25f, UpkeepFood = 0.0012f,
+                        // Costo alzato (dicembre 2026): per risorsa rendeva circa 1,7 volte ogni altra classe e decideva le partite
+                        CostFood = 100f, CostWood = 0f, CostGold = 35f, UpkeepFood = 0.0012f,
                     };
                 case UnitClass.Balestrieri:
                     return new UnitStats
@@ -127,7 +128,8 @@ namespace Vexillum.Core
                     {
                         RegimentSize = 100, Health = 100f, MeleeDamage = 12f, MeleeInterval = 1.3f, MeleeRange = 1.8f,
                         Speed = 9.5f, ChargeBonus = 0.6f, BonusVsCavalry = 1f, RecruitTime = 22f, Armor = 0.10f,
-                        CostFood = 120f, CostWood = 0f, CostGold = 60f, UpkeepFood = 0.003f,
+                        // Costi ridotti (dicembre 2026): per risorsa spesa la cavalleria rendeva circa un terzo della fanteria
+                        CostFood = 85f, CostWood = 0f, CostGold = 40f, UpkeepFood = 0.003f,
                     };
                 case UnitClass.ArcieriACavallo:
                     return new UnitStats
@@ -135,7 +137,7 @@ namespace Vexillum.Core
                         RegimentSize = 90, Health = 80f, MeleeDamage = 6f, MeleeInterval = 1.4f, MeleeRange = 1.6f,
                         Speed = 8.5f, BonusVsCavalry = 1f, RecruitTime = 28f, Armor = 0.05f,
                         RangedDamage = 8f, RangedRange = 70f, RangedInterval = 3.0f, Spread = 0.09f,
-                        CostFood = 110f, CostWood = 100f, CostGold = 80f, UpkeepFood = 0.003f,
+                        CostFood = 80f, CostWood = 60f, CostGold = 50f, UpkeepFood = 0.003f,
                     };
                 case UnitClass.Picchieri:
                     return new UnitStats
@@ -157,7 +159,7 @@ namespace Vexillum.Core
                     {
                         RegimentSize = 80, Health = 160f, MeleeDamage = 18f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
                         Speed = 8f, ChargeBonus = 1f, BonusVsCavalry = 1f, RecruitTime = 30f, Armor = 0.30f,
-                        CostFood = 160f, CostWood = 0f, CostGold = 120f, UpkeepFood = 0.004f,
+                        CostFood = 110f, CostWood = 0f, CostGold = 80f, UpkeepFood = 0.004f,
                     };
             }
         }
@@ -274,9 +276,11 @@ namespace Vexillum.Core
                 grifone.Units[i].ChargeBonus *= 1.25f;
                 grifone.Units[i].Speed *= 1.10f;
                 grifone.Units[i].CostGold *= 0.85f;
-                grifone.Units[i].UpkeepFood *= 1.30f;
             }
-            grifone.Units[F].Health *= 0.85f;
+            grifone.Units[F].Health *= 0.95f;
+            grifone.FoodProduction = 1.05f; // vassalli feudali
+            // Cavalleggeri dell'Ordine già al tier 1 (la scuderia si costruisce dal tier 1): la cavalleria del Grifone entra in gioco presto
+            grifone.Units[CL].Tier = 1;
             grifone.Units[S] = Special(UnitClass.CavalleriaPesante, new UnitStats
             {
                 RegimentSize = 60, Health = 260f, MeleeDamage = 26f, MeleeInterval = 1.4f, MeleeRange = 1.8f,
@@ -293,8 +297,12 @@ namespace Vexillum.Core
             Names(comuni, "Milizia cittadina", "Balestrieri comunali", "Cavalleggeri cittadini", "Arcieri a cavallo comunali");
             foreach (int i in new[] { F, P, FL })
             {
-                comuni.Units[i].Health *= 1.20f;
+                // Vita +10% solo a fanteria pesante e picchieri: la milizia leggera si addestra al Municipio dal primo minuto
+                if (i != FL) comuni.Units[i].Health *= 1.10f;
+                // Reggimenti più grandi a parità di costo per soldato (con le unità singole un reggimento più grande non è più uno sconto)
                 comuni.Units[i].RegimentSize = (int)Math.Round(comuni.Units[i].RegimentSize * 1.2f);
+                ScaleCosts(ref comuni.Units[i], 1.2f);
+                comuni.Units[i].RecruitTime *= 1.2f; // stesso tempo per soldato: il vantaggio di addestramento è solo il −10% sotto
             }
             foreach (int i in new[] { C, CL, MA })
             {
@@ -308,7 +316,7 @@ namespace Vexillum.Core
                 CostFood = 220f, CostWood = 40f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             comuni.SpecialDescription = "Fanteria scelta a difesa del carro-stendardo: non arretra.";
-            for (int i = 0; i < UnitClasses.Count; i++) comuni.Units[i].RecruitTime *= 0.8f;
+            for (int i = 0; i < UnitClasses.Count; i++) comuni.Units[i].RecruitTime *= 0.9f;
             comuni.AiComposition = new[] { 0.30f, 0.25f, 0.15f, 0.05f, 0.25f };
 
             // Clan di Selvascura: arcieri.
@@ -323,8 +331,9 @@ namespace Vexillum.Core
                 selva.Units[i].Spread *= 0.7f;
                 selva.Units[i].RegimentSize = (int)Math.Round(selva.Units[i].RegimentSize * 1.25f);
             }
-            selva.Units[F].MeleeDamage *= 0.9f;
-            selva.Units[P].MeleeDamage *= 0.9f;
+            selva.Units[F].MeleeDamage *= 0.95f;
+            selva.Units[P].MeleeDamage *= 0.95f;
+            foreach (int i in new[] { A, BA, MA }) selva.Units[i].RangedDamage *= 1.1f;
             foreach (int i in new[] { C, CL })
                 selva.Units[i].Health *= 0.8f;
             selva.Units[S] = Special(UnitClass.Arcieri, new UnitStats
@@ -349,8 +358,8 @@ namespace Vexillum.Core
                 CostFood = 210f, CostWood = 50f, CostGold = 160f, UpkeepFood = 0.002f,
             });
             aldria.SpecialDescription = "Uomini d'arme con alabarda: buoni contro fanteria e cavalleria.";
-            aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.15f;
-            aldria.UpkeepMultiplier = 0.85f;
+            aldria.FoodProduction = aldria.WoodProduction = aldria.GoldProduction = 1.03f;
+            aldria.UpkeepMultiplier = 0.9f;
             aldria.AiComposition = new[] { 0.25f, 0.20f, 0.20f, 0.15f, 0.20f };
 
             // Composizione dell'IA: l'assedio pesa il 14% (5% arieti, 5% mangani, 4% baliste), il resto si rinormalizza

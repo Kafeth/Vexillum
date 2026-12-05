@@ -134,18 +134,18 @@ Edifici di produzione e ricerca (implementati nel nucleo; ogni classe si addestr
 | Municipio | — | già costruito | fanteria leggera; evoluzione dei tier |
 | Caserma | 1 | 150 legno, 30 s | fanteria leggera, fanteria pesante, picchieri |
 | Tiro con l'arco | 1 | 150 legno, 30 s | arcieri, balestrieri |
-| Scuderia | 2 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo |
+| Scuderia | 1 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo |
 | Laboratorio d'assedio | 2 | 200 legno + 50 oro, 40 s | arieti, mangani, baliste |
 | Fabbro | 2 | — | potenziamenti di attacco e armatura per linea |
 | Università | 3 | 250 legno + 150 oro, 60 s | tecnologie maggiori (elenco sotto) |
 | Castello | 3 | 500 legno + 400 oro | unica fonte dell'**unità unica** della civiltà, oltre alla difesa |
 | Granaio, segheria, miniera, fattoria | 1 | vedi economia | strutture di raccolta |
 
-Tecnologie dell'Università (tier 3 salvo indicazione; una alla volta, ciascuna una volta sola): **Muratura** e **Architettura** (questa dopo la muratura, tier 4), ognuna +10% punti vita agli edifici, anche quelli già costruiti, e −10% danni subiti; **Argano**, cantieri e miglioramenti degli estrattori +20% più veloci; torri su tre livelli, **Torre di guardia** → **Torre fortificata** → **Bastione** (tier 4), per livello +25% punti vita, +30% danno per dardo, +5 m di portata e un dardo in più dal secondo livello; **Balistica**, +15% danno a distanza; **Ingegneria d'assedio**, +25% danno dell'assedio agli edifici. Università, inoltre: **Mura fortificate** (muri +50% punti vita) e **Chimica** (tier 4, dopo la balistica: altro +10% danno a distanza).
+Tecnologie dell'Università (tier 3 salvo indicazione; una alla volta, ciascuna una volta sola): **Muratura** e **Architettura** (questa dopo la muratura, tier 4), ognuna +10% punti vita agli edifici, anche quelli già costruiti, e −10% danni subiti; **Argano**, cantieri e miglioramenti degli estrattori +20% più veloci; torri su tre livelli, **Torre di guardia** → **Torre fortificata** → **Bastione** (tier 4), per livello +25% punti vita, +30% danno per dardo, +5 m di portata e un dardo in più dal secondo livello; **Balistica**, +15% danno a distanza; **Ingegneria d'assedio**, +25% danno dell'assedio agli edifici. Università, inoltre: **Mura fortificate** (muri +50% punti vita), **Chimica** (tier 4, dopo la balistica: altro +10% danno a distanza), **Caditoie** (torri e castelli +50% di danno ai nemici entro 12 m dal bordo, cioè a chi assalta l'edificio) e **Medicina** (i reggimenti fuori combattimento entro 80 m da Municipio, castello, università o edificio di addestramento recuperano l'1,5% dei punti vita al secondo; senza medicina non si guarisce).
 
 Tecnologie degli altri edifici (una ricerca alla volta per tipo di edificio, edifici diversi in parallelo): granaio (anche il Municipio) **Rotazione delle colture** (tier 1) e **Aratro pesante** (tier 2), +20% cibo delle fattorie ciascuna; caserma **Sergenti istruttori** (fanteria −25% tempo di addestramento) e **Marcia forzata** (fanteria +10% velocità); tiro con l'arco **Maestri d'arco** (−25% tempo); scuderia **Stallieri** (−25% tempo) e **Allevamento** (cavalleria +20% punti vita, realizzato come danno subito diviso 1,2). Castello, una tecnologia unica per civiltà: Grifone **Carica del Grifone** (carica +50%), Comuni **Carroccio** (fanteria −15% danni subiti), Selvascura **Archi lunghi** (tiratori a piedi +15% portata), Aldria **Tesoro della Corona** (oro +20%). Tabella completa in UNITS.md.
 
-Ordine di ricerca dell'IA all'Università: ingegneria, balistica, muratura, torre di guardia, argano, torre fortificata, architettura, chimica, mura fortificate, bastione; le tecnologie degli altri edifici le ricerca dal tier 2, quando legno e oro superano costo e riserva di almeno 300 e 200 (con soglie più basse le partite si allungavano: mediana da circa 1.200 a 1.700 s su 16 prove).
+Ordine di ricerca dell'IA all'Università: ingegneria, balistica, muratura, torre di guardia, argano, torre fortificata, architettura, chimica, medicina, caditoie, mura fortificate, bastione; le tecnologie degli altri edifici le ricerca dal tier 2, quando legno e oro superano costo e riserva di almeno 300 e 200 (con soglie più basse le partite si allungavano: mediana da circa 1.200 a 1.700 s su 16 prove).
 
 Assunzione: il Municipio addestra solo fanteria leggera, così una squadra può sempre ricostruire un esercito minimo. L'IA costruisce l'edificio della classe che vuole addestrare quando manca (vicino al Municipio, rispettando tier e costo) e, nel frattempo, addestra le classi che può già produrre; Media e Difficile costruiscono l'Università al tier 3 quando legno e oro sono in avanzo e ricercano nell'ordine Ingegneria, Balistica, Architettura. Facile non costruisce castelli, quindi non schiera l'unità unica.
 
@@ -158,7 +158,7 @@ Le frecce sono proiettili balistici simulati: partono verso un punto, cadono con
 | Fanteria | 1 | 200 | 100 | 12 | 1,2 | 1,6 | 3,2 | 120 / 0 / 60 |
 | Arcieri | 1 | 150 | 70 | 9 | 3,0 | 90 | 3,2 | 90 / 90 / 0 |
 | Picchieri | 2 | 200 | 90 | 10 | 1,4 | 2,6 | 2,8 | 110 / 40 / 30 |
-| Cavalleria | 3 | 80 | 160 | 18 | 1,4 | 1,8 | 8,0 | 160 / 0 / 120 |
+| Cavalleria | 3 | 80 | 160 | 18 | 1,4 | 1,8 | 8,0 | 110 / 0 / 80 |
 
 Nessun esercito iniziale: tutti partono da zero, con il solo Municipio e due fattorie, e i reggimenti si addestrano mano a mano. La battaglia campale (eserciti già schierati) resta una modalità di prova per il bilanciamento.
 
@@ -190,16 +190,17 @@ Ogni civiltà ha le quattro classi base con nomi e modificatori propri e un'unit
 
 Ordine cavalleresco feudale: pochi, costosi, decisivi.
 - Cavalleria: danno di carica +25%, velocità +10%, costo in oro −15%.
-- Fanteria: vita −15%.
-- I cavalli pesano sul cibo: mantenimento della cavalleria +30%.
+- Fanteria pesante: vita −5%.
+- Vassalli feudali: produzione di cibo +5%.
+- Cavalleggeri dell'Ordine già al tier 1 (la scuderia si costruisce dal tier 1 per tutti, ma le altre civiltà hanno la cavalleria leggera al tier 2).
 - **Cavalieri corazzati** (tier 4): 60 cavalieri, vita 260, danno 26, carica +160%, velocità 7,6. Costo 220 cibo / 200 oro.
-- Gioco tipico: schermo leggero di fanteria, colpi di maglio con la cavalleria sui fianchi e sulle retrovie. La specialità arriva al tier 3: fase iniziale più debole, da tenere d'occhio nel bilanciamento.
+- Gioco tipico: schermo leggero di fanteria, colpi di maglio con la cavalleria sui fianchi e sulle retrovie. Senza cavalleria al tier 1 il Grifone vinceva il 12% delle partite: per questo i cavalleggeri arrivano subito.
 
 ### 7.2 Lega dei Liberi Comuni (fanteria)
 
 Città libere che armano le proprie milizie.
-- Fanteria e picchieri: vita +20%, reggimenti +20% soldati.
-- Tempo di reclutamento −20%.
+- Fanteria pesante e picchieri: vita +10%. Fanteria leggera, pesante e picchieri: reggimenti +20% soldati, con lo stesso costo e lo stesso tempo per soldato.
+- Tempo di addestramento −10%.
 - Cavalleria: danno −20%, costo +20%.
 - **Guardia del Carroccio** (tier 4): 240 fanti scelti, vita 140, danno 15, +30% contro cavalleria. Costo 220 cibo / 40 legno / 160 oro.
 - Gioco tipico: linee profonde e compatte che avanzano giacimento per giacimento e non si rompono.
@@ -207,9 +208,10 @@ Città libere che armano le proprie milizie.
 ### 7.3 Clan di Selvascura (arcieri)
 
 Clan delle foreste, cacciatori e arcieri.
-- Arcieri: portata +25%, cadenza +15%, dispersione −30%, reggimenti +25% soldati.
+- Arcieri: portata +25%, cadenza +15%, dispersione −30%, reggimenti +25% soldati allo stesso costo (ogni arciere costa e si addestra il 20% in meno).
+- Tiratori (arcieri, balestrieri, arcieri a cavallo): danno a distanza +10%.
 - Produzione di legname +20%.
-- Fanteria e picchieri: danno −10%. Cavalleria: vita −20%.
+- Fanteria e picchieri: danno −5%. Cavalleria: vita −20%.
 - **Veterani dell'arco** (tier 4): 180 arcieri, danno 13, gittata 125 m, cadenza 2,4 s, dispersione minima. Costo 200 cibo / 180 legno / 40 oro.
 - Gioco tipico: logorare a distanza, cedere terreno, colpire chi insegue.
 
@@ -217,7 +219,7 @@ Clan delle foreste, cacciatori e arcieri.
 
 Regno centralizzato, nessuna punta ma nessun buco.
 - Nessun modificatore di classe.
-- Produzione di tutte le risorse +15%, mantenimento −15%.
+- Produzione di tutte le risorse +3%, mantenimento −10%.
 - **Compagnia d'arme** (tier 4): 200 uomini d'arme con alabarda, vita 135, danno 15, +80% contro cavalleria. Costo 210 cibo / 50 legno / 160 oro.
 - Gioco tipico: economia più ampia, eserciti misti, adattamento all'avversario.
 
@@ -301,6 +303,9 @@ dotnet VexillumTool.dll balance --mode both --games 30 --map all --save-dir anom
 - Ogni coppia di civiltà (compresi gli specchi) si gioca su ogni seme a lati scambiati, per eliminare il vantaggio di posizione.
 - Il rapporto riporta tassi di vittoria con intervallo di confidenza al 95%, vantaggio di lato, durata, pareggi per tempo e l'efficienza per classe (danno per reggimento, perdite, danno per 100 risorse).
 - Le partite con esiti estremi o in stallo vengono rigiocate e salvate in replay per guardarle nel visualizzatore.
+- Opzioni della modalità partita: `--cap S` (limite di tempo, predefinito 6000 s: oltre è pareggio), `--level facile|media|difficile`, `--order "F2 R8x4 …"` (stessa apertura per tutte le civiltà, per separare le statistiche delle civiltà dalla qualità delle strategie apprese), `--csv`. Il rapporto riporta anche la durata per civiltà e, per ogni tecnologia, quante squadre l'avevano a fine partita e quanto hanno vinto.
+- Il seme (`Seed`) entra nel generatore a hash della simulazione: fino a dicembre 2026 non entrava, e partite con semi diversi erano identiche (i tornei "a 3 semi" erano la stessa partita ripetuta tre volte).
+- **Taratura di dicembre 2026** (IA Media contro Media, 6 mappe, ogni coppia a lati scambiati, 288 partite per prova, limite 6000 s). Partenza: Grifone 12%, Selvascura 40%, Aldria 74%, Comuni 74% di vittorie nelle partite decise. Cause trovate, in ordine di peso: (1) con l'addestramento a unità singole un reggimento più grande vuol dire unità più economiche e più rapide da addestrare, quindi i reggimenti +20% dei Comuni erano uno sconto del 17% e un'accelerazione del 33%; (2) le strategie apprese non erano alla pari: con la stessa apertura per tutti i Comuni erano anzi i più deboli (39%), quindi la ricerca evolutiva ora prova anche le aperture campioni delle altre civiltà ("migranti"); (3) la fanteria leggera rendeva per risorsa circa 1,7 volte ogni altra classe e la cavalleria circa un terzo della fanteria, quindi una civiltà che spende in cavalleria (Grifone) perdeva comunque; (4) il seme non cambiava la partita. Correzioni: costo e tempo per soldato indipendenti dalla dimensione del reggimento (Comuni); Comuni con vita +10% solo a fanteria pesante e picchieri e addestramento −10%; Aldria produzione +3% e mantenimento −10%; Selvascura tiratori +10% di danno; Grifone cavalleggeri e scuderia al tier 1, cibo +5%, senza mantenimento extra dei cavalli, fanteria pesante −5% di vita; cavalleria leggera 85/0/40, pesante 110/0/80, arcieri a cavallo 80/60/50; fanteria leggera 100/0/35; turni dell'IA alternati tra le squadre. Esito: Grifone 45%, Selvascura 46%, Aldria 51%, Comuni 59% (intervalli al 95% di circa ±10 punti, tutti compatibili con il 50% tranne il margine superiore dei Comuni); vantaggio di lato 47,5%; durata media 2.309 s; pareggi per tempo 11,5% (erano 4% all'inizio: con civiltà alla pari e difese tardive più forti le partite al tier 4 si chiudono meno). Le strategie in archivio sono state apprese prima degli ultimi due ritocchi ai costi.
 - **Limite noto**: i due codici non sono lo stesso codice. Se si cambia una regola in uno, va cambiata nell'altro; il passo fisso del simulatore (0,1 s contro il passo dei fotogrammi) e il generatore casuale a hash danno differenze statistiche piccole ma non nulle. La soluzione definitiva è far chiamare al gioco lo stesso `Core/Sim`.
 
 ## 12. Roadmap

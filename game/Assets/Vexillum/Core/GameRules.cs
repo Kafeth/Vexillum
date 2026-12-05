@@ -267,11 +267,16 @@ namespace Vexillum.Core
         }
 
         // ───────── Università: tecnologie maggiori (una alla volta, una volta sola) ─────────
-        public const int TechCount = 21;
+        public const int TechCount = 23;
         public const int TechArchitettura = 0, TechBalistica = 1, TechIngegneria = 2, TechMuratura = 3, TechArgano = 4,
             TechTorreGuardia = 5, TechTorreFortificata = 6, TechBastione = 7, TechMuraFortificate = 8, TechChimica = 9,
             TechRotazione = 10, TechAratro = 11, TechSergenti = 12, TechMaestriArco = 13, TechStallieri = 14, TechAllevamento = 15,
-            TechMarciaForzata = 16, TechCaricaGrifone = 17, TechCarroccio = 18, TechArchiLunghi = 19, TechTesoroCorona = 20;
+            TechMarciaForzata = 16, TechCaricaGrifone = 17, TechCarroccio = 18, TechArchiLunghi = 19, TechTesoroCorona = 20,
+            TechCaditoie = 21, TechMedicina = 22;
+        /// <summary>Caditoie: torri e castelli +50% di danno ai nemici sotto le mura (entro raggio + 12 m).</summary>
+        public const float MurderHolesMul = 1.5f, MurderHolesReach = 12f;
+        /// <summary>Medicina: i reggimenti fuori combattimento vicino a un proprio edificio maggiore recuperano l'1,5% dei punti vita al secondo.</summary>
+        public const float MedicineRate = 0.015f, MedicineReach = 80f;
         /// <summary>Mura fortificate: muri +50% punti vita.</summary>
         public const float FortifiedWallHp = 0.5f;
         /// <summary>Chimica: +10% al danno a distanza (si somma alla balistica).</summary>
@@ -323,6 +328,8 @@ namespace Vexillum.Core
                 case TechCarroccio: return "carroccio";
                 case TechArchiLunghi: return "archi lunghi";
                 case TechTesoroCorona: return "tesoro della Corona";
+                case TechCaditoie: return "caditoie";
+                case TechMedicina: return "medicina";
                 default: return "ingegneria d'assedio";
             }
         }
@@ -348,6 +355,8 @@ namespace Vexillum.Core
                 case TechAllevamento: wood = 200f; gold = 200f; seconds = 50f; break;
                 case TechMarciaForzata: wood = 200f; gold = 200f; seconds = 50f; break;
                 case TechCaricaGrifone: case TechCarroccio: case TechArchiLunghi: case TechTesoroCorona: wood = 300f; gold = 400f; seconds = 60f; break;
+                case TechCaditoie: wood = 200f; gold = 200f; seconds = 50f; break;
+                case TechMedicina: wood = 150f; gold = 250f; seconds = 50f; break;
                 default: wood = 300f; gold = 300f; seconds = 75f; break;
             }
         }
@@ -427,6 +436,8 @@ namespace Vexillum.Core
                 case TechCarroccio: return "solo Comuni: la fanteria subisce −15% di danni";
                 case TechArchiLunghi: return "solo Selvascura: tiratori +15% di portata";
                 case TechTesoroCorona: return "solo Aldria: oro +20%";
+                case TechCaditoie: return "torri e castelli +50% di danno ai nemici sotto le mura (entro 12 m dal bordo)";
+                case TechMedicina: return "reggimenti fuori combattimento entro 80 m da Municipio, castello, università o edificio di addestramento: +1,5% punti vita al secondo";
                 case TechTorreFortificata: return "torri livello 2: +50% punti vita, +60% danno, +10 m, 4 dardi";
                 default: return "torri livello 3: +75% punti vita, +90% danno, +15 m, 5 dardi";
             }
@@ -439,7 +450,6 @@ namespace Vexillum.Core
             {
                 case BuildingKind.Muro:
                 case BuildingKind.Fabbro:
-                case BuildingKind.Scuderia:
                 case BuildingKind.LaboratorioAssedio: return 2;
                 case BuildingKind.Castello:
                 case BuildingKind.Universita: return 3;

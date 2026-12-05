@@ -282,6 +282,48 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>Diagnostica: punti vita totali dei soldati vivi di un reggimento.</summary>
+        public float RegimentHp(SimRegiment r)
+        {
+            float sum = 0f;
+            for (int i = 0; i < _n; i++) if (_reg[i] == r && _hp[i] > 0f) sum += _hp[i];
+            return sum;
+        }
+
+        /// <summary>Per i test: porta i soldati vivi di un reggimento a una frazione dei punti vita massimi.</summary>
+        public void SetRegimentHpFraction(SimRegiment r, float frac)
+        {
+            for (int i = 0; i < _n; i++) if (_reg[i] == r && _hp[i] > 0f) _hp[i] = r.St.Health * frac;
+        }
+
+        void MedicineUpdate(float step)
+        {
+            if (!Teams[0].Techs[GameRules.TechMedicina] && !Teams[1].Techs[GameRules.TechMedicina]) return;
+            bool any = false;
+            float reach2 = GameRules.MedicineReach * GameRules.MedicineReach;
+            foreach (var r in Regiments)
+            {
+                r.Healing = false;
+                if (r.Alive <= 0 || !Teams[r.Team].Techs[GameRules.TechMedicina]) continue;
+                if (r.Mode == RegimentMode.Combattimento || r.EnemyDistance < 40f) continue;
+                foreach (var b in Buildings)
+                {
+                    if (b.Team != r.Team || b.Destroyed || !b.Complete) continue;
+                    if (!GameRules.IsTrainingBuilding(b.Kind) && b.Kind != BuildingKind.Universita) continue;
+                    float dx = b.Pos.X - r.Centroid.X, dy = b.Pos.Y - r.Centroid.Y;
+                    if (dx * dx + dy * dy <= reach2) { r.Healing = true; any = true; break; }
+                }
+            }
+            if (!any) return;
+            for (int i = 0; i < _n; i++)
+            {
+                var r = _reg[i];
+                if (!r.Healing || _hp[i] <= 0f) continue;
+                float max = r.St.Health;
+                if (_hp[i] < max) _hp[i] = Math.Min(max, _hp[i] + max * GameRules.MedicineRate * step);
+            }
+        }
+
         /// <summary>true se un edificio di quel tipo sta già ricercando una tecnologia.</summary>
         public bool IsResearchingAt(int team, BuildingKind kind)
         {
@@ -363,6 +405,9 @@ namespace Vexillum.Core.Sim
                     if (Settings.RecordEvents) Events.Add(ReplayEvent.BuildingCompleted(Time, b.Id, (byte)b.Team, (byte)b.Kind));
                 }
             }
+
+            // Medicina: i reggimenti fuori combattimento vicino a un edificio maggiore si curano
+            MedicineUpdate(step);
 
             // Miglioramenti degli estrattori: avanzano se l'edificio è servito
             foreach (var b in Buildings)
@@ -660,7 +705,7 @@ namespace Vexillum.Core.Sim
                 int k = _n++;
                 _px[k] = from.X; _py[k] = from.Y;
                 _hp[k] = st.Health;
-                _cd[k] = Hash.Range(_nextSoldierId, 2u, 0f, st.MeleeInterval);
+                _cd[k] = Hash.Range(_salt ^ _nextSoldierId, 2u, 0f, st.MeleeInterval);
                 _run[k] = 0f;
                 _slot[k] = reg.FormationSize;
                 _lastVolley[k] = 0;

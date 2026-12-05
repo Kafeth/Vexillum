@@ -134,8 +134,11 @@ namespace Vexillum.Core.Sim
             for (int i = 0; i < 2; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
             if (Over) return;
 
-            for (int t = 0; t < 2; t++)
+            // Ordine alternato tra le squadre: chi decide per primo nello stesso passo vince le contese (giacimenti, posti)
+            int firstTeam = (int)(StepCount & 1);
+            for (int turn = 0; turn < 2; turn++)
             {
+                int t = firstTeam ^ turn;
                 var td = Teams[t];
                 if (td.Eliminated) continue;
                 if (_aiTimers[t] < _ai[t].Tick) continue;
@@ -923,7 +926,9 @@ namespace Vexillum.Core.Sim
             if (_aiSaving[team]) return;
 
 
-            if (td.Tier >= GameRules.BuildingTier(BuildingKind.Castello) && castles < ai.CastleMax && td.Wood >= 500f + reserve && td.Gold >= 400f + reserve)
+            // Al tier dell'unità unica il primo castello ha la precedenza: è l'unico edificio che la addestra
+            float castleReserve = castles == 0 && td.Tier >= td.Civ.Stats(UnitClass.Speciale).Tier ? 0f : reserve;
+            if (td.Tier >= GameRules.BuildingTier(BuildingKind.Castello) && castles < ai.CastleMax && td.Wood >= 500f + castleReserve && td.Gold >= 400f + castleReserve)
             {
                 if (PlaceNear(team, BuildingKind.Castello, td.CapitalPos + toEnemy * 70f, 0f, 40f, toEnemy) != null) return;
             }
@@ -1145,7 +1150,7 @@ namespace Vexillum.Core.Sim
         /// (non il Castello, che segue le fortificazioni) e restituisce false.
         /// </summary>
         static readonly int[] AiTechOrder = { GameRules.TechIngegneria, GameRules.TechBalistica, GameRules.TechMuratura, GameRules.TechTorreGuardia,
-            GameRules.TechArgano, GameRules.TechTorreFortificata, GameRules.TechArchitettura, GameRules.TechChimica, GameRules.TechMuraFortificate, GameRules.TechBastione };
+            GameRules.TechArgano, GameRules.TechTorreFortificata, GameRules.TechArchitettura, GameRules.TechChimica, GameRules.TechMedicina, GameRules.TechCaditoie, GameRules.TechMuraFortificate, GameRules.TechBastione };
         /// <summary>Tecnologie degli altri edifici, ricercate in parallelo quando le scorte lo permettono.</summary>
         static readonly int[] AiBuildingTechs = { GameRules.TechRotazione, GameRules.TechSergenti, GameRules.TechMaestriArco, GameRules.TechAllevamento,
             GameRules.TechAratro, GameRules.TechStallieri, GameRules.TechMarciaForzata,

@@ -27,20 +27,22 @@ La **carica** della cavalleria aggiunge un bonus al primo colpo dopo una corsa: 
 
 *Specialità: Cavalleria.* Ordine cavalleresco feudale: pochi, costosi, decisivi.
 
+Economia: cibo ×1.05.
+
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Scudieri | 2 | 200 | 85 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
+| Scudieri | 2 | 200 | 95 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
 | Lancieri feudali | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
 | Arcieri feudali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cavalieri del Grifone | 3 | 80 | 160 | 18 / 1.4 | — | 8.8 m/s | 160 / 0 / 102 | 30 s | 0.0156 |
+| Cavalieri del Grifone | 3 | 80 | 160 | 18 / 1.4 | — | 8.8 m/s | 110 / 0 / 68 | 30 s | 0.012 |
 | Cavalieri corazzati | 4 | 60 | 260 | 26 / 1.4 | — | 7.6 m/s | 220 / 0 / 200 | 40 s | 0.018 |
 | Arieti dell'Ordine | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
 | Mangani dell'Ordine | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
 | Baliste dell'Ordine | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Fanti di scorta | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
+| Fanti di scorta | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
 | Balestrieri del Grifone | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleggeri dell'Ordine | 2 | 100 | 100 | 12 / 1.3 | — | 10.45 m/s | 120 / 0 / 51 | 22 s | 0.0117 |
-| Arcieri a cavallo dell'Ordine | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 9.35 m/s | 110 / 100 / 68 | 28 s | 0.0117 |
+| Cavalleggeri dell'Ordine | 1 | 100 | 100 | 12 / 1.3 | — | 10.45 m/s | 85 / 0 / 34 | 22 s | 0.009 |
+| Arcieri a cavallo dell'Ordine | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 9.35 m/s | 80 / 60 / 43 | 28 s | 0.009 |
 
 Schede:
 
@@ -54,7 +56,7 @@ Schede:
 - **Baliste dell'Ordine** (tier 3): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 27 danni/s; perforante (ignora 50% di corazza); ×5 contro le armi d'assedio nemiche (colpo singolo preciso); potenza a distanza teorica 100 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Fanti di scorta** (tier 1): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 1620 danni/s; corazza 5%; ×1 contro gli edifici.
 - **Balestrieri del Grifone** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 427 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
-- **Cavalleggeri dell'Ordine** (tier 2): comportamento da cavalleria pesante; carica +75% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
+- **Cavalleggeri dell'Ordine** (tier 1): comportamento da cavalleria pesante; carica +75% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
 - **Arcieri a cavallo dell'Ordine** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 386 danni/s; corazza 5%; potenza a distanza teorica 240 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 
 ## Lega dei Liberi Comuni
@@ -63,18 +65,18 @@ Schede:
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Fanti della Lega | 2 | 240 | 120 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 16 s | 0.0045 |
-| Picchieri comunali | 2 | 240 | 108 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 16 s | 0.0045 |
-| Arcieri comunali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 18 s | 0.0045 |
-| Cavalieri cittadini | 3 | 80 | 160 | 14.4 / 1.4 | — | 8 m/s | 192 / 0 / 144 | 24 s | 0.012 |
-| Guardia del Carroccio | 4 | 240 | 140 | 15 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 32 s | 0.006 |
-| Arieti comunali | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 22 s | 0.012 |
-| Mangani comunali | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 27 s | 0.012 |
-| Baliste comunali | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 24 s | 0.012 |
-| Milizia cittadina | 1 | 216 | 84 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 13 s | 0.0036 |
-| Balestrieri comunali | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 19 s | 0.0045 |
-| Cavalleggeri cittadini | 2 | 100 | 100 | 9.6 / 1.3 | — | 9.5 m/s | 144 / 0 / 72 | 18 s | 0.009 |
-| Arcieri a cavallo comunali | 3 | 90 | 80 | 4.8 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 132 / 120 / 96 | 22 s | 0.009 |
+| Fanti della Lega | 2 | 240 | 110 | 12 / 1.2 | — | 3.2 m/s | 144 / 0 / 72 | 22 s | 0.0045 |
+| Picchieri comunali | 2 | 240 | 99 | 10 / 1.4 | — | 2.8 m/s | 132 / 48 / 36 | 22 s | 0.0045 |
+| Arcieri comunali | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 20 s | 0.0045 |
+| Cavalieri cittadini | 3 | 80 | 160 | 14.4 / 1.4 | — | 8 m/s | 132 / 0 / 96 | 27 s | 0.012 |
+| Guardia del Carroccio | 4 | 240 | 140 | 15 / 1.2 | — | 3 m/s | 220 / 40 / 160 | 36 s | 0.006 |
+| Arieti comunali | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 25 s | 0.012 |
+| Mangani comunali | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 31 s | 0.012 |
+| Baliste comunali | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 27 s | 0.012 |
+| Milizia cittadina | 1 | 216 | 70 | 9 / 1 | — | 4 m/s | 120 / 0 / 42 | 17 s | 0.0036 |
+| Balestrieri comunali | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 22 s | 0.0045 |
+| Cavalleggeri cittadini | 2 | 100 | 100 | 9.6 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 20 s | 0.009 |
+| Arcieri a cavallo comunali | 3 | 90 | 80 | 4.8 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 25 s | 0.009 |
 
 Schede:
 
@@ -99,54 +101,54 @@ Economia: legno ×1.2.
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
-| Guerrieri del clan | 2 | 200 | 100 | 10.8 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
-| Lance di frassino | 2 | 200 | 90 | 9 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
-| Arcieri lunghi | 1 | 188 | 70 | 5 / 1.4 | 9 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cacciatori a cavallo | 3 | 80 | 128 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.012 |
+| Guerrieri del clan | 2 | 200 | 100 | 11.4 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
+| Lance di frassino | 2 | 200 | 90 | 9.5 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
+| Arcieri lunghi | 1 | 188 | 70 | 5 / 1.4 | 9.9 a 113 m / 2.61 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
+| Cacciatori a cavallo | 3 | 80 | 128 | 18 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.012 |
 | Veterani dell'arco | 4 | 180 | 85 | 8 / 1.4 | 13 a 125 m / 2.4 | 3.4 m/s | 200 / 180 / 40 | 40 s | 0.006 |
 | Arieti del clan | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
 | Mangani del clan | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
 | Baliste del clan | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Esploratori del clan | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
-| Balestrieri del clan | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleggeri del clan | 2 | 100 | 80 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.009 |
-| Arcieri a cavallo del clan | 3 | 112 | 80 | 6 / 1.4 | 8 a 88 m / 2.61 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.009 |
+| Esploratori del clan | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
+| Balestrieri del clan | 2 | 120 | 80 | 5 / 1.4 | 17.6 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
+| Cavalleggeri del clan | 2 | 100 | 80 | 12 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.009 |
+| Arcieri a cavallo del clan | 3 | 112 | 80 | 6 / 1.4 | 8.8 a 88 m / 2.61 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.009 |
 
 Schede:
 
-- **Guerrieri del clan** (tier 2): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 1800 danni/s; corazza 30%.
-- **Lance di frassino** (tier 2): comportamento da picchieri; ×2 contro la cavalleria; potenza di mischia teorica del reggimento 1286 danni/s; corazza 15%.
-- **Arcieri lunghi** (tier 1): comportamento da arcieri; potenza di mischia teorica del reggimento 671 danni/s; potenza a distanza teorica 649 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Guerrieri del clan** (tier 2): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 1900 danni/s; corazza 30%.
+- **Lance di frassino** (tier 2): comportamento da picchieri; ×2 contro la cavalleria; potenza di mischia teorica del reggimento 1357 danni/s; corazza 15%.
+- **Arcieri lunghi** (tier 1): comportamento da arcieri; potenza di mischia teorica del reggimento 671 danni/s; potenza a distanza teorica 713 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cacciatori a cavallo** (tier 3): comportamento da cavalleria pesante; carica +100% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 1029 danni/s; corazza 30%.
 - **Veterani dell'arco** (tier 4): comportamento da arcieri; potenza di mischia teorica del reggimento 1029 danni/s; corazza 5%; potenza a distanza teorica 975 danni/s a bersaglio centrato (le frecce si disperdono con la distanza). Arcieri veterani: gittata e precisione superiori a ogni altro tiratore.
 - **Arieti del clan** (tier 2): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 120 danni/s; corazza 30%; ×8 contro gli edifici; solo ×0.3 contro i soldati.
 - **Mangani del clan** (tier 3): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 53 danni/s; perforante (ignora 40% di corazza); ×5 contro gli edifici; danno ad area (raggio 7 m); potenza a distanza teorica 133 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Baliste del clan** (tier 3): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 27 danni/s; perforante (ignora 50% di corazza); ×5 contro le armi d'assedio nemiche (colpo singolo preciso); potenza a distanza teorica 100 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Esploratori del clan** (tier 1): comportamento da fanteria pesante; potenza di mischia teorica del reggimento 1620 danni/s; corazza 5%; ×1 contro gli edifici.
-- **Balestrieri del clan** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 427 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Balestrieri del clan** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 469 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cavalleggeri del clan** (tier 2): comportamento da cavalleria pesante; carica +60% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
-- **Arcieri a cavallo del clan** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 480 danni/s; corazza 5%; potenza a distanza teorica 343 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Arcieri a cavallo del clan** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 480 danni/s; corazza 5%; potenza a distanza teorica 378 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 
 ## Corona di Aldria
 
 *Specialità: Polivalente.* Regno centralizzato, nessuna punta ma nessun buco.
 
-Economia: cibo ×1.15; legno ×1.15; oro ×1.15; mantenimento ×0.85.
+Economia: cibo ×1.03; legno ×1.03; oro ×1.03; mantenimento ×0.9.
 
 | Unità | Tier | Soldati | Vita | Mischia (danno / s) | Gittata (danno / s) | Velocità | Costo (cibo / legno / oro) | Addestr. | Mant. |
 |---|---|---|---|---|---|---|---|---|---|
 | Fanteria regia | 2 | 200 | 100 | 12 / 1.2 | — | 3.2 m/s | 120 / 0 / 60 | 20 s | 0.0045 |
 | Picchieri regi | 2 | 200 | 90 | 10 / 1.4 | — | 2.8 m/s | 110 / 40 / 30 | 20 s | 0.0045 |
 | Arcieri regi | 1 | 150 | 70 | 5 / 1.4 | 9 a 90 m / 3 | 3.2 m/s | 90 / 90 / 0 | 22 s | 0.0045 |
-| Cavalleria regia | 3 | 80 | 160 | 18 / 1.4 | — | 8 m/s | 160 / 0 / 120 | 30 s | 0.012 |
+| Cavalleria regia | 3 | 80 | 160 | 18 / 1.4 | — | 8 m/s | 110 / 0 / 80 | 30 s | 0.012 |
 | Compagnia d'arme | 4 | 200 | 135 | 15 / 1.3 | — | 3.1 m/s | 210 / 50 / 160 | 40 s | 0.006 |
 | Arieti regi | 2 | 12 | 220 | 22 / 2.2 | — | 2.4 m/s | 100 / 180 / 60 | 28 s | 0.012 |
 | Mangani regi | 3 | 20 | 80 | 4 / 1.5 | 60 a 150 m / 9 | 1.9 m/s | 120 / 220 / 140 | 34 s | 0.012 |
 | Baliste regi | 3 | 10 | 90 | 4 / 1.5 | 40 a 130 m / 4 | 2.2 m/s | 80 / 200 / 100 | 30 s | 0.012 |
-| Fanteria leggera regia | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 80 / 0 / 25 | 16 s | 0.0036 |
+| Fanteria leggera regia | 1 | 180 | 70 | 9 / 1 | — | 4 m/s | 100 / 0 / 35 | 16 s | 0.0036 |
 | Balestrieri regi | 2 | 120 | 80 | 5 / 1.4 | 16 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0045 |
-| Cavalleria leggera regia | 2 | 100 | 100 | 12 / 1.3 | — | 9.5 m/s | 120 / 0 / 60 | 22 s | 0.009 |
-| Arcieri a cavallo regi | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 110 / 100 / 80 | 28 s | 0.009 |
+| Cavalleria leggera regia | 2 | 100 | 100 | 12 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.009 |
+| Arcieri a cavallo regi | 3 | 90 | 80 | 6 / 1.4 | 8 a 70 m / 3 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.009 |
 
 Schede:
 
@@ -187,7 +189,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | fabbro | 2500 | 150 legno + 50 oro (tier 2) | 30 s | sblocca i potenziamenti di attacco e armatura (uno per giocatore) |
 | caserma | 3000 | 150 legno | 30 s | addestra fanteria leggera, fanteria pesante e picchieri (una unità alla volta, con coda e autoproduzione) |
 | tiro con l'arco | 3000 | 150 legno | 30 s | addestra arcieri e balestrieri |
-| scuderia | 3000 | 175 legno + 25 oro (tier 2) | 35 s | addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo |
+| scuderia | 3000 | 175 legno + 25 oro | 35 s | addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo |
 | laboratorio d'assedio | 3000 | 200 legno + 50 oro (tier 2) | 40 s | costruisce arieti, mangani e baliste |
 | università | 3500 | 250 legno + 150 oro (tier 3) | 60 s | ricerca le tecnologie maggiori (una alla volta, ciascuna una volta sola) |
 | granaio | 2500 | 120 legno | 50 s | centro del cibo: serve fino a 6 fattorie entro 55 m (massimo 5 granai) |
@@ -221,6 +223,8 @@ Una ricerca alla volta per tipo di edificio; edifici diversi ricercano in parall
 | carroccio | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Comuni: la fanteria subisce −15% di danni |
 | archi lunghi | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Selvascura: tiratori +15% di portata |
 | tesoro della Corona | castello | 300 legno + 400 oro | 60 s | tier 3 | solo Aldria: oro +20% |
+| caditoie | università | 200 legno + 200 oro | 50 s | tier 3 | torri e castelli +50% di danno ai nemici sotto le mura (entro 12 m dal bordo) |
+| medicina | università | 150 legno + 250 oro | 50 s | tier 3 | reggimenti fuori combattimento entro 80 m da Municipio, castello, università o edificio di addestramento: +1,5% punti vita al secondo |
 
 ## Potenziamenti del fabbro
 
