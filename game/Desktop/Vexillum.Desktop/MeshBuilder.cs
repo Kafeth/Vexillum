@@ -166,6 +166,24 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Disco piatto scuro semitrasparente a terra: ombra morbida sotto la figura.</summary>
+        /// <summary>Aggiunge triangoli non indicizzati di un modello esterno (.vxm). Alfa 250 = colore di squadra, con R come luminosità.</summary>
+        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team)
+        {
+            for (int i = 0; i + 2 < p.Length; i += 3)
+            {
+                int k = _pos.Count;
+                for (int j = 0; j < 3; j++)
+                {
+                    var col = c[i + j];
+                    if (col.A == 250) { float f = col.R / 255f; col = new Color((int)(team.R * f), (int)(team.G * f), (int)(team.B * f), 255); }
+                    _pos.Add(Vector3.Transform(p[i + j], _x));
+                    _nor.Add(Vector3.Normalize(Vector3.TransformNormal(n[i + j], _x)));
+                    _col.Add(col);
+                }
+                _idx.Add((ushort)k); _idx.Add((ushort)(k + 1)); _idx.Add((ushort)(k + 2));
+            }
+        }
+
         public void BlobShadow(float cx, float cz, float rx, float rz, int alpha = 60)
         {
             var c = new Color(0, 0, 0, alpha);

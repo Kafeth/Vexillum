@@ -84,6 +84,96 @@ void main()
     finalColor = vec4(c, fragColor.a*colDiffuse.a);
 }";
 
+        // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
+
+        sealed class Vxm { public Vector3[] P, N; public Color[] C; }
+        static readonly Dictionary<string, Vxm> _vxm = new Dictionary<string, Vxm>();
+        static bool _useBlender = Environment.GetEnvironmentVariable("VEXILLUM_PROCEDURAL") != "1";
+
+        static Vxm LoadVxm(string name)
+        {
+            if (!_useBlender) return null;
+            if (_vxm.TryGetValue(name, out var v)) return v;
+            v = null;
+            try
+            {
+                using (var st = typeof(Models).Assembly.GetManifestResourceStream("models/" + name + ".vxm"))
+                {
+                    if (st != null)
+                    {
+                        using (var r = new System.IO.BinaryReader(st))
+                        {
+                            if (r.ReadByte() == (byte)'V' && r.ReadByte() == (byte)'X' && r.ReadByte() == (byte)'M' && r.ReadByte() == (byte)'1')
+                            {
+                                int n = r.ReadInt32();
+                                v = new Vxm { P = new Vector3[n], N = new Vector3[n], C = new Color[n] };
+                                for (int i = 0; i < n; i++)
+                                {
+                                    v.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                    v.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                    v.C[i] = new Color((int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { v = null; }
+            _vxm[name] = v;
+            return v;
+        }
+
+        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team); }
+
+        /// <summary>Unità disegnata con Blender; null se il modello manca (si usa quello procedurale).</summary>
+        static Mesh? BuildUnitBlender(UnitClass cls, Color team, bool specialCav)
+        {
+            string name = specialCav ? "unit_SpecialeCav" : "unit_" + cls;
+            var m = LoadVxm(name);
+            if (m == null) return null;
+            var b = new MeshBuilder();
+            float[] scales; float spread = 1.5f; float[] yaws = { 0f, -0.12f, 0.12f };
+            switch (cls)
+            {
+                case UnitClass.FanteriaPesante: scales = new[] { 1.1f, 1.1f, 1.1f }; break;
+                case UnitClass.Picchieri: scales = new[] { 1.05f, 1.05f, 1.05f }; break;
+                case UnitClass.Speciale: scales = new[] { 1.25f, 1.2f, 1.2f }; spread = 1.7f; break;
+                case UnitClass.FanteriaLeggera: case UnitClass.Arcieri: case UnitClass.Balestrieri: scales = new[] { 1f, 1f, 1f }; break;
+                default: scales = null; break;
+            }
+            if (scales != null && !specialCav)
+            {
+                b.BlobShadow(0, 0, cls == UnitClass.Speciale ? 3.2f : 3.0f, cls == UnitClass.Speciale ? 2.8f : 2.6f);
+                float[] xs = { 0f, -spread, spread }, zs = { 0.9f, -0.8f, -0.8f };
+                for (int i = 0; i < 3; i++)
+                {
+                    b.Push(); b.Translate(xs[i], 0f, zs[i]); b.RotateY(yaws[i]); b.Scale(scales[i]);
+                    Add(b, m, team);
+                    b.Pop();
+                }
+                return b.Build();
+            }
+            switch (cls)
+            {
+                case UnitClass.Ariete: b.BlobShadow(0, 0, 3.8f, 6.5f, 100); break;
+                case UnitClass.Mangano: b.BlobShadow(0, 0, 4.2f, 5.0f, 100); break;
+                case UnitClass.Balista: b.BlobShadow(0, 0, 3.4f, 4.0f, 100); break;
+                case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: b.BlobShadow(0, 0, 2.6f, 3.8f); break;
+                default: b.BlobShadow(0, 0, 3.0f, 4.2f); break;
+            }
+            Add(b, m, team);
+            return b.Build();
+        }
+
+        static Mesh? BuildBuildingBlender(BuildingKind k, Color team)
+        {
+            var m = LoadVxm("bld_" + k);
+            if (m == null) return null;
+            var b = new MeshBuilder();
+            Add(b, m, team);
+            return b.Build();
+        }
+
         public static unsafe void Init()
         {
             Material = Raylib.LoadMaterialDefault();
@@ -104,12 +194,18 @@ void main()
             for (int t = 0; t < 2; t++)
             {
                 var team = Session.TeamColors[t];
-                for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnit((UnitClass)c, team, false);
-                _units[UnitClasses.Count, t] = BuildUnit(UnitClass.Speciale, team, true);
-                for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuilding((BuildingKind)k, team);
-                _banner[t] = BuildBanner(team);
+                for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
+                _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
+                for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
+                var bm = LoadVxm("banner");
+                if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
             }
-            for (int i = 0; i < 4; i++) { _forest[i] = BuildForest(i); _ore[i] = BuildOre(i); }
+            for (int i = 0; i < 4; i++)
+            {
+                var fm = LoadVxm("forest_" + i); var om = LoadVxm("ore_" + i);
+                if (fm != null) { var fb = new MeshBuilder(); Add(fb, fm, Color.White); _forest[i] = fb.Build(); } else _forest[i] = BuildForest(i);
+                if (om != null) { var ob = new MeshBuilder(); Add(ob, om, Color.White); _ore[i] = ob.Build(); } else _ore[i] = BuildOre(i);
+            }
             _farmField = BuildFarmField();
             _scaffold = BuildScaffold();
             var ab = new MeshBuilder(); ab.Box(0, 0, 0, 0.18f, 0.18f, 5.5f, new Color(236, 230, 205, 255)); _arrow = ab.Build();

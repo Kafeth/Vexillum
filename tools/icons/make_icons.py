@@ -16,6 +16,7 @@ from mathutils import Vector
 
 PI = math.pi
 TEAM = BLUE
+GAME = False  # esportazione per il gioco: busti nel colore di squadra
 CREST = (0.82, 0.22, 0.18)
 
 
@@ -73,15 +74,16 @@ def bow(c=(0, 0, 0), s=1.0, rot=(0, 0, 0), col=WOOD, arrow=False):
 
 def person(x=0, y=0, z0=0, body=TEAM, legs=DWOOD, skin=SKIN, scale=1.0, leg_h=0.75, torso_col=None, torso_h=0.8, head=True, legcol=None):
     """Omino stilizzato che guarda +Y. Restituisce (oggetti, quota_testa)."""
+    tc = BLUE if GAME else (torso_col or body)
     with Rec() as r:
         lc = legcol or legs
         for sx in (-0.18, 0.18):
             cyl((sx, 0, leg_h / 2), 0.15, leg_h, lc, 12)
         zt = leg_h + torso_h / 2
-        cyl((0, 0, zt), 0.36, torso_h, torso_col or body, 18)
-        sphere((0, 0, leg_h + torso_h), 0.36, torso_col or body, (1, 1, 0.35))
+        cyl((0, 0, zt), 0.36, torso_h, tc, 18)
+        sphere((0, 0, leg_h + torso_h), 0.36, tc, (1, 1, 0.35))
         for sx in (-0.38, 0.38):
-            beam((sx * 1.0, 0, leg_h + torso_h - 0.08), (sx * 1.3, 0.08, leg_h + 0.12), 0.22, torso_col or body)
+            beam((sx * 1.0, 0, leg_h + torso_h - 0.08), (sx * 1.3, 0.08, leg_h + 0.12), 0.22, tc)
             sphere((sx * 1.3, 0.08, leg_h + 0.06), 0.13, skin)
         if head:
             sphere((0, 0, leg_h + torso_h + 0.34), 0.32, skin)
@@ -161,7 +163,7 @@ def u_balestrieri():
 
 def u_fanteria_leggera():
     person(body=RED, torso_col=(0.62, 0.45, 0.3), legs=DWOOD, legcol=(0.35, 0.3, 0.28))
-    sphere((0, 0, 1.92), 0.37, RED, (1, 1, 0.78))
+    sphere((0, 0, 1.92), 0.37, BLUE if GAME else RED, (1, 1, 0.78))
     round_shield((0.6, 0.35, 1.3), 0.5, TEAM, rot=(PI / 2 - 0.2, 0, 0.3))
     sword((-0.55, 0.3, 1.1), 0.75, rot=(0.7, 0, 0.1))
 
@@ -181,7 +183,7 @@ def u_cavalleria_leggera():
     horse((0.62, 0.45, 0.3))
     z = 1.75
     person(0, -0.1, z, body=RED, legs=DWOOD, torso_col=(0.6, 0.45, 0.3), leg_h=0.45, torso_h=0.8)
-    sphere((0, -0.1, z + 1.62), 0.37, RED, (1, 1, 0.78))
+    sphere((0, -0.1, z + 1.62), 0.37, BLUE if GAME else RED, (1, 1, 0.78))
     beam((-0.5, -0.6, z + 0.6), (-0.1, 1.2, z + 1.9), 0.06, WOOD)
     cone((-0.08, 1.28, z + 2.05), 0.09, 0.4, STEEL, 12, rot=(-0.4, 0, 0), rough=0.3, metal=0.8)
     round_shield((0.6, 0.0, z + 0.85), 0.42, TEAM, rot=(PI / 2 - 0.1, 0, 0.3))
@@ -205,6 +207,16 @@ def u_speciale():
     sword((-0.9, 0.2, 1.0), 0.8, rot=(0.3, 0, -0.3))
 
 
+def u_speciale_cav():
+    horse((0.93, 0.91, 0.88), barding=GOLD)
+    z = 1.75
+    person(0, -0.1, z, body=GOLD, legs=DSTEEL, torso_col=GOLD, leg_h=0.45, torso_h=0.8, legcol=DSTEEL)
+    helmet((0, -0.1, z + 1.62), GOLD, TEAM)
+    kite_shield((0.62, 0.15, z + 0.9), 0.65, TEAM, rot=(0, 0, 0.2))
+    beam((-0.55, -1.3, z + 0.5), (-0.4, 2.6, z + 1.0), 0.09, WOOD)
+    cone((-0.4, 2.7, z + 1.04), 0.13, 0.5, STEEL, 12, rot=(-PI / 2 + 0.12, 0, 0), rough=0.3, metal=0.8)
+
+
 def u_ariete():
     cyl((0.85, 0.9, 0.42), 0.42, 0.18, DWOOD, 18, rot=(0, PI / 2, 0))
     cyl((-0.85, 0.9, 0.42), 0.42, 0.18, DWOOD, 18, rot=(0, PI / 2, 0))
@@ -214,7 +226,7 @@ def u_ariete():
     for sx in (-0.75, 0.75):
         for sy in (-1.3, 1.3):
             box((sx, sy, 1.35), (0.15, 0.15, 1.5), WOOD, 0.02)
-    prism_gable((0, 0, 2.05), 1.7, 3.2, 0.75, (0.55, 0.28, 0.2), over=0.15)
+    prism_gable((0, 0, 2.05), 1.7, 3.2, 0.75, BLUE if GAME else (0.55, 0.28, 0.2), over=0.15)
     cyl((0, 0.2, 1.1), 0.27, 4.1, DWOOD, 16, rot=(PI / 2, 0, 0))
     sphere((0, 2.3, 1.1), 0.34, DSTEEL, (1, 1.3, 1), 0.35, 0.85)
     cone((0, 2.55, 1.1), 0.26, 0.5, STEEL, 14, rot=(-PI / 2, 0, 0), rough=0.35, metal=0.8)
@@ -230,7 +242,7 @@ def u_mangano():
         beam((sx, 0.7, 0.25), (sx * 0.12, 0, 2.7), 0.2, WOOD)
     beam((-0.9, 0, 2.7), (0.9, 0, 2.7), 0.2, DWOOD)
     beam((0, -1.9, 0.95), (0, 1.7, 3.9), 0.2, WOOD)
-    box((0, -1.9, 0.75), (0.95, 0.85, 0.95), DSTEEL, 0.05, rough=0.4, metal=0.5)
+    box((0, -1.9, 0.75), (0.95, 0.85, 0.95), BLUE if GAME else DSTEEL, 0.05, rough=0.4, metal=0.5)
     beam((0, 1.7, 3.9), (0, 2.4, 1.9), 0.05, LEATHER)
     sphere((0, 2.4, 1.75), 0.3, STONE, rough=0.9)
     for sx in (-1.0, 1.0):
@@ -251,7 +263,9 @@ def u_balista():
     beam((-1.7, 0.7, 1.45), (0, -0.7, 1.45), 0.05, WHITE)
     beam((0, -0.7, 1.58), (0, 2.1, 1.58), 0.1, DWOOD)
     cone((0, 2.35, 1.58), 0.14, 0.55, STEEL, 12, rot=(-PI / 2, 0, 0), rough=0.3, metal=0.8)
-    box((0, -0.7, 1.58), (0.03, 0.3, 0.3), RED, 0)
+    box((0, -0.7, 1.58), (0.03, 0.3, 0.3), BLUE if GAME else RED, 0)
+    if GAME:
+        box((0, -0.2, 0.9), (1.5, 1.4, 0.25), BLUE, 0.03)
 
 
 UNITS = {
@@ -296,7 +310,7 @@ def tower_body(c, w, h, col=STONE, cap=None):
 def b_municipio():
     box((0, 0, 0.18), (6.0, 5.0, 0.36), DSTONE, 0.05)
     box((0, 0, 1.5), (4.8, 3.6, 2.3), PLASTER, 0.05, rough=0.85)
-    prism_gable((0, 0, 2.65), 4.8, 3.6, 1.4, (0.62, 0.22, 0.18), over=0.35)
+    prism_gable((0, 0, 2.65), 4.8, 3.6, 1.4, BLUE_D if GAME else (0.62, 0.22, 0.18), over=0.35)
     tower_body((-1.4, -1.6, 0.36), 1.6, 4.0)
     cone((-1.4, -1.6, 5.55), 1.25, 1.7, TEAM, 20)
     flagpole((-1.4, -1.6, 7.0), 1.4, TEAM, 1.3)
@@ -400,7 +414,7 @@ def b_fabbro():
 
 def b_caserma():
     box((0, 0, 0.1), (6.4, 5.6, 0.2), DSTONE, 0.03)
-    house((0, -0.2, 0.2), 5.2, 3.4, 1.9, PLASTER, (0.62, 0.22, 0.18), 1.4, 0.35)
+    house((0, -0.2, 0.2), 5.2, 3.4, 1.9, PLASTER, BLUE_D if GAME else (0.62, 0.22, 0.18), 1.4, 0.35)
     box((0, 1.53, 1.0), (1.2, 0.1, 1.6), DWOOD, 0.05)
     flagpole((-2.3, 1.6, 0.2), 3.6, TEAM, 1.0)
     for i in range(3):
@@ -808,4 +822,5 @@ def main():
         print("ok", name, flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

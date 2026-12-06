@@ -6,6 +6,8 @@ import bmesh
 from mathutils import Vector, Euler
 
 _mats = {}
+# Livello di dettaglio: per le icone alto, per i modelli di gioco basso (poligoni contati, niente smussi).
+SEG, RING, MAXV, BEVEL = 24, 14, 64, True
 BLUE = (0.16, 0.36, 0.86)
 BLUE_D = (0.09, 0.2, 0.55)
 RED = (0.82, 0.22, 0.18)
@@ -49,7 +51,7 @@ def _fin(o, col, bevel=0.0, smooth=True, rough=0.55, metal=0.0):
     if smooth:
         for p in o.data.polygons:
             p.use_smooth = True
-    if bevel > 0:
+    if bevel > 0 and BEVEL:
         md = o.modifiers.new("b", "BEVEL")
         md.width = bevel
         md.segments = 2
@@ -70,6 +72,7 @@ def box(c, s, col, bevel=0.03, rot=(0, 0, 0), rough=0.6, metal=0.0):
 
 
 def cyl(c, r, h, col, verts=24, rot=(0, 0, 0), r2=None, bevel=0.0, rough=0.55, metal=0.0, smooth=True):
+    verts = min(verts, MAXV)
     if r2 is None:
         bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=c, rotation=rot)
     else:
@@ -82,7 +85,7 @@ def cone(c, r, h, col, verts=24, rot=(0, 0, 0), rough=0.55, metal=0.0):
 
 
 def sphere(c, r, col, scale=(1, 1, 1), rough=0.5, metal=0.0):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=r, location=c)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=SEG, ring_count=RING, radius=r, location=c)
     o = bpy.context.active_object
     o.scale = scale
     bpy.ops.object.transform_apply(scale=True)
@@ -93,6 +96,7 @@ def beam(a, b, th, col, verts=10, rough=0.6, metal=0.0):
     a = Vector(a); b = Vector(b)
     d = b - a
     mid = (a + b) / 2
+    verts = min(verts, MAXV)
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=th / 2, depth=d.length, location=mid)
     o = bpy.context.active_object
     o.rotation_euler = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()

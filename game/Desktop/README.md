@@ -31,6 +31,10 @@ Dal menu: mappa, civiltà, avversario e livello dell'IA, battaglia campale o par
 
 La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con un'icona (tutte le icone sono modelli 3D disegnati con Blender, in `Assets/icons/*.png`, generati da `tools/icons/make_icons.py` — `pip install bpy numpy`, poi `python tools/icons/make_icons.py game/Desktop/Vexillum.Desktop/Assets/icons [filtro]`; se un PNG manca il gioco ripiega su un disegno vettoriale); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
 
+## Modelli 3D
+
+Unità, edifici, alberi, giacimenti e stendardo sono modelli disegnati con Blender: `tools/icons/make_icons.py` (icone) ed `export_models.py` (modelli di gioco, pochi poligoni, in `Assets/models/*.vxm`, formato descritto nello script). I materiali blu dei modelli diventano il colore della squadra. Per rigenerarli: `pip install bpy numpy`, poi `python tools/icons/export_models.py game/Desktop/Vexillum.Desktop/Assets/models [filtro]`. Se un file manca, il gioco ripiega sui modelli costruiti da primitive (`Models.cs`); con `VEXILLUM_PROCEDURAL=1` si forzano questi ultimi.
+
 ## Multigiocatore (due giocatori, link Cloudflare)
 
 Dal menu: **Multigiocatore**.
