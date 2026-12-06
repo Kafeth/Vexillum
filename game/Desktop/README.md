@@ -29,11 +29,11 @@ Dal menu: mappa, civiltà, avversario e livello dell'IA, battaglia campale o par
 | Addestramento, ricerca, formazioni, commercio | pannello dell'edificio o del reggimento selezionato (in basso a sinistra, come negli RTS classici) |
 | Altro | Spazio centra sulla selezione (o sul Municipio), Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu, F1 aiuto |
 
-La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con una sigla (Fa = Fattoria, FL = fanteria leggera, …); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
+La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con un'icona (unità ed edifici sono il rendering dei loro modelli 3D, gli ordini sono simboli disegnati); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
 
 ## Opzioni da riga di comando (prove e screenshot)
 
-`--map --civ --enemy --ai --seed --battle --spectate --play --no-replay --speed --size LxA`, e per gli screenshot senza finestra visibile (Xvfb): `--shot FILE --shot-time SECONDI --center battle|X,Z --zoom Z --yaw R --pitch R --demo`. `--gallery` mostra tutti i modelli di unità ed edifici in fila al centro della mappa.
+`--map --civ --enemy --ai --seed --battle --spectate --play --no-replay --speed --size LxA`, e per gli screenshot senza finestra visibile (Xvfb): `--shot FILE --shot-time SECONDI --center battle|X,Z --zoom Z --yaw R --pitch R --demo`. `--gallery` mostra tutti i modelli di unità ed edifici in fila al centro della mappa, `--icons` la tavola di tutte le icone.
 
 ## Prove
 

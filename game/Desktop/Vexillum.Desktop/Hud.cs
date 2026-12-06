@@ -165,7 +165,7 @@ namespace Vexillum.Desktop
                 string status = locked ? "Richiede il tier " + tier + " (" + GameRules.TierName(tier) + ")" : !afford ? "Risorse insufficienti" : "Clic: scegli, poi clic sul terreno per posare (Maiusc: continua)";
                 string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro\n" + BuildingBlurb(k) + "\n" + status;
                 var rect = new Rectangle(r.X + 4 + (i % cols) * (IS + IG), r.Y + 4 + (i / cols) * (IS + IG), IS, IS);
-                if (Ui.Icon(rect, BuildingGlyph(k), !locked && afford || selected, tip, null, selected))
+                if (Ui.Icon(rect, "@bld:" + k, !locked && afford || selected, tip, null, selected))
                     controls.PlaceKind = selected ? -1 : (int)k;
             }
         }
@@ -227,7 +227,7 @@ namespace Vexillum.Desktop
             var r = Ui.Panel(new Rectangle(sw - 6 - pw - 0f, sh - msize - 14 - (IS + 10), pw, IS + 10));
             float x = r.X + 4, y = r.Y + 5;
             string atip = "Raggruppa da solo\nLe reclute addestrate si uniscono da sole in un reggimento quando sono abbastanza.\nStato: " + (td.AutoGroup ? "attivo" : "spento") + " (clic per cambiare)";
-            if (Ui.Icon(new Rectangle(x, y, IS, IS), "Ra", true, atip, null, td.AutoGroup, td.AutoGroup ? "sì" : "no"))
+            if (Ui.Icon(new Rectangle(x, y, IS, IS), "@group", true, atip, null, td.AutoGroup, td.AutoGroup ? "sì" : "no"))
                 session.Issue(GameCommand.AutoGroup(Session.PlayerTeam, !td.AutoGroup));
             x += IS + IG;
             foreach (int c in lines)
@@ -235,7 +235,7 @@ namespace Vexillum.Desktop
                 var st = td.Civ.Stats((UnitClass)c);
                 int cnt = td.Forming[c].Alive;
                 string tip = "Reclute: " + td.Civ.UnitName((UnitClass)c) + "\n" + cnt + " in attesa (reggimento intero: " + st.RegimentSize + ")\nClic: forma un reggimento con le unità in attesa";
-                if (Ui.Icon(new Rectangle(x, y, IS, IS), WorldView.ClassTag((UnitClass)c), cnt >= GameRules.MinGroupFor(st), tip, null, false, cnt + "/" + st.RegimentSize))
+                if (Ui.Icon(new Rectangle(x, y, IS, IS), "@unit:" + (UnitClass)c, cnt >= GameRules.MinGroupFor(st), tip, null, false, cnt + "/" + st.RegimentSize))
                     session.Issue(GameCommand.Group(Session.PlayerTeam, (UnitClass)c, 0));
                 x += IS + IG;
             }
@@ -329,11 +329,11 @@ namespace Vexillum.Desktop
             }
             y += 2;
             int i = 0;
-            if (Icn(Sq(box, i++, 8, y), "H", true, "Tieni la posizione (H)\nIl reggimento tiene la posizione e vi torna dopo un combattimento.", null, first != null && first.Hold)) session.Issue(GameCommand.Hold(Session.PlayerTeam, own));
-            if (Icn(Sq(box, i++, 8, y), "X", true, "Fermati (X)\nAnnulla l'ordine di movimento.")) session.Issue(GameCommand.Stop(Session.PlayerTeam, own));
-            if (own.Length > 1 && Icn(Sq(box, i, 8, y), "M", true, "Unisci (M)\nUnisce reggimenti vicini della stessa classe.")) session.Issue(GameCommand.Merge(Session.PlayerTeam, own));
+            if (Icn(Sq(box, i++, 8, y), "@hold", true, "Tieni la posizione (H)\nIl reggimento tiene la posizione e vi torna dopo un combattimento.", null, first != null && first.Hold)) session.Issue(GameCommand.Hold(Session.PlayerTeam, own));
+            if (Icn(Sq(box, i++, 8, y), "@stop", true, "Fermati (X)\nAnnulla l'ordine di movimento.")) session.Issue(GameCommand.Stop(Session.PlayerTeam, own));
+            if (own.Length > 1 && Icn(Sq(box, i, 8, y), "@merge", true, "Unisci (M)\nUnisce reggimenti vicini della stessa classe.")) session.Issue(GameCommand.Merge(Session.PlayerTeam, own));
             i++;
-            string[] fg = { "Li", "Co", "Qu", "Cu", "Sp" };
+            string[] fg = { "@fmt:linea", "@fmt:colonna", "@fmt:quadrato", "@fmt:cuneo", "@fmt:sparso" };
             for (int k = 0; k <= (int)FormationKind.Sparso; k++)
             {
                 var kind = (FormationKind)k;
@@ -395,14 +395,14 @@ namespace Vexillum.Desktop
                 GameRules.ExtractorUpgrade(b.Level + 1, out float wood, out float gold, out _);
                 bool ok = td.Tier >= b.Level + 1 && td.Wood >= wood && td.Gold >= gold;
                 string tip = "Migliora al livello " + (b.Level + 1) + "\n" + Ui.Cost(0, wood, gold) + (td.Tier < b.Level + 1 ? " · serve il tier " + (b.Level + 1) : "") + "\nResa ×" + GameRules.ExtractorYield(b.Level + 1).ToString("0.#") + ": più legno o oro al secondo.";
-                if (Icn(Nx(box), "Lv" + (b.Level + 1), ok, tip)) session.Issue(GameCommand.UpgradeExtractor(Session.PlayerTeam, b.Id));
+                if (Icn(Nx(box), "@upg", ok, tip, null, false, "Lv" + (b.Level + 1))) session.Issue(GameCommand.UpgradeExtractor(Session.PlayerTeam, b.Id));
             }
             if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxExtractorLevel) i++;
-            if (td.HasRally && Icn(Nx(box), "R-", true, "Togli il punto di raduno\nLe nuove unità resteranno presso l'edificio.")) session.Issue(GameCommand.Rally(Session.PlayerTeam, td.Rally, false));
+            if (td.HasRally && Icn(Nx(box), "@rallyoff", true, "Togli il punto di raduno\nLe nuove unità resteranno presso l'edificio.")) session.Issue(GameCommand.Rally(Session.PlayerTeam, td.Rally, false));
             if (td.HasRally) i++;
             if (b.Kind != BuildingKind.Municipio)
             {
-                if (Icn(Nx(box), "Dm", true, "Demolisci (Canc)\nRimborso del 75% se il cantiere non è finito.")) _confirmDemolish = b.Id;
+                if (Icn(Nx(box), "@demolish", true, "Demolisci (Canc)\nRimborso del 75% se il cantiere non è finito.")) _confirmDemolish = b.Id;
                 i++;
             }
             if (_fn > 0) y += ((_fn + 7) / 8) * (IS + IG) + 2;
@@ -424,7 +424,7 @@ namespace Vexillum.Desktop
                 bool locked = st.Tier > td.Tier;
                 string time = (GameRules.UnitTrainTime(st) * match.TrainTimeMul(b.Team, cls)).ToString("0") + " s";
                 string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nClic: 1 unità · Maiusc+clic: un reggimento (" + st.RegimentSize + " unità)";
-                if (Icn(Nx(box), WorldView.ClassTag(cls), !locked, tip, null, b.Training == c))
+                if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c))
                 {
                     int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? st.RegimentSize : 1;
                     session.Issue(GameCommand.Train(Session.PlayerTeam, b.Id, cls, n));
@@ -434,9 +434,9 @@ namespace Vexillum.Desktop
             bool queued = b.TrainQueue.Count > 0 || b.Training >= 0;
             string auto = b.AutoClass >= 0 ? td.Civ.UnitName((UnitClass)b.AutoClass) : "spenta";
             int i = 0;
-            if (Icn(Nx(box), "-1", queued, "Annulla 1\nToglie l'ultima unità dalla coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, 1));
-            if (Icn(Nx(box), "x", queued, "Svuota la coda\nAnnulla tutto l'addestramento in corso e in coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, b.TrainQueue.Count + 1));
-            if (Icn(Nx(box), "Au", true, "Autoproduzione: " + auto + "\nAddestra di continuo la classe scelta. Clic per passare alla successiva.", null, b.AutoClass >= 0, b.AutoClass >= 0 ? WorldView.ClassTag((UnitClass)b.AutoClass) : null))
+            if (Icn(Nx(box), "@undo", queued, "Annulla 1\nToglie l'ultima unità dalla coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, 1));
+            if (Icn(Nx(box), "@clear", queued, "Svuota la coda\nAnnulla tutto l'addestramento in corso e in coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, b.TrainQueue.Count + 1));
+            if (Icn(Nx(box), "@auto", true, "Autoproduzione: " + auto + "\nAddestra di continuo la classe scelta. Clic per passare alla successiva.", null, b.AutoClass >= 0, b.AutoClass >= 0 ? WorldView.ClassTag((UnitClass)b.AutoClass) : null))
             {
                 int next = -1;
                 for (int k = 1; k <= UnitClasses.Count; k++)
@@ -465,13 +465,13 @@ namespace Vexillum.Desktop
                 GameRules.TierUpgrade(td.Tier + 1, out float f, out float wd, out float g, out float s);
                 bool ok = td.Food >= f && td.Wood >= wd && td.Gold >= g;
                 string tip = "Evolvi a " + GameRules.TierName(td.Tier + 1) + "\n" + Ui.Cost(f, wd, g) + " · " + s.ToString("0") + " s\nSblocca nuove unità ed edifici.";
-                if (Icn(Nx(box), "T" + (td.Tier + 1), ok, tip)) session.Issue(GameCommand.UpgradeTier(Session.PlayerTeam));
+                if (Icn(Nx(box), "@tier", ok, tip, null, false, "T" + (td.Tier + 1))) session.Issue(GameCommand.UpgradeTier(Session.PlayerTeam));
                 i++;
             }
             if (td.Tier >= GameRules.TradeTier)
             {
                 string[] res = { "cibo", "legno", "oro" };
-                string[] code = { "C", "L", "O" };
+                string[] code = { "f", "l", "o" };
                 for (int from = 0; from < 3; from++)
                     for (int to = 0; to < 3; to++)
                     {
@@ -479,7 +479,7 @@ namespace Vexillum.Desktop
                         bool ok = td.GetRes(from) >= GameRules.TradeLot;
                         float q = match.TradeQuote(Session.PlayerTeam, from, to);
                         string tip = "Commercio: " + res[from] + " → " + res[to] + "\nScambia un lotto di " + GameRules.TradeLot.ToString("0") + " " + res[from] + " e ottieni " + q.ToString("0") + " " + res[to] + ".\nIl prezzo si muove con gli scambi e poi si riassesta.";
-                        if (Icn(Nx(box), code[from] + "→" + code[to], ok, tip)) session.Issue(GameCommand.Trade(Session.PlayerTeam, from, to));
+                        if (Icn(Nx(box), "@trade:" + code[from] + ":" + code[to], ok, tip)) session.Issue(GameCommand.Trade(Session.PlayerTeam, from, to));
                         i++;
                     }
             }
@@ -497,11 +497,11 @@ namespace Vexillum.Desktop
             {
                 int to = td.Upgrade[line] + 1;
                 string nm = Ui.Cap(GameRules.UpgradeName(line));
-                if (to > GameRules.MaxUpgradeLevel) { Icn(Nx(box), Ui.Glyph(nm), false, nm + "\nLivello massimo raggiunto.", null, false, "max"); continue; }
+                if (to > GameRules.MaxUpgradeLevel) { Icn(Nx(box), "@up:" + line, false, nm + "\nLivello massimo raggiunto.", null, false, "max"); continue; }
                 GameRules.UpgradeCost(to, out float wd, out float g, out float s);
                 bool ok = td.Tier >= to + 1 && td.Wood >= wd && td.Gold >= g;
                 string tip = nm + " " + to + "\n" + Ui.Cost(0, wd, g) + " · " + s.ToString("0") + " s" + (td.Tier < to + 1 ? " · richiede il tier " + (to + 1) : "") + "\nMigliora tutto l'esercito di questa linea.";
-                if (Icn(Nx(box), Ui.Glyph(nm), ok, tip, null, false, to.ToString())) session.Issue(GameCommand.Research(Session.PlayerTeam, line));
+                if (Icn(Nx(box), "@up:" + line, ok, tip, null, false, to.ToString())) session.Issue(GameCommand.Research(Session.PlayerTeam, line));
             }
             return y;
         }
@@ -521,7 +521,7 @@ namespace Vexillum.Desktop
                 var rect = Nx(box);
                 if (td.TechRunning[t])
                 {
-                    Icn(rect, Ui.Glyph(nm), false, nm + "\nIn ricerca: " + td.TechLeft[t].ToString("0") + " s\n" + GameRules.TechEffect(t), null, true, td.TechLeft[t].ToString("0") + "s");
+                    Icn(rect, "@tech:" + nm, false, nm + "\nIn ricerca: " + td.TechLeft[t].ToString("0") + " s\n" + GameRules.TechEffect(t), null, true, td.TechLeft[t].ToString("0") + "s");
                 }
                 else
                 {
@@ -530,7 +530,7 @@ namespace Vexillum.Desktop
                     bool ok = td.Tier >= GameRules.TechTier(t) && (req < 0 || td.Techs[req]) && !match.IsResearchingAt(Session.PlayerTeam, where) && td.Wood >= wd && td.Gold >= g;
                     string need = td.Tier < GameRules.TechTier(t) ? "\nRichiede il tier " + GameRules.TechTier(t) : req >= 0 && !td.Techs[req] ? "\nRichiede: " + Ui.Cap(GameRules.TechName(req)) : "";
                     string tip = nm + "\n" + Ui.Cost(0, wd, g) + " · " + s.ToString("0") + " s\n" + GameRules.TechEffect(t) + need;
-                    if (Icn(rect, Ui.Glyph(nm), ok, tip)) session.Issue(GameCommand.ResearchTech(Session.PlayerTeam, t));
+                    if (Icn(rect, "@tech:" + nm, ok, tip)) session.Issue(GameCommand.ResearchTech(Session.PlayerTeam, t));
                 }
                 shown++;
             }

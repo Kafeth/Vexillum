@@ -58,6 +58,7 @@ namespace Vexillum.Desktop
             Raylib.SetExitKey(KeyboardKey.Null);
             Ui.LoadFont();
             Models.Init();
+            Icons.Init();
 
             var session = new Session();
             var view = new WorldView();
@@ -103,6 +104,7 @@ namespace Vexillum.Desktop
             if (Arg(args, "--speed", null) != null) session.Speed = float.Parse(Arg(args, "--speed", "1"), CultureInfo.InvariantCulture);
 
             int shotFrames = 0;
+            bool iconSheet = false;
             double shotTime = double.Parse(Arg(args, "--shot-time", "0"), CultureInfo.InvariantCulture);
             var demo = Flag(args, "--demo") ? new Demo(session, controls, view, hud) : null;
             if (shot != null && session.Match != null)
@@ -126,6 +128,7 @@ namespace Vexillum.Desktop
                 string pitchArg = Arg(args, "--pitch", null);
                 if (pitchArg != null) view.Pitch = float.Parse(pitchArg, CultureInfo.InvariantCulture);
                 view.Gallery = Flag(args, "--gallery");
+                iconSheet = Flag(args, "--icons");
                 view.ClampCamera();
             }
 
@@ -150,6 +153,7 @@ namespace Vexillum.Desktop
                     session.Update(dt);
                     view.Draw(session, controls);
                     var exit = hud.Draw(session, view, controls);
+                    if (iconSheet) Icons.Sheet(200, 60);
                     if (exit == HudExit.ToMenu) EndMatch();
                     else if (exit == HudExit.Quit) quit = true;
                 }
