@@ -16,7 +16,7 @@ namespace Vexillum.Desktop
     /// </summary>
     public static class Program
     {
-        enum State { Menu, Match }
+        enum State { Menu, Online, Match }
 
         static string Arg(string[] a, string name, string def)
         {
@@ -45,6 +45,7 @@ namespace Vexillum.Desktop
 
         static int Run(string[] args)
         {
+            if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"));
             int width = 1280, height = 720;
             string size = Arg(args, "--size", null);
             if (size != null) { var p = size.Split('x'); width = int.Parse(p[0]); height = int.Parse(p[1]); }
@@ -65,6 +66,7 @@ namespace Vexillum.Desktop
             var controls = new Controls();
             var hud = new Hud();
             var menu = new Menu();
+            var online = new OnlineMenu();
             var state = State.Menu;
             bool quit = false;
             controls.OpenMenu = () => hud.MenuOpen = true;
@@ -89,7 +91,7 @@ namespace Vexillum.Desktop
             }
 
             // Avvio diretto da riga di comando (prove e spettatore)
-            bool direct = Flag(args, "--spectate") || Flag(args, "--play") || shot != null;
+            bool direct = Flag(args, "--spectate") || Flag(args, "--play") || shot != null || Flag(args, "--host") || Arg(args, "--join", null) != null;
             var cfgArgs = menu.Config;
             var civs = Arg(args, "--civ", null); if (civs != null) cfgArgs.PlayerCiv = civs;
             var enemy = Arg(args, "--enemy", null); if (enemy != null) cfgArgs.EnemyCiv = enemy;
@@ -99,8 +101,15 @@ namespace Vexillum.Desktop
             cfgArgs.BattleMode = Flag(args, "--battle");
             if (Flag(args, "--no-replay") || shot != null) cfgArgs.RecordReplay = false;
             cfgArgs.HumanPlays = !Flag(args, "--spectate");
+            string joinLink = Arg(args, "--join", null);
+            bool hostDirect = Flag(args, "--host");
+            if (hostDirect) { online.AutoHost(cfgArgs.MapId, cfgArgs.PlayerCiv, cfgArgs.BattleMode, cfgArgs.Seed, !Flag(args, "--no-tunnel")); state = State.Online; }
+            if (joinLink != null) { online.AutoJoin(joinLink, cfgArgs.PlayerCiv); state = State.Online; }
+            string netShot = Arg(args, "--net-shot", null);
+            double netShotTime = double.Parse(Arg(args, "--net-shot-time", "20"), CultureInfo.InvariantCulture);
+            int netShotFrames = 0;
             if (direct) menu.SetFrom(cfgArgs);
-            if (direct) { StartMatch(cfgArgs); }
+            if (direct && !hostDirect && joinLink == null) { StartMatch(cfgArgs); }
             if (Arg(args, "--speed", null) != null) session.Speed = float.Parse(Arg(args, "--speed", "1"), CultureInfo.InvariantCulture);
 
             int shotFrames = 0;
@@ -143,7 +152,19 @@ namespace Vexillum.Desktop
                 {
                     var r = menu.Draw();
                     if (r == MenuResult.Play || r == MenuResult.Spectate) StartMatch(menu.Config);
+                    else if (r == MenuResult.Online) { online.Reset(); state = State.Online; }
                     else if (r == MenuResult.Quit) quit = true;
+                }
+                else if (state == State.Online)
+                {
+                    var r = online.Draw();
+                    if (r == OnlineResult.Back) state = State.Menu;
+                    else if (r == OnlineResult.Start)
+                    {
+                        var cfg = new MatchConfig { Net = online.Result, HumanPlays = true, RecordReplay = true };
+                        online.Result = null;
+                        StartMatch(cfg);
+                    }
                 }
                 else
                 {
@@ -173,6 +194,12 @@ namespace Vexillum.Desktop
                     catch (Exception) { }
                 }
 
+                if (netShot != null && state == State.Match && session.Match != null && session.Match.Time >= netShotTime && ++netShotFrames == 3)
+                {
+                    var img = Raylib.LoadImageFromScreen(); Raylib.ExportImage(img, netShot); Raylib.UnloadImage(img);
+                    Console.Error.WriteLine("NETSHOT team " + Session.PlayerTeam + " passo " + session.Match.StepCount + " hash " + session.Match.StateHash().ToString("x16") + " stato " + session.Lock?.Status);
+                    quit = true;
+                }
                 if (shot != null && state == State.Match && ++shotFrames == 3)
                 {
                     { var img = Raylib.LoadImageFromScreen(); Raylib.ExportImage(img, shot); Raylib.UnloadImage(img); }

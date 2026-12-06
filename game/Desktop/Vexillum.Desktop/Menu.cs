@@ -7,7 +7,7 @@ using Vexillum.Core.Sim;
 
 namespace Vexillum.Desktop
 {
-    public enum MenuResult { None, Play, Spectate, Quit }
+    public enum MenuResult { None, Play, Spectate, Online, Quit }
 
     /// <summary>Menu iniziale: mappa, civiltà, livello dell'IA, modalità.</summary>
     public sealed class Menu
@@ -51,7 +51,7 @@ namespace Vexillum.Desktop
 
         static int Wrap(int v, int n) { return ((v % n) + n) % n; }
 
-        bool Selector(Rectangle r, string title, string value, ref int index, int count)
+        public static bool Selector(Rectangle r, string title, string value, ref int index, int count)
         {
             Ui.Label(title, r.X, r.Y, 13, Ui.Dim);
             var row = new Rectangle(r.X, r.Y + 18, r.Width, 32);
@@ -113,9 +113,11 @@ namespace Vexillum.Desktop
 
             float by = left.Y + left.Height + 20;
             float bx = w * 0.5f - 300;
-            if (Ui.Button(new Rectangle(bx, by, 200, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; result = MenuResult.Play; }
-            if (Ui.Button(new Rectangle(bx + 210, by, 200, 46), "Guarda IA contro IA", true, null, 16)) { Config.HumanPlays = false; result = MenuResult.Spectate; }
-            if (Ui.Button(new Rectangle(bx + 420, by, 180, 46), "Esci", true, null, 18)) result = MenuResult.Quit;
+            bx = w * 0.5f - 400;
+            if (Ui.Button(new Rectangle(bx, by, 180, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; result = MenuResult.Play; }
+            if (Ui.Button(new Rectangle(bx + 190, by, 210, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
+            if (Ui.Button(new Rectangle(bx + 410, by, 210, 46), "Guarda IA contro IA", true, null, 16)) { Config.HumanPlays = false; result = MenuResult.Spectate; }
+            if (Ui.Button(new Rectangle(bx + 630, by, 170, 46), "Esci", true, null, 18)) result = MenuResult.Quit;
             Ui.LabelCenter("Nel gioco: F1 mostra tutti i comandi", w * 0.5f, by + 58, 13, Ui.Dim);
             if (Ui.Tooltip != null) { }
             return result;

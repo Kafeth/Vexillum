@@ -153,7 +153,7 @@ namespace Vexillum.Desktop
             var mouse = Ui.Mouse;
             bool overUi = Ui.OverUi(mouse);
             int team = Session.PlayerTeam;
-            bool human = match.Settings.HumanA;
+            bool human = Session.Human(match);
 
             // Telecamera: tastiera, trascinamento col tasto centrale, rotellina
             float speed = 520f / view.Zoom * frameSeconds;
@@ -172,9 +172,12 @@ namespace Vexillum.Desktop
             view.ClampCamera();
 
             // Tasti generali
-            if (Raylib.IsKeyPressed(KeyboardKey.P)) session.Paused = !session.Paused;
-            if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd)) session.Speed = NextSpeed(session.Speed, +1);
-            if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract)) session.Speed = NextSpeed(session.Speed, -1);
+            if (!session.Online)
+            {
+                if (Raylib.IsKeyPressed(KeyboardKey.P)) session.Paused = !session.Paused;
+                if (Raylib.IsKeyPressed(KeyboardKey.Equal) || Raylib.IsKeyPressed(KeyboardKey.KpAdd)) session.Speed = NextSpeed(session.Speed, +1);
+                if (Raylib.IsKeyPressed(KeyboardKey.Minus) || Raylib.IsKeyPressed(KeyboardKey.KpSubtract)) session.Speed = NextSpeed(session.Speed, -1);
+            }
             if (Raylib.IsKeyPressed(KeyboardKey.F2)) view.FogOff = !view.FogOff;
             if (Raylib.IsKeyPressed(KeyboardKey.F1)) ShowHelp = !ShowHelp;
             if (Raylib.IsKeyPressed(KeyboardKey.Space)) CenterOnSelection(match, view);

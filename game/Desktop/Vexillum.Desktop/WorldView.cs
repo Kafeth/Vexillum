@@ -328,7 +328,7 @@ namespace Vexillum.Desktop
         // ───────────── Visibilità ─────────────
 
         /// <summary>Nebbia di guerra attiva: solo se il giocatore comanda una squadra e non l'ha spenta (F2).</summary>
-        public bool FogActive { get { return !FogOff && _match != null && _match.Settings.HumanA; } }
+        public bool FogActive { get { return !FogOff && _match != null && Session.Human(_match); } }
 
         public bool IsRegimentVisible(SimRegiment r)
         {
@@ -777,7 +777,7 @@ namespace Vexillum.Desktop
                 }
             }
             var td = match.Teams[Session.PlayerTeam];
-            if (td.HasRally && match.Settings.HumanA)
+            if (td.HasRally && Session.Human(match))
                 Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
         }
 

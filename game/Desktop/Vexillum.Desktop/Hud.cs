@@ -38,7 +38,7 @@ namespace Vexillum.Desktop
             if (match == null) return HudExit.None;
             var result = HudExit.None;
             int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
-            bool human = match.Settings.HumanA;
+            bool human = Session.Human(match);
             _dry = false;
             session.Blocked = MenuOpen || _confirmDemolish != 0;
 
@@ -51,7 +51,10 @@ namespace Vexillum.Desktop
             if (controls.ShowHelp) HelpPanel(w, h);
             if (_confirmDemolish != 0) ConfirmDemolish(session, match, w, h);
             if (match.Over) result = EndPanel(session, match, w, h);
+            else if (session.Online && session.Lock.Status != Vexillum.Desktop.Net.NetStatus.Running) result = NetPanel(session, w, h);
             else if (MenuOpen) result = MenuPanel(session, match, w, h);
+            if (session.Online && session.Waiting && !match.Over && session.Lock.Status == Vexillum.Desktop.Net.NetStatus.Running)
+                Ui.LabelCenter("In attesa dell'altro giocatore…", w * 0.5f, 40, 18, Ui.Accent);
             if (Ui.Tooltip != null && !MenuOpen && !match.Over) DrawTooltip(Ui.Tooltip);
             return result;
         }
@@ -81,6 +84,11 @@ namespace Vexillum.Desktop
             float rx = w - 10;
             if (Ui.Button(new Rectangle(rx - 56, 4, 56, 22), "Menu", true, "Menu (Esc)", 13)) MenuOpen = true;
             rx -= 62;
+            if (session.Online)
+            {
+                Ui.LabelRight(Ui.Clock(match.Time) + "  ONLINE", rx, 6, 15, Ui.Good);
+                return;
+            }
             if (Ui.Button(new Rectangle(rx - 28, 4, 28, 22), session.Paused ? ">" : "||", true, "Pausa (P)", 13)) session.Paused = !session.Paused;
             rx -= 34;
             if (Ui.Button(new Rectangle(rx - 24, 4, 24, 22), "+", true, "Più veloce (+)", 14)) session.Speed = NextSpeed(session.Speed, +1);
@@ -246,7 +254,7 @@ namespace Vexillum.Desktop
         void SelectionPanel(Session session, WorldView view, Controls controls, SimMatch match)
         {
             int w = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
-            bool human = match.Settings.HumanA;
+            bool human = Session.Human(match);
             var own = controls.OwnSelected(match);
             SimBuilding b = controls.SelectedBuilding != 0 ? Controls.FindBuilding(match, controls.SelectedBuilding) : null;
             SimRegiment enemy = controls.Inspected != 0 ? Controls.FindRegiment(match, controls.Inspected) : null;
@@ -363,7 +371,7 @@ namespace Vexillum.Desktop
         float BuildingPanel(Session session, SimMatch match, SimBuilding b, Rectangle box, float y)
         {
             var td = match.Teams[Session.PlayerTeam];
-            bool own = b.Team == Session.PlayerTeam && match.Settings.HumanA;
+            bool own = b.Team == Session.PlayerTeam && Session.Human(match);
             string lvl = b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera ? " · liv. " + b.Level : "";
             string state = !b.Complete ? " · cantiere " + Pct(b.BuildTime > 0 ? 1f - b.BuildLeft / b.BuildTime : 1f) : "";
             Lbl(Fit(Ui.Cap(GameRules.BuildingName(b.Kind)) + (own ? "" : " (nemico)") + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : Ui.Bad); y += 23;
@@ -578,7 +586,7 @@ namespace Vexillum.Desktop
             {
                 var world = new Vec2((mouse.X - r.X) / s - half, (mouse.Y - r.Y) / s - half);
                 if (Ui.LeftDown && !controls.IsDraggingWorld) view.CenterOn(world);
-                if (Raylib.IsMouseButtonPressed(MouseButton.Right) && match.Settings.HumanA)
+                if (Raylib.IsMouseButtonPressed(MouseButton.Right) && Session.Human(match))
                 {
                     var own = controls.OwnSelected(match);
                     if (own.Length > 0) session.Issue(GameCommand.Move(Session.PlayerTeam, own, world));
@@ -605,6 +613,30 @@ namespace Vexillum.Desktop
             return res;
         }
 
+        HudExit NetPanel(Session session, int w, int h)
+        {
+            Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 110));
+            Ui.Register(new Rectangle(0, 0, w, h));
+            var r = new Rectangle(w * 0.5f - 230, h * 0.5f - 110, 460, 220);
+            Raylib.DrawRectangleRec(r, Ui.PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            bool desync = session.Lock.Status == Vexillum.Desktop.Net.NetStatus.Desync;
+            Ui.LabelCenter(desync ? "Partita desincronizzata" : "Connessione interrotta", r.X + r.Width * 0.5f, r.Y + 16, 24, Ui.Bad);
+            float y = r.Y + 60;
+            string text = session.Lock.Message;
+            var words = text.Split(' ');
+            string cur = "";
+            foreach (var word in words)
+            {
+                string t = cur == "" ? word : cur + " " + word;
+                if (Ui.Measure(t, 14) > r.Width - 40 && cur != "") { Ui.LabelCenter(cur, r.X + r.Width * 0.5f, y, 14, Ui.Text); y += 19; cur = word; } else cur = t;
+            }
+            if (cur != "") Ui.LabelCenter(cur, r.X + r.Width * 0.5f, y, 14, Ui.Text);
+            var res = HudExit.None;
+            if (Ui.Button(new Rectangle(r.X + 70, r.Y + 150, 320, 40), "Torna al menu", true, null, 17)) res = HudExit.ToMenu;
+            return res;
+        }
+
         HudExit EndPanel(Session session, SimMatch match, int w, int h)
         {
             Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 110));
@@ -612,7 +644,7 @@ namespace Vexillum.Desktop
             var r = new Rectangle(w * 0.5f - 200, h * 0.5f - 120, 400, 240);
             Raylib.DrawRectangleRec(r, Ui.PanelBg);
             Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
-            bool human = match.Settings.HumanA;
+            bool human = Session.Human(match);
             string title = match.Winner < 0 ? "Pareggio" : !human ? (match.Winner == 0 ? "Vince la squadra blu" : "Vince la squadra rossa") : match.Winner == Session.PlayerTeam ? "Vittoria!" : "Sconfitta";
             var col = match.Winner < 0 ? Ui.Text : !human || match.Winner == Session.PlayerTeam ? Ui.Accent : Ui.Bad;
             Ui.LabelCenter(title, r.X + r.Width * 0.5f, r.Y + 18, 30, col);

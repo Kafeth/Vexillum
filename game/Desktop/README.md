@@ -31,6 +31,19 @@ Dal menu: mappa, civiltà, avversario e livello dell'IA, battaglia campale o par
 
 La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con un'icona (tutte le icone sono modelli 3D disegnati con Blender, in `Assets/icons/*.png`, generati da `tools/icons/make_icons.py` — `pip install bpy numpy`, poi `python tools/icons/make_icons.py game/Desktop/Vexillum.Desktop/Assets/icons [filtro]`; se un PNG manca il gioco ripiega su un disegno vettoriale); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
 
+## Multigiocatore (due giocatori, link Cloudflare)
+
+Dal menu: **Multigiocatore**.
+
+- **Chi crea la partita** sceglie mappa, civiltà e modalità, poi preme *Crea una partita*. Il gioco apre una porta locale (7777) e avvia `cloudflared tunnel --url http://localhost:7777`, che stampa un indirizzo `https://….trycloudflare.com`: è il link da dare all'amico (pulsante *Copia*). Chi crea gioca con i blu.
+- **Chi entra** sceglie la propria civiltà, incolla il link e preme *Entra nella partita*. Gioca con i rossi. Funziona anche con `indirizzo:porta` sulla stessa rete locale (mostrato nella schermata dell'host, senza Cloudflare).
+- `cloudflared` è incluso nello zip Windows (`build-windows.sh` lo scarica da github.com/cloudflare/cloudflared). Se manca, mettere `cloudflared.exe` accanto a `Vexillum.exe`, oppure avviarlo a mano con il comando sopra e dare il link che stampa. Servono due copie **identiche** del gioco (lo stesso zip): altrimenti la partita viene rifiutata.
+- Da riga di comando: `--host [--no-tunnel]` e `--join LINK`.
+
+Come funziona: le due simulazioni sono identiche (il nucleo è deterministico) e si scambiano solo i comandi, in *lockstep* con 3 passi (0,3 s) di anticipo; ogni 2 s confrontano un'impronta dello stato (`SimMatch.StateHash`) e, se divergono, la partita si ferma con un avviso. Velocità fissa, nessuna pausa. La connessione è un WebSocket (server minimale in `Net/NetPeer.cs`, nessun permesso di amministratore).
+
+Prova automatica senza finestra: `Vexillum --nettest [--steps N] [--desync]` (ospite e ospitato in due thread, WebSocket reale su localhost; con `--desync` altera di nascosto lo stato di uno dei due e deve rilevarlo).
+
 ## Opzioni da riga di comando (prove e screenshot)
 
 `--map --civ --enemy --ai --seed --battle --spectate --play --no-replay --speed --size LxA`, e per gli screenshot senza finestra visibile (Xvfb): `--shot FILE --shot-time SECONDI --center battle|X,Z --zoom Z --yaw R --pitch R --demo`. `--gallery` mostra tutti i modelli di unità ed edifici in fila al centro della mappa, `--icons` la tavola di tutte le icone.
