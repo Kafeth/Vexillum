@@ -26,3 +26,6 @@ replay-viewer/node_modules/
 # Sistema
 .DS_Store
 Thumbs.db
+game/Desktop/**/bin/
+game/Desktop/**/obj/
+game/Desktop/dist/

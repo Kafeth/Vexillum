@@ -1,0 +1,881 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Raylib_cs;
+using Vexillum.Core;
+using Vexillum.Core.Sim;
+
+namespace Vexillum.Desktop
+{
+    /// <summary>
+    /// Vista 3D della partita: telecamera prospettica orbitante, rilievo come mesh, nebbia di guerra sui vertici,
+    /// soldati interpolati tra un passo e l'altro, edifici e macchine d'assedio modellati, proiettili, selezione e anteprima.
+    /// Le unità nemiche si vedono solo dove la squadra del giocatore vede; gli edifici nemici una volta scoperti.
+    /// </summary>
+    public sealed unsafe class WorldView
+    {
+        // Telecamera: punto guardato a terra (x, z), Zoom = pixel per metro al punto guardato, rotazione e inclinazione
+        public Vector2 Center;
+        public float Zoom = 3f;
+        public float Yaw;
+        public float Pitch = 0.92f;      // rad sull'orizzonte (~53°)
+        public bool FogOff;
+        /// <summary>Diagnostica (--gallery): mostra tutti i modelli in fila al centro della mappa.</summary>
+        public bool Gallery;
+
+        /// <summary>Anteprima di costruzione impostata dai comandi (-1 = nessuna).</summary>
+        public int GhostKind = -1;
+        public Vec2 GhostPos;
+        public bool GhostValid;
+
+        const float FovDeg = 45f;
+        static readonly float TanHalfFov = MathF.Tan(FovDeg * 0.5f * MathF.PI / 180f);
+        const float MaxZoom = 9f;
+
+        SimMatch _match;
+        Texture2D _terrainTex, _fog;
+        Mesh _terrainMesh, _waterMesh;
+        bool _hasMesh;
+        int _fogN;
+        Color[] _fogPixels;
+        Color[] _vertBase;          // colore del terreno per vertice, senza nebbia
+        byte[] _vertColors;         // buffer colori inviato alla GPU
+        double _fogTime = -1;
+        readonly HashSet<ushort> _visibleEnemies = new HashSet<ushort>();
+
+        // Posizioni dei soldati al passo precedente e corrente, ordinate per id (come nel simulatore) per interpolare
+        uint[] _prevId = new uint[0], _curId = new uint[0];
+        float[] _prevX = new float[0], _prevZ = new float[0], _curX = new float[0], _curZ = new float[0];
+        int _prevN, _curN;
+        long _lastStep = -1;
+
+        // Telecamera calcolata
+        Camera3D _cam;
+        float _camCenterX = float.NaN, _camCenterZ, _camZoom, _camYaw, _camPitch;
+        int _camW, _camH;
+
+        public Texture2D TerrainTexture { get { return _terrainTex; } }
+        public Texture2D FogTexture { get { return _fog; } }
+        public SimMatch Match { get { return _match; } }
+
+        // ───────────── Telecamera ─────────────
+
+        void EnsureCamera()
+        {
+            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            if (_camCenterX == Center.X && _camCenterZ == Center.Y && _camZoom == Zoom && _camYaw == Yaw && _camPitch == Pitch && _camW == w && _camH == h) return;
+            _camCenterX = Center.X; _camCenterZ = Center.Y; _camZoom = Zoom; _camYaw = Yaw; _camPitch = Pitch; _camW = w; _camH = h;
+            float ty = _match != null ? _match.Map.HeightAt(Center.X, Center.Y) : 0f;
+            float dist = h / (2f * Math.Max(0.05f, Zoom) * TanHalfFov);
+            float cp = MathF.Cos(Pitch), sp = MathF.Sin(Pitch);
+            var target = new Vector3(Center.X, ty, Center.Y);
+            var pos = target + new Vector3(MathF.Sin(Yaw) * cp, sp, MathF.Cos(Yaw) * cp) * dist;
+            _cam = new Camera3D(pos, target, new Vector3(0f, 1f, 0f), FovDeg, CameraProjection.Perspective);
+        }
+
+        public Camera3D Camera { get { EnsureCamera(); return _cam; } }
+
+        /// <summary>Direzione "avanti" sul piano per lo scorrimento (x, z) e direzione "destra".</summary>
+        public Vector2 Forward { get { return new Vector2(-MathF.Sin(Yaw), -MathF.Cos(Yaw)); } }
+        public Vector2 Right { get { return new Vector2(MathF.Cos(Yaw), -MathF.Sin(Yaw)); } }
+
+        /// <summary>Punto a terra (con altezza del rilievo) proiettato sullo schermo.</summary>
+        public Vector2 ToScreen(float x, float z)
+        {
+            EnsureCamera();
+            float y = _match != null ? _match.Map.HeightAt(x, z) : 0f;
+            return Raylib.GetWorldToScreen(new Vector3(x, y, z), _cam);
+        }
+
+        public Vector2 ToScreen(Vec2 p) { return ToScreen(p.X, p.Y); }
+
+        /// <summary>Punto sollevato di <paramref name="up"/> metri sopra il terreno.</summary>
+        public Vector2 ToScreenUp(float x, float z, float up)
+        {
+            EnsureCamera();
+            float y = (_match != null ? _match.Map.HeightAt(x, z) : 0f) + up;
+            return Raylib.GetWorldToScreen(new Vector3(x, y, z), _cam);
+        }
+
+        /// <summary>Quanti pixel vale un metro a terra nel punto dato (la prospettiva rimpicciolisce il lontano).</summary>
+        public float PixelsPerMeter(float x, float z)
+        {
+            EnsureCamera();
+            float y = _match != null ? _match.Map.HeightAt(x, z) : 0f;
+            float d = Vector3.Distance(_cam.Position, new Vector3(x, y, z));
+            return Raylib.GetScreenHeight() / (2f * Math.Max(1f, d) * TanHalfFov);
+        }
+
+        /// <summary>Punto del terreno sotto un pixel dello schermo (raggio dalla telecamera contro il rilievo).</summary>
+        public Vec2 ToWorld(Vector2 s)
+        {
+            EnsureCamera();
+            var ray = Raylib.GetScreenToWorldRay(s, _cam);
+            var map = _match.Map;
+            float half = map.Half;
+            float prevT = 0f;
+            float t = 0f;
+            const float step = 3f, maxT = 4500f;
+            bool hit = false;
+            while (t < maxT)
+            {
+                t += step;
+                var p = ray.Position + ray.Direction * t;
+                if (p.Y <= map.HeightAt(Math.Clamp(p.X, -half, half), Math.Clamp(p.Z, -half, half))) { hit = true; break; }
+                prevT = t;
+            }
+            if (!hit)
+            {
+                var far = ray.Position + ray.Direction * maxT;
+                return new Vec2(Math.Clamp(far.X, -half, half), Math.Clamp(far.Z, -half, half));
+            }
+            float lo = prevT, hi = t;
+            for (int i = 0; i < 10; i++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                var p = ray.Position + ray.Direction * mid;
+                if (p.Y <= map.HeightAt(Math.Clamp(p.X, -half, half), Math.Clamp(p.Z, -half, half))) hi = mid; else lo = mid;
+            }
+            var q = ray.Position + ray.Direction * hi;
+            return new Vec2(q.X, q.Z);
+        }
+
+        /// <summary>I quattro angoli dello schermo riportati sul terreno (per il rettangolo della minimappa).</summary>
+        public void GroundCorners(Vec2[] outPts)
+        {
+            float w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            outPts[0] = ToWorld(new Vector2(0, 0)); outPts[1] = ToWorld(new Vector2(w, 0));
+            outPts[2] = ToWorld(new Vector2(w, h)); outPts[3] = ToWorld(new Vector2(0, h));
+        }
+
+        public float MinZoom
+        {
+            get
+            {
+                if (_match == null) return 0.3f;
+                return Math.Max(0.25f, Raylib.GetScreenHeight() / (_match.Map.Size * 1.15f));
+            }
+        }
+
+        public void ClampCamera()
+        {
+            if (_match == null) return;
+            Zoom = Math.Clamp(Zoom, MinZoom, MaxZoom);
+            float half = _match.Map.Half + 20f;
+            Center.X = Math.Clamp(Center.X, -half, half);
+            Center.Y = Math.Clamp(Center.Y, -half, half);
+        }
+
+        /// <summary>Trascinamento con il tasto centrale: la scena segue il cursore.</summary>
+        public void Pan(float dxPixels, float dyPixels)
+        {
+            float k = 1f / Zoom;
+            var r = Right; var f = Forward;
+            Center.X += -r.X * dxPixels * k + f.X * dyPixels * k / MathF.Sin(Pitch);
+            Center.Y += -r.Y * dxPixels * k + f.Y * dyPixels * k / MathF.Sin(Pitch);
+            ClampCamera();
+        }
+
+        /// <summary>Sposta il punto guardato di una distanza in metri lungo (avanti, destra) rispetto alla telecamera.</summary>
+        public void Move(float forward, float right)
+        {
+            var f = Forward; var r = Right;
+            Center.X += f.X * forward + r.X * right;
+            Center.Y += f.Y * forward + r.Y * right;
+        }
+
+        public void Rotate(float dYaw) { Yaw += dYaw; }
+
+        public void ZoomAt(Vector2 screen, float factor)
+        {
+            var before = ToWorld(screen);
+            Zoom = Math.Clamp(Zoom * factor, MinZoom, MaxZoom);
+            var after = ToWorld(screen);
+            Center.X += before.X - after.X;
+            Center.Y += before.Y - after.Y;
+            ClampCamera();
+        }
+
+        public void CenterOn(Vec2 p) { Center = new Vector2(p.X, p.Y); ClampCamera(); }
+
+        // ───────────── Avvio e rilievo ─────────────
+
+        public void Attach(SimMatch match)
+        {
+            if (_terrainTex.Id != 0) { Raylib.UnloadTexture(_terrainTex); _terrainTex = default; }
+            if (_fog.Id != 0) { Raylib.UnloadTexture(_fog); _fog = default; }
+            if (_hasMesh) { Raylib.UnloadMesh(_terrainMesh); Raylib.UnloadMesh(_waterMesh); _hasMesh = false; }
+            _match = match;
+            _lastStep = -1;
+            _prevN = _curN = 0;
+            _visibleEnemies.Clear();
+            _fogTime = -1;
+            _camCenterX = float.NaN;
+            if (match == null) return;
+            BuildMinimapTexture(match.Map);
+            _fogN = Math.Max(32, (int)(match.Map.Size / 5f));
+            _fogPixels = new Color[_fogN * _fogN];
+            var img = Raylib.GenImageColor(_fogN, _fogN, Color.Black);
+            _fog = Raylib.LoadTextureFromImage(img);
+            Raylib.UnloadImage(img);
+            Raylib.SetTextureFilter(_fog, TextureFilter.Bilinear);
+            Raylib.SetTextureWrap(_fog, TextureWrap.Clamp);
+            BuildTerrainMesh(match.Map);
+            var s = match.Map.StartX; var z = match.Map.StartZ;
+            Center = new Vector2(s[Session.PlayerTeam], z[Session.PlayerTeam]);
+            Yaw = 0f;
+            Zoom = 3.2f;
+            // La base sta nella parte alta dello schermo: sotto restano libere le truppe, il pannello e il punto di raduno
+            Center.Y += Raylib.GetScreenHeight() * 0.12f / Zoom;
+            ClampCamera();
+        }
+
+        static Color Mix(Color a, Color b, float t)
+        {
+            t = Math.Clamp(t, 0f, 1f);
+            return new Color((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t), 255);
+        }
+
+        /// <summary>Colore del terreno: prato, collina, altura, roccia sui pendii. Con <paramref name="shade"/> include la luce radente (per la minimappa).</summary>
+        Color TerrainColor(TerrainMap map, float x, float z, bool shade)
+        {
+            float h = map.HeightAt(x, z);
+            map.GradientAt(x, z, out float gx, out float gz);
+            float grade = MathF.Sqrt(gx * gx + gz * gz);
+            var low = new Color(88, 138, 72, 255);
+            var mid = new Color(128, 148, 76, 255);
+            var high = new Color(166, 144, 94, 255);
+            var rock = new Color(128, 124, 118, 255);
+            Color c;
+            if (h < 0f) c = Mix(new Color(60, 100, 136, 255), low, (h + 8f) / 8f);
+            else if (h < 22f) c = Mix(low, mid, h / 22f);
+            else if (h < 44f) c = Mix(mid, high, (h - 22f) / 22f);
+            else c = Mix(high, rock, (h - 44f) / 14f);
+            float cliff = Math.Clamp((grade - GameRules.CliffGrade * 0.55f) / (GameRules.CliffGrade * 0.45f), 0f, 1f);
+            c = Mix(c, rock, Math.Max(cliff, h >= GameRules.MountainHeight ? 1f : 0f));
+            if (!shade) return c;
+            float light = 1f + (gx + gz) * 0.62f;
+            float contour = MathF.Abs(h / 16f - MathF.Round(h / 16f));
+            if (contour * 16f < Math.Max(0.35f, grade * 0.9f) * 0.5f && h > 1f) light *= 0.93f;
+            light = Math.Clamp(light, 0.55f, 1.35f);
+            return new Color((int)Math.Clamp(c.R * light, 0f, 255f), (int)Math.Clamp(c.G * light, 0f, 255f), (int)Math.Clamp(c.B * light, 0f, 255f), 255);
+        }
+
+        void BuildMinimapTexture(TerrainMap map)
+        {
+            int n = 320;
+            var px = new Color[n * n];
+            float step = map.Size / n;
+            for (int iy = 0; iy < n; iy++)
+                for (int ix = 0; ix < n; ix++)
+                    px[iy * n + ix] = TerrainColor(map, -map.Half + (ix + 0.5f) * step, -map.Half + (iy + 0.5f) * step, true);
+            var img = Raylib.GenImageColor(n, n, Color.Black);
+            _terrainTex = Raylib.LoadTextureFromImage(img);
+            Raylib.UnloadImage(img);
+            Raylib.UpdateTexture(_terrainTex, px);
+            Raylib.SetTextureFilter(_terrainTex, TextureFilter.Bilinear);
+            Raylib.SetTextureWrap(_terrainTex, TextureWrap.Clamp);
+        }
+
+        /// <summary>Griglia del rilievo: una cella per ogni cella di nebbia (5 m), colore per vertice aggiornato con la nebbia.</summary>
+        void BuildTerrainMesh(TerrainMap map)
+        {
+            int n = _fogN;                      // celle per lato
+            int vs = n + 1;                     // vertici per lato
+            int vc = vs * vs;
+            float cell = map.Size / n;
+            var mesh = new Mesh();
+            mesh.VertexCount = vc;
+            mesh.TriangleCount = n * n * 2;
+            mesh.Vertices = (float*)Raylib.MemAlloc((uint)(vc * 3 * sizeof(float)));
+            mesh.Normals = (float*)Raylib.MemAlloc((uint)(vc * 3 * sizeof(float)));
+            mesh.Colors = (byte*)Raylib.MemAlloc((uint)(vc * 4));
+            mesh.Indices = (ushort*)Raylib.MemAlloc((uint)(n * n * 6 * sizeof(ushort)));
+            _vertBase = new Color[vc];
+            _vertColors = new byte[vc * 4];
+            for (int iz = 0; iz < vs; iz++)
+                for (int ix = 0; ix < vs; ix++)
+                {
+                    int k = iz * vs + ix;
+                    float x = -map.Half + ix * cell, z = -map.Half + iz * cell;
+                    float h = map.HeightAt(x, z);
+                    map.GradientAt(x, z, out float gx, out float gz);
+                    var nrm = Vector3.Normalize(new Vector3(-gx, 1f, -gz));
+                    mesh.Vertices[k * 3] = x; mesh.Vertices[k * 3 + 1] = h; mesh.Vertices[k * 3 + 2] = z;
+                    mesh.Normals[k * 3] = nrm.X; mesh.Normals[k * 3 + 1] = nrm.Y; mesh.Normals[k * 3 + 2] = nrm.Z;
+                    _vertBase[k] = TerrainColor(map, x, z, false);
+                    mesh.Colors[k * 4] = _vertBase[k].R; mesh.Colors[k * 4 + 1] = _vertBase[k].G; mesh.Colors[k * 4 + 2] = _vertBase[k].B; mesh.Colors[k * 4 + 3] = 255;
+                }
+            int ii = 0;
+            for (int iz = 0; iz < n; iz++)
+                for (int ix = 0; ix < n; ix++)
+                {
+                    int a = iz * vs + ix, b = a + 1, c = a + vs, d = c + 1;
+                    mesh.Indices[ii++] = (ushort)a; mesh.Indices[ii++] = (ushort)c; mesh.Indices[ii++] = (ushort)b;
+                    mesh.Indices[ii++] = (ushort)b; mesh.Indices[ii++] = (ushort)c; mesh.Indices[ii++] = (ushort)d;
+                }
+            Raylib.UploadMesh(ref mesh, true);
+            _terrainMesh = mesh;
+
+            // Specchio d'acqua a quota 0, appena trasparente
+            var wb = new MeshBuilder();
+            float e = map.Half + 2f;
+            wb.Quad(new Vector3(-e, -0.3f, -e), new Vector3(-e, -0.3f, e), new Vector3(e, -0.3f, e), new Vector3(e, -0.3f, -e), Vector3.UnitY, new Color(70, 120, 170, 120));
+            _waterMesh = wb.Build();
+            _hasMesh = true;
+        }
+
+        // ───────────── Visibilità ─────────────
+
+        /// <summary>Nebbia di guerra attiva: solo se il giocatore comanda una squadra e non l'ha spenta (F2).</summary>
+        public bool FogActive { get { return !FogOff && _match != null && _match.Settings.HumanA; } }
+
+        public bool IsRegimentVisible(SimRegiment r)
+        {
+            return r.Team == Session.PlayerTeam || !FogActive || _visibleEnemies.Contains(r.Id);
+        }
+
+        public bool IsBuildingVisible(SimBuilding b)
+        {
+            return b.Team == Session.PlayerTeam || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
+        }
+
+        /// <summary>Raggio approssimato dell'area occupata dal reggimento (m).</summary>
+        public static float RegimentRadius(SimRegiment r)
+        {
+            int cols = Math.Max(1, r.Columns);
+            int rows = Math.Max(1, (int)Math.Ceiling(r.Alive / (float)cols));
+            return 0.5f * MathF.Sqrt(cols * cols + rows * rows) * r.Spacing + 4f;
+        }
+
+        /// <summary>Quanto è oscurato (0–1) il punto dalla nebbia di guerra, per ombreggiare ciò che si ricorda senza vedere.</summary>
+        float FogAmount(float x, float z)
+        {
+            if (!FogActive || _fogPixels == null) return 0f;
+            int ix = Math.Clamp((int)((x + _match.Map.Half) / _match.Map.Size * _fogN), 0, _fogN - 1);
+            int iz = Math.Clamp((int)((z + _match.Map.Half) / _match.Map.Size * _fogN), 0, _fogN - 1);
+            return _fogPixels[iz * _fogN + ix].A / 150f;
+        }
+
+        void UpdateFog()
+        {
+            var match = _match;
+            double now = Raylib.GetTime();
+            if (now - _fogTime < 0.2) return;
+            _fogTime = now;
+            var visible = new bool[_fogN * _fogN];
+            float cell = match.Map.Size / _fogN;
+            if (!FogActive) { Array.Fill(visible, true); }
+            else
+            {
+                void Reveal(Vec2 c, float rad)
+                {
+                    int x0 = Math.Max(0, (int)((c.X - rad + match.Map.Half) / cell)), x1 = Math.Min(_fogN - 1, (int)((c.X + rad + match.Map.Half) / cell));
+                    int y0 = Math.Max(0, (int)((c.Y - rad + match.Map.Half) / cell)), y1 = Math.Min(_fogN - 1, (int)((c.Y + rad + match.Map.Half) / cell));
+                    for (int iy = y0; iy <= y1; iy++)
+                        for (int ix = x0; ix <= x1; ix++)
+                        {
+                            float wx = -match.Map.Half + (ix + 0.5f) * cell - c.X, wz = -match.Map.Half + (iy + 0.5f) * cell - c.Y;
+                            if (wx * wx + wz * wz <= rad * rad) visible[iy * _fogN + ix] = true;
+                        }
+                }
+                foreach (var r in match.Regiments) if (r.Team == Session.PlayerTeam && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
+                foreach (var b in match.Buildings) if (b.Team == Session.PlayerTeam && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
+            }
+            // Bordo sfumato: media 3×3 della visibilità
+            for (int iy = 0; iy < _fogN; iy++)
+                for (int ix = 0; ix < _fogN; ix++)
+                {
+                    int sum = 0, cnt = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int x2 = ix + dx, y2 = iy + dy;
+                            if (x2 < 0 || y2 < 0 || x2 >= _fogN || y2 >= _fogN) continue;
+                            cnt++; if (visible[y2 * _fogN + x2]) sum++;
+                        }
+                    float v = (float)sum / cnt;
+                    _fogPixels[iy * _fogN + ix] = new Color(6, 8, 20, (int)(150f * (1f - v)));
+                }
+            Raylib.UpdateTexture(_fog, _fogPixels);
+            ApplyFogToMesh();
+
+            _visibleEnemies.Clear();
+            foreach (var r in match.Regiments)
+            {
+                if (r.Team == Session.PlayerTeam || r.Alive <= 0) continue;
+                if (!FogActive || match.IsVisibleTo(Session.PlayerTeam, r.Centroid, RegimentRadius(r))) _visibleEnemies.Add(r.Id);
+            }
+        }
+
+        /// <summary>Scurisce i vertici del rilievo dove la nebbia copre, e li ricarica sulla GPU.</summary>
+        void ApplyFogToMesh()
+        {
+            if (!_hasMesh) return;
+            int vs = _fogN + 1;
+            for (int iz = 0; iz < vs; iz++)
+                for (int ix = 0; ix < vs; ix++)
+                {
+                    int k = iz * vs + ix;
+                    // Il vertice sta tra quattro celle di nebbia: media delle adiacenti
+                    float a = 0f; int cnt = 0;
+                    for (int dz = -1; dz <= 0; dz++)
+                        for (int dx = -1; dx <= 0; dx++)
+                        {
+                            int cx = ix + dx, cz = iz + dz;
+                            if (cx < 0 || cz < 0 || cx >= _fogN || cz >= _fogN) continue;
+                            a += _fogPixels[cz * _fogN + cx].A; cnt++;
+                        }
+                    float f = cnt > 0 ? a / cnt / 255f : 0f;
+                    var b = _vertBase[k];
+                    _vertColors[k * 4] = (byte)(b.R * (1f - f) + 6f * f);
+                    _vertColors[k * 4 + 1] = (byte)(b.G * (1f - f) + 8f * f);
+                    _vertColors[k * 4 + 2] = (byte)(b.B * (1f - f) + 20f * f);
+                    _vertColors[k * 4 + 3] = 255;
+                }
+            fixed (byte* p = _vertColors) Raylib.UpdateMeshBuffer(_terrainMesh, 3, p, _vertColors.Length, 0);
+        }
+
+        // ───────────── Interpolazione ─────────────
+
+        void Capture(SimMatch match)
+        {
+            bool first = _lastStep < 0;
+            var ti = _prevId; _prevId = _curId; _curId = ti;
+            var tx = _prevX; _prevX = _curX; _curX = tx;
+            var tz = _prevZ; _prevZ = _curZ; _curZ = tz;
+            _prevN = _curN;
+            int n = match.SoldierCount;
+            if (_curId.Length < n)
+            {
+                int cap = 1;
+                while (cap < n) cap <<= 1;
+                _curId = new uint[cap]; _curX = new float[cap]; _curZ = new float[cap];
+            }
+            for (int i = 0; i < n; i++)
+            {
+                _curId[i] = match.SoldierId(i);
+                _curX[i] = match.SoldierX(i);
+                _curZ[i] = match.SoldierZ(i);
+            }
+            _curN = n;
+            if (first) { _prevId = (uint[])_curId.Clone(); _prevX = (float[])_curX.Clone(); _prevZ = (float[])_curZ.Clone(); _prevN = n; }
+            _lastStep = match.StepCount;
+        }
+
+        // ───────────── Disegno ─────────────
+
+        // Matrici nello stesso layout di System.Numerics (vettori riga): scala, rotazione attorno a Y, traslazione
+        static Matrix4x4 Place(float x, float y, float z, float yaw, float sx, float sy, float sz)
+        {
+            return Matrix4x4.CreateScale(sx, sy, sz) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+        }
+
+        static Matrix4x4 Place(float x, float y, float z, float yaw, float s) { return Place(x, y, z, yaw, s, s, s); }
+
+        public void Draw(Session session, Controls controls)
+        {
+            var match = _match;
+            if (match == null) return;
+            if (match.StepCount != _lastStep) Capture(match);
+            UpdateFog();
+            EnsureCamera();
+            Raylib.ClearBackground(new Color(22, 26, 36, 255));
+
+            Rlgl.SetClipPlanes(6.0, 4000.0);
+            Raylib.BeginMode3D(_cam);
+            Rlgl.DisableBackfaceCulling();
+            Models.Draw(_terrainMesh, Matrix4x4.Identity, Color.White);
+            Models.Draw(_waterMesh, Matrix4x4.Identity, Color.White);
+            DrawDeposits(match);
+            DrawBuildings(match, controls);
+            DrawSoldiers(match, session.Alpha, controls);
+            DrawProjectiles(match);
+            DrawGroundMarks(match, controls);
+            DrawGhost(match);
+            if (Gallery) DrawGallery();
+            Raylib.EndMode3D();
+
+            DrawBuildingBars(match, controls);
+            DrawRegimentTags(match, controls);
+            controls.DrawOverlay(this);
+        }
+
+        // ───── Disegno a terra (anelli, rettangoli aderenti al rilievo) ─────
+
+        float GroundY(float x, float z) { return _match.Map.HeightAt(x, z); }
+
+        Vector3 Ground(float x, float z, float lift) { return new Vector3(x, GroundY(x, z) + lift, z); }
+
+        void TwoSided(Vector3 a, Vector3 b, Vector3 c, Color col)
+        {
+            Raylib.DrawTriangle3D(a, b, c, col);
+            Raylib.DrawTriangle3D(a, c, b, col);
+        }
+
+        void GroundRing(float cx, float cz, float r0, float r1, Color col, int seg = 56, float lift = 0.7f)
+        {
+            for (int i = 0; i < seg; i++)
+            {
+                float a = i * MathF.PI * 2f / seg, b = (i + 1) * MathF.PI * 2f / seg;
+                var v00 = Ground(cx + MathF.Sin(a) * r0, cz + MathF.Cos(a) * r0, lift);
+                var v01 = Ground(cx + MathF.Sin(a) * r1, cz + MathF.Cos(a) * r1, lift);
+                var v10 = Ground(cx + MathF.Sin(b) * r0, cz + MathF.Cos(b) * r0, lift);
+                var v11 = Ground(cx + MathF.Sin(b) * r1, cz + MathF.Cos(b) * r1, lift);
+                TwoSided(v00, v01, v10, col); TwoSided(v10, v01, v11, col);
+            }
+        }
+
+        void GroundRect(float x0, float z0, float x1, float z1, Color col, int sub = 4, float lift = 0.3f)
+        {
+            for (int i = 0; i < sub; i++)
+                for (int j = 0; j < sub; j++)
+                {
+                    float xa = x0 + (x1 - x0) * i / sub, xb = x0 + (x1 - x0) * (i + 1) / sub;
+                    float za = z0 + (z1 - z0) * j / sub, zb = z0 + (z1 - z0) * (j + 1) / sub;
+                    var a = Ground(xa, za, lift); var b = Ground(xb, za, lift); var c = Ground(xa, zb, lift); var d = Ground(xb, zb, lift);
+                    TwoSided(a, c, b, col); TwoSided(b, c, d, col);
+                }
+        }
+
+        void GroundLine(Vec2 a, Vec2 b, float width, Color col)
+        {
+            var d = b - a; float len = d.Length;
+            if (len < 0.1f) return;
+            var n = new Vec2(-d.Y / len, d.X / len) * (width * 0.5f);
+            int sub = Math.Max(1, (int)(len / 8f));
+            for (int i = 0; i < sub; i++)
+            {
+                var p0 = a + d * (i / (float)sub); var p1 = a + d * ((i + 1) / (float)sub);
+                var v00 = Ground(p0.X - n.X, p0.Y - n.Y, 0.8f); var v01 = Ground(p0.X + n.X, p0.Y + n.Y, 0.8f);
+                var v10 = Ground(p1.X - n.X, p1.Y - n.Y, 0.8f); var v11 = Ground(p1.X + n.X, p1.Y + n.Y, 0.8f);
+                TwoSided(v00, v01, v10, col); TwoSided(v10, v01, v11, col);
+            }
+        }
+
+        // ───── Giacimenti ─────
+
+        static Color Dim(float fog) { int v = (int)(255 * (1f - 0.55f * Math.Clamp(fog, 0f, 1f))); return new Color(v, v, v, 255); }
+
+        void DrawDeposits(SimMatch match)
+        {
+            var deps = match.Map.Deposits;
+            for (int i = 0; i < deps.Length; i++)
+            {
+                var d = deps[i];
+                if (!InView(d.X, d.Z, 12f)) continue;
+                float y = GroundY(d.X, d.Z);
+                var mesh = d.Kind == DepositKind.Legno ? Models.Forest(i) : Models.Ore(i);
+                Models.Draw(mesh, Place(d.X, y, d.Z, i * 1.7f, 1f), Dim(FogAmount(d.X, d.Z)));
+            }
+        }
+
+        bool InView(float x, float z, float radius)
+        {
+            var p = ToScreen(x, z);
+            float m = radius * PixelsPerMeter(x, z) + 80f;
+            return p.X > -m && p.Y > -m && p.X < Raylib.GetScreenWidth() + m && p.Y < Raylib.GetScreenHeight() + m;
+        }
+
+        // ───── Edifici ─────
+
+        static float NominalRadius(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Municipio: return 14.3f;
+                case BuildingKind.Castello: return 13.5f;
+                case BuildingKind.Torre: return 4.4f;
+                case BuildingKind.Muro: return 3.2f;
+                case BuildingKind.Fattoria: return 3.6f;
+                case BuildingKind.Segheria: return 4.0f;
+                case BuildingKind.Miniera: return 4.6f;
+                case BuildingKind.Fabbro: return 5.2f;
+                case BuildingKind.Caserma: return 6.5f;
+                case BuildingKind.Granaio: return 6.0f;
+                case BuildingKind.TiroConArco: return 6.0f;
+                case BuildingKind.Scuderia: return 7.0f;
+                case BuildingKind.LaboratorioAssedio: return 6.8f;
+                case BuildingKind.Universita: return 8.0f;
+                default: return 5f;
+            }
+        }
+
+        /// <summary>Altezza approssimativa del modello (m), per ancorare barre ed etichette.</summary>
+        static float ModelHeight(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Municipio: return 26f;
+                case BuildingKind.Castello: return 24f;
+                case BuildingKind.Torre: return 20f;
+                case BuildingKind.Muro: return 6f;
+                case BuildingKind.Universita: return 14f;
+                case BuildingKind.Caserma: case BuildingKind.Granaio: return 9f;
+                default: return 8f;
+            }
+        }
+
+        /// <summary>Rotazione di un edificio: la facciata guarda verso il nemico (+Z del modello → est per la squadra ovest).</summary>
+        static float BuildingYaw(SimBuilding b) { return b.Team == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f; }
+
+        void DrawBuildings(SimMatch match, Controls controls)
+        {
+            foreach (var b in match.Buildings)
+            {
+                if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 25f)) continue;
+                float y = GroundY(b.Pos.X, b.Pos.Y);
+                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                var tint = Dim(fog);
+                float s = b.Radius / NominalRadius(b.Kind);
+                float progress = b.Complete || b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
+                float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
+                if (hpMul < 0.5f) { int v = Math.Clamp((int)(tint.R * (0.55f + hpMul)), 0, 255); tint = new Color(Math.Min(255, v + 25), v, v, 255); }
+                float yaw = BuildingYaw(b);
+
+                if (b.Kind == BuildingKind.Fattoria)
+                {
+                    float fr = b.Radius * 3.0f;
+                    float r2 = fr * 0.5f;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float z0 = b.Pos.Y - r2 + i * fr / 6f, z1 = z0 + fr / 6f - 0.6f;
+                        var c = i % 2 == 0 ? new Color(206, 186, 86, 255) : new Color(172, 150, 64, 255);
+                        GroundRect(b.Pos.X - r2, z0, b.Pos.X + r2, z1, new Color((int)(c.R * tint.R / 255f), (int)(c.G * tint.R / 255f), (int)(c.B * tint.R / 255f), 255), 3, 0.35f);
+                    }
+                }
+                if (b.Kind == BuildingKind.Muro)
+                {
+                    foreach (var o in match.Buildings)
+                    {
+                        if (o == b || o.Kind != BuildingKind.Muro || o.Team != b.Team || o.Destroyed || o.Id < b.Id) continue;
+                        float dx = o.Pos.X - b.Pos.X, dz = o.Pos.Y - b.Pos.Y;
+                        float len = MathF.Sqrt(dx * dx + dz * dz);
+                        if (len > GameRules.WallSpacing * 1.8f) continue;
+                        float mx = (b.Pos.X + o.Pos.X) * 0.5f, mz = (b.Pos.Y + o.Pos.Y) * 0.5f;
+                        float phi = MathF.Atan2(-dz, dx);
+                        Models.Draw(Models.Building(BuildingKind.Muro, b.Team), Place(mx, GroundY(mx, mz), mz, phi, len / 5.6f, 1f, 1.1f), tint);
+                    }
+                }
+                var mesh = Models.Building(b.Kind, b.Team);
+                if (b.Complete || b.BuildTime <= 0f)
+                    Models.Draw(mesh, Place(b.Pos.X, y, b.Pos.Y, yaw, s), tint);
+                else
+                {
+                    // Cantiere: la struttura cresce con l'avanzamento, circondata da un'impalcatura
+                    float g = 0.2f + 0.8f * progress;
+                    Models.Draw(mesh, Place(b.Pos.X, y, b.Pos.Y, yaw, s, s * g, s), new Color((int)(tint.R * 0.8f), (int)(tint.G * 0.8f), (int)(tint.B * 0.8f), 255));
+                    float sc = b.Radius * 0.9f;
+                    Models.Draw(Models.Scaffold, Place(b.Pos.X, y, b.Pos.Y, 0f, sc, Math.Max(2f, ModelHeight(b.Kind) * g) * 1.2f, sc), tint);
+                }
+                if (b.Id == controls.SelectedBuilding) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
+            }
+        }
+
+        void DrawBuildingBars(SimMatch match, Controls controls)
+        {
+            foreach (var b in match.Buildings)
+            {
+                if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                var p = ToScreenUp(b.Pos.X, b.Pos.Y, ModelHeight(b.Kind) * 1.05f);
+                if (p.X < -80 || p.Y < -80 || p.X > Raylib.GetScreenWidth() + 80 || p.Y > Raylib.GetScreenHeight() + 80) continue;
+                float ppm = PixelsPerMeter(b.Pos.X, b.Pos.Y);
+                float bw = Math.Clamp(b.Radius * 2.2f * ppm, 26f, 120f);
+                if (!b.Complete)
+                {
+                    float progress = b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
+                    Ui.Bar(new Rectangle(p.X - bw * 0.5f, p.Y, bw, 5f), progress, new Color(240, 200, 80, 255));
+                }
+                else if (b.Hp < b.MaxHp - 0.5f || controls.SelectedBuilding == b.Id)
+                {
+                    float f = b.MaxHp > 0f ? b.Hp / b.MaxHp : 0f;
+                    Ui.Bar(new Rectangle(p.X - bw * 0.5f, p.Y, bw, 5f), f, f > 0.5f ? new Color(110, 210, 110, 255) : f > 0.25f ? new Color(236, 200, 70, 255) : new Color(230, 90, 70, 255));
+                }
+                if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete)
+                    for (int l = 0; l < b.Level; l++) Raylib.DrawCircleV(new Vector2(p.X - (b.Level - 1) * 4f + l * 8f, p.Y + 11f), 2.6f, Ui.Accent);
+            }
+        }
+
+        // ───── Soldati ─────
+
+        static float ModelScale(UnitClass c, UnitClass archetype)
+        {
+            if (GameRules.IsSiegeClass(c)) return 1.15f;
+            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || archetype == UnitClass.CavalleriaPesante) return 1.3f;
+            return 1.7f;
+        }
+
+        void DrawSoldiers(SimMatch match, float alpha, Controls controls)
+        {
+            int n = Math.Min(_curN, match.SoldierCount);
+            int prevCursor = 0;
+            float time = (float)Raylib.GetTime();
+            var map = match.Map;
+            for (int i = 0; i < n; i++)
+            {
+                var r = match.SoldierRegiment(i);
+                uint id = _curId[i];
+                while (prevCursor < _prevN && _prevId[prevCursor] < id) prevCursor++;
+                float x = _curX[i], z = _curZ[i];
+                float mvx = 0f, mvz = 0f;
+                if (prevCursor < _prevN && _prevId[prevCursor] == id)
+                {
+                    mvx = x - _prevX[prevCursor]; mvz = z - _prevZ[prevCursor];
+                    x = _prevX[prevCursor] + mvx * alpha;
+                    z = _prevZ[prevCursor] + mvz * alpha;
+                }
+                if (r == null || r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                if (!InView(x, z, 6f)) continue;
+                float yaw;
+                float sp2 = mvx * mvx + mvz * mvz;
+                bool moving = sp2 > 0.0025f;
+                if (moving) yaw = MathF.Atan2(mvx, mvz);
+                else yaw = MathF.Atan2(r.Facing.X, r.Facing.Y);
+                float y = map.HeightAt(x, z);
+                if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
+                float s = ModelScale(r.Class, r.Archetype);
+                Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
+            }
+        }
+
+        // ───── Proiettili ─────
+
+        void DrawProjectiles(SimMatch match)
+        {
+            int n = match.ProjectileCount;
+            for (int i = 0; i < n; i++)
+            {
+                if (!match.GetProjectile(i, out float x, out float h, out float z, out float vx, out float vy, out float vz, out bool heavy)) continue;
+                if (FogActive && !match.IsVisibleTo(Session.PlayerTeam, new Vec2(x, z), 20f)) continue;
+                float y = GroundY(x, z) + h;
+                if (heavy) { Models.Draw(Models.StoneMesh, Matrix4x4.CreateTranslation(x, y, z), Color.White); continue; }
+                float horiz = MathF.Sqrt(vx * vx + vz * vz);
+                float yaw = horiz > 0.001f ? MathF.Atan2(vx, vz) : 0f;
+                float pitch = MathF.Atan2(vy, Math.Max(0.001f, horiz));
+                var m = Matrix4x4.CreateScale(1.6f) * Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+                Models.Draw(Models.ArrowMesh, m, Color.White);
+            }
+        }
+
+        // ───── Selezione, ordini, punto di raduno ─────
+
+        void DrawGroundMarks(SimMatch match, Controls controls)
+        {
+            foreach (var r in match.Regiments)
+            {
+                if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                bool selected = controls.Selected.Contains(r.Id);
+                if (!selected) continue;
+                float rad = RegimentRadius(r);
+                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + 1.4f, Ui.Accent, 64);
+                if (r.Team == Session.PlayerTeam && r.Order.Active)
+                {
+                    var d = r.Order.Destination;
+                    GroundLine(r.Centroid, d, 0.9f, new Color(255, 230, 120, 150));
+                    GroundRing(d.X, d.Y, 3.0f, 4.2f, Ui.Accent, 20);
+                }
+            }
+            var td = match.Teams[Session.PlayerTeam];
+            if (td.HasRally && match.Settings.HumanA)
+                Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
+        }
+
+        static string ClassTag(UnitClass c)
+        {
+            switch (c)
+            {
+                case UnitClass.FanteriaPesante: return "FP";
+                case UnitClass.FanteriaLeggera: return "FL";
+                case UnitClass.Picchieri: return "PI";
+                case UnitClass.Arcieri: return "AR";
+                case UnitClass.Balestrieri: return "BA";
+                case UnitClass.CavalleriaPesante: return "CP";
+                case UnitClass.CavalleriaLeggera: return "CL";
+                case UnitClass.ArcieriACavallo: return "AC";
+                case UnitClass.Speciale: return "SP";
+                case UnitClass.Ariete: return "AT";
+                case UnitClass.Mangano: return "MG";
+                case UnitClass.Balista: return "BL";
+                default: return "??";
+            }
+        }
+
+        void DrawRegimentTags(SimMatch match, Controls controls)
+        {
+            foreach (var r in match.Regiments)
+            {
+                if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                var c = ToScreenUp(r.Centroid.X, r.Centroid.Y, 7f);
+                if (c.X < -80 || c.Y < -80 || c.X > Raylib.GetScreenWidth() + 80 || c.Y > Raylib.GetScreenHeight() + 80) continue;
+                var team = Session.TeamColors[Math.Clamp(r.Team, 0, 1)];
+                bool selected = controls.Selected.Contains(r.Id);
+                string tag = ClassTag(r.Class);
+                string num = r.Alive.ToString();
+                bool compact = PixelsPerMeter(r.Centroid.X, r.Centroid.Y) < 0.7f && !selected;
+                if (compact)
+                {
+                    Raylib.DrawPoly(c, 4, 6f, 45f, new Color((byte)0, (byte)0, (byte)0, (byte)200));
+                    Raylib.DrawPoly(c, 4, 4.8f, 45f, team);
+                    continue;
+                }
+                float w = Ui.Measure(tag + " " + num, 12f) + 10f;
+                float top = c.Y - 18f;
+                var rect = new Rectangle(c.X - w * 0.5f, top, w, 16f);
+                Raylib.DrawRectangleRec(rect, new Color(team.R, team.G, team.B, (byte)230));
+                Raylib.DrawRectangleLinesEx(rect, 1f, selected ? Ui.Accent : new Color((byte)0, (byte)0, (byte)0, (byte)200));
+                Ui.LabelCenter(tag + " " + num, c.X, top + 1f, 12f, Color.White);
+                float f = r.MaxSoldiers > 0 ? (float)r.Alive / r.MaxSoldiers : 0f;
+                Ui.Bar(new Rectangle(rect.X, rect.Y + 17f, rect.Width, 3f), f, f > 0.5f ? new Color(110, 210, 110, 255) : f > 0.25f ? new Color(236, 200, 70, 255) : new Color(230, 90, 70, 255));
+                if (r.Mode == RegimentMode.Combattimento)
+                {
+                    var cc = new Color(255, 240, 200, 235);
+                    float cx = rect.X + rect.Width + 8f, cy = top + 8f;
+                    Raylib.DrawLineEx(new Vector2(cx - 5, cy - 5), new Vector2(cx + 5, cy + 5), 2.2f, cc);
+                    Raylib.DrawLineEx(new Vector2(cx - 5, cy + 5), new Vector2(cx + 5, cy - 5), 2.2f, cc);
+                }
+            }
+        }
+
+        void DrawGallery()
+        {
+            for (int c = 0; c < UnitClasses.Count; c++)
+                for (int t = 0; t < 2; t++)
+                {
+                    float x = -66f + c * 12f, z = t * 16f;
+                    var cls = (UnitClass)c;
+                    var arch = cls == UnitClass.Speciale ? UnitClass.CavalleriaPesante : cls;
+                    Models.Draw(Models.Unit(cls, arch, t), Place(x, GroundY(x, z), z, 0.4f, ModelScale(cls, arch)), Color.White);
+                }
+            int k = 0;
+            foreach (BuildingKind bk in Enum.GetValues(typeof(BuildingKind)))
+            {
+                float x = -110f + k * 30f, z = -50f;
+                Models.Draw(Models.Building(bk, 0), Place(x, GroundY(x, z), z, 0.5f, 1f), Color.White);
+                k++;
+            }
+        }
+
+        // ───── Anteprima di costruzione ─────
+
+        void DrawGhost(SimMatch match)
+        {
+            if (GhostKind < 0) return;
+            var kind = (BuildingKind)GhostKind;
+            float r = GameRules.BuildingRadiusOf(kind);
+            var col = GhostValid ? new Color(120, 255, 130, 255) : new Color(255, 100, 90, 255);
+            float y = GroundY(GhostPos.X, GhostPos.Y);
+            GroundRing(GhostPos.X, GhostPos.Y, r - 1.0f, r, col, 48);
+            GroundRect(GhostPos.X - r, GhostPos.Y - r, GhostPos.X + r, GhostPos.Y + r, new Color((int)col.R, (int)col.G, (int)col.B, 60), 3, 0.5f);
+            var tint = GhostValid ? new Color(190, 255, 190, 170) : new Color(255, 170, 160, 170);
+            float yaw = Session.PlayerTeam == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
+            Models.Draw(Models.Building(kind, Session.PlayerTeam), Place(GhostPos.X, y, GhostPos.Y, yaw, r / NominalRadius(kind)), tint);
+            if (kind == BuildingKind.Granaio)
+                GroundRing(GhostPos.X, GhostPos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 170), 96);
+            if (kind == BuildingKind.Fattoria)
+                foreach (var b in match.Buildings)
+                    if (b.Team == Session.PlayerTeam && !b.Destroyed && (b.Kind == BuildingKind.Granaio || b.Kind == BuildingKind.Municipio))
+                        GroundRing(b.Pos.X, b.Pos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 80), 96);
+        }
+    }
+}

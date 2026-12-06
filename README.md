@@ -8,6 +8,7 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 | `docs/TUTORIAL.md` | Tutorial: la prima partita in sei passi |
 | `docs/UNITS.md` | Guida a tutte le unità, edifici e costi (generata dai dati del gioco con `VexillumTool docs`) |
 | `docs/REPLAY_FORMAT.md` | Specifica del formato replay `.vxr` |
+| `game/Desktop/` | **App Windows in 3D senza Unity** (.NET 8 + Raylib): stesso simulatore, rilievo, unità ed edifici modellati, minimappa e pannello comandi; vedi `game/Desktop/README.md` |
 | `game/` | Progetto Unity: il gioco giocabile, costruito sopra il simulatore del nucleo (presentazione con GPU instancing, interfaccia IMGUI) |
 | `replay-viewer/` | Visualizzatore web dei replay (HTML + JavaScript, nessuna installazione) |
 | `tools/VexillumTool/` | Strumento .NET: test del nucleo, generazione di replay d'esempio, verifiche incrociate |
