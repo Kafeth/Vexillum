@@ -1,0 +1,700 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Raylib_cs;
+using Vexillum.Core;
+
+namespace Vexillum.Desktop
+{
+    /// <summary>
+    /// Modelli 3D del gioco, costruiti da primitive: una squadra di soldati per ogni unità simulata (ogni unità vale 16 uomini),
+    /// cavalieri, macchine d'assedio, edifici, stendardi, alberi e giacimenti. Più materiale con illuminazione direzionale.
+    /// </summary>
+    public static class Models
+    {
+        static readonly Color Skin = new Color(226, 184, 150, 255);
+        static readonly Color Steel = new Color(176, 182, 192, 255);
+        static readonly Color DarkSteel = new Color(110, 116, 128, 255);
+        static readonly Color Wood = new Color(128, 90, 54, 255);
+        static readonly Color DarkWood = new Color(86, 60, 38, 255);
+        static readonly Color Leather = new Color(96, 68, 44, 255);
+        static readonly Color Stone = new Color(176, 170, 160, 255);
+        static readonly Color DarkStone = new Color(128, 124, 118, 255);
+        static readonly Color Plaster = new Color(214, 200, 168, 255);
+        static readonly Color Thatch = new Color(196, 168, 92, 255);
+        static readonly Color Gold = new Color(244, 200, 64, 255);
+
+        public static Material Material;
+        public static bool Lit;
+        static int _sunLoc = -1;
+
+        readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, 2];
+        readonly static Mesh[,] _buildings = new Mesh[14, 2];
+        readonly static Mesh[] _banner = new Mesh[2];
+        readonly static Mesh[] _forest = new Mesh[4];
+        readonly static Mesh[] _ore = new Mesh[4];
+        static Mesh _farmField, _scaffold, _arrow, _stone;
+
+        public static Mesh Unit(UnitClass c, UnitClass archetype, int team)
+        {
+            int slot = (int)c;
+            if (c == UnitClass.Speciale && archetype == UnitClass.CavalleriaPesante) slot = UnitClasses.Count;
+            return _units[slot, Math.Clamp(team, 0, 1)];
+        }
+        public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Math.Clamp(team, 0, 1)]; }
+        public static Mesh Banner(int team) { return _banner[Math.Clamp(team, 0, 1)]; }
+        public static Mesh Forest(int i) { return _forest[i & 3]; }
+        public static Mesh Ore(int i) { return _ore[i & 3]; }
+        public static Mesh FarmField { get { return _farmField; } }
+        public static Mesh Scaffold { get { return _scaffold; } }
+        public static Mesh ArrowMesh { get { return _arrow; } }
+        public static Mesh StoneMesh { get { return _stone; } }
+
+        const string Vs = @"#version 330
+in vec3 vertexPosition;
+in vec3 vertexNormal;
+in vec4 vertexColor;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+out vec3 fragNormal;
+out vec4 fragColor;
+out vec3 fragPos;
+void main()
+{
+    fragPos = vec3(matModel*vec4(vertexPosition, 1.0));
+    fragNormal = normalize(vec3(matNormal*vec4(vertexNormal, 0.0)));
+    fragColor = vertexColor;
+    gl_Position = mvp*vec4(vertexPosition, 1.0);
+}";
+        const string Fs = @"#version 330
+in vec3 fragNormal;
+in vec4 fragColor;
+in vec3 fragPos;
+uniform vec4 colDiffuse;
+uniform vec3 sunDir;
+out vec4 finalColor;
+void main()
+{
+    vec3 n = normalize(fragNormal);
+    float d = max(dot(n, -sunDir), 0.0);
+    float sky = 0.5 + 0.5*n.y;
+    float light = 0.42 + 0.30*sky + 0.62*d;
+    vec3 c = fragColor.rgb*colDiffuse.rgb*light;
+    finalColor = vec4(c, fragColor.a*colDiffuse.a);
+}";
+
+        // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
+
+        sealed class Vxm { public Vector3[] P, N; public Color[] C; }
+        static readonly Dictionary<string, Vxm> _vxm = new Dictionary<string, Vxm>();
+        static bool _useBlender = Environment.GetEnvironmentVariable("VEXILLUM_PROCEDURAL") != "1";
+
+        static Vxm LoadVxm(string name)
+        {
+            if (!_useBlender) return null;
+            if (_vxm.TryGetValue(name, out var v)) return v;
+            v = null;
+            try
+            {
+                using (var st = typeof(Models).Assembly.GetManifestResourceStream("models/" + name + ".vxm"))
+                {
+                    if (st != null)
+                    {
+                        using (var r = new System.IO.BinaryReader(st))
+                        {
+                            if (r.ReadByte() == (byte)'V' && r.ReadByte() == (byte)'X' && r.ReadByte() == (byte)'M' && r.ReadByte() == (byte)'1')
+                            {
+                                int n = r.ReadInt32();
+                                v = new Vxm { P = new Vector3[n], N = new Vector3[n], C = new Color[n] };
+                                for (int i = 0; i < n; i++)
+                                {
+                                    v.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                    v.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                    v.C[i] = new Color((int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { v = null; }
+            _vxm[name] = v;
+            return v;
+        }
+
+        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team); }
+
+        /// <summary>Unità disegnata con Blender; null se il modello manca (si usa quello procedurale).</summary>
+        static Mesh? BuildUnitBlender(UnitClass cls, Color team, bool specialCav)
+        {
+            string name = specialCav ? "unit_SpecialeCav" : "unit_" + cls;
+            var m = LoadVxm(name);
+            if (m == null) return null;
+            var b = new MeshBuilder();
+            float[] scales; float spread = 1.5f; float[] yaws = { 0f, -0.12f, 0.12f };
+            switch (cls)
+            {
+                case UnitClass.FanteriaPesante: scales = new[] { 1.1f, 1.1f, 1.1f }; break;
+                case UnitClass.Picchieri: scales = new[] { 1.05f, 1.05f, 1.05f }; break;
+                case UnitClass.Speciale: scales = new[] { 1.25f, 1.2f, 1.2f }; spread = 1.7f; break;
+                case UnitClass.FanteriaLeggera: case UnitClass.Arcieri: case UnitClass.Balestrieri: scales = new[] { 1f, 1f, 1f }; break;
+                default: scales = null; break;
+            }
+            if (scales != null && !specialCav)
+            {
+                b.BlobShadow(0, 0, cls == UnitClass.Speciale ? 3.2f : 3.0f, cls == UnitClass.Speciale ? 2.8f : 2.6f);
+                float[] xs = { 0f, -spread, spread }, zs = { 0.9f, -0.8f, -0.8f };
+                for (int i = 0; i < 3; i++)
+                {
+                    b.Push(); b.Translate(xs[i], 0f, zs[i]); b.RotateY(yaws[i]); b.Scale(scales[i]);
+                    Add(b, m, team);
+                    b.Pop();
+                }
+                return b.Build();
+            }
+            switch (cls)
+            {
+                case UnitClass.Ariete: b.BlobShadow(0, 0, 3.8f, 6.5f, 100); break;
+                case UnitClass.Mangano: b.BlobShadow(0, 0, 4.2f, 5.0f, 100); break;
+                case UnitClass.Balista: b.BlobShadow(0, 0, 3.4f, 4.0f, 100); break;
+                case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: b.BlobShadow(0, 0, 2.6f, 3.8f); break;
+                default: b.BlobShadow(0, 0, 3.0f, 4.2f); break;
+            }
+            Add(b, m, team);
+            return b.Build();
+        }
+
+        static Mesh? BuildBuildingBlender(BuildingKind k, Color team)
+        {
+            var m = LoadVxm("bld_" + k);
+            if (m == null) return null;
+            var b = new MeshBuilder();
+            Add(b, m, team);
+            return b.Build();
+        }
+
+        public static unsafe void Init()
+        {
+            Material = Raylib.LoadMaterialDefault();
+            try
+            {
+                var shader = Raylib.LoadShaderFromMemory(Vs, Fs);
+                if (Raylib.IsShaderValid(shader))
+                {
+                    Material.Shader = shader;
+                    _sunLoc = Raylib.GetShaderLocation(shader, "sunDir");
+                    var sun = Vector3.Normalize(new Vector3(-0.45f, -0.80f, -0.40f));
+                    Raylib.SetShaderValue(shader, _sunLoc, sun, ShaderUniformDataType.Vec3);
+                    Lit = true;
+                }
+            }
+            catch (Exception) { Lit = false; }
+
+            for (int t = 0; t < 2; t++)
+            {
+                var team = Session.TeamColors[t];
+                for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
+                _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
+                for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
+                var bm = LoadVxm("banner");
+                if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var fm = LoadVxm("forest_" + i); var om = LoadVxm("ore_" + i);
+                if (fm != null) { var fb = new MeshBuilder(); Add(fb, fm, Color.White); _forest[i] = fb.Build(); } else _forest[i] = BuildForest(i);
+                if (om != null) { var ob = new MeshBuilder(); Add(ob, om, Color.White); _ore[i] = ob.Build(); } else _ore[i] = BuildOre(i);
+            }
+            _farmField = BuildFarmField();
+            _scaffold = BuildScaffold();
+            var ab = new MeshBuilder(); ab.Box(0, 0, 0, 0.18f, 0.18f, 5.5f, new Color(236, 230, 205, 255)); _arrow = ab.Build();
+            var sb = new MeshBuilder(); sb.Sphere(0, 0, 0, 1.3f, new Color(96, 92, 86, 255), 3, 6); _stone = sb.Build();
+        }
+
+        public static unsafe void Draw(Mesh mesh, Matrix4x4 transform, Color tint)
+        {
+            Material.Maps[(int)MaterialMapIndex.Albedo].Color = tint;
+            Raylib.DrawMesh(mesh, Material, Matrix4x4.Transpose(transform));
+        }
+
+        // ───────────── Persone ─────────────
+
+        static Color Darker(Color c, float k) { return MeshBuilder.Mix(c, Color.Black, k); }
+        static Color Lighter(Color c, float k) { return MeshBuilder.Mix(c, Color.White, k); }
+
+        enum Weapon { Sword, Spear, Pike, Bow, Crossbow, Lance, None }
+
+        /// <summary>Un uomo a piedi, alto circa 2,4 m (figura ingrandita per vedersi dall'alto). Origine ai piedi, fronte +Z.</summary>
+        static void Man(MeshBuilder b, float x, float z, Color tunic, bool helmet, bool shield, Weapon weapon, float scale = 1f, float yRaise = 0f, Color? helmetColor = null, bool plume = false)
+        {
+            b.Push();
+            b.Translate(x, yRaise, z);
+            b.Scale(scale);
+            // Gambe
+            b.Box(-0.22f, 0f, 0f, 0.36f, 1.0f, 0.4f, Leather);
+            b.Box(0.22f, 0f, 0f, 0.36f, 1.0f, 0.4f, Leather);
+            // Torso (tunica del colore della squadra)
+            b.Frustum(0f, 1.0f, 0f, 1.0f, 0.62f, 0.86f, 0.5f, 1.0f, tunic);
+            b.Box(0f, 1.0f, 0f, 1.04f, 0.16f, 0.66f, Darker(Leather, 0.1f));   // cintura
+            // Braccia
+            b.Box(-0.62f, 1.18f, 0.05f, 0.28f, 0.8f, 0.3f, Darker(tunic, 0.15f));
+            b.Box(0.62f, 1.18f, 0.05f, 0.28f, 0.8f, 0.3f, Darker(tunic, 0.15f));
+            // Testa ed elmo
+            b.Sphere(0f, 2.28f, 0f, 0.34f, Skin, 3, 8);
+            if (helmet)
+            {
+                var hc = helmetColor ?? Steel;
+                b.Cylinder(0f, 2.34f, 0f, 0.38f, 0.34f, 0.3f, 8, hc);
+                b.Sphere(0f, 2.62f, 0f, 0.34f, hc, 2, 8);
+                if (plume) b.Box(0f, 2.9f, -0.05f, 0.16f, 0.5f, 0.5f, Gold);
+            }
+            else b.Cylinder(0f, 2.5f, 0f, 0.36f, 0.3f, 0.2f, 8, Darker(Leather, 0.2f));
+            if (shield)
+            {
+                // Scudo sul braccio sinistro, davanti al corpo, con bordo e umbone
+                b.Box(-0.86f, 0.8f, 0.34f, 0.18f, 1.3f, 0.95f, Mix(tunic, Color.White, 0.1f));
+                b.Box(-0.97f, 0.8f, 0.34f, 0.06f, 1.3f, 0.12f, Steel);
+                b.Sphere(-0.98f, 1.42f, 0.34f, 0.2f, Steel, 2, 6);
+            }
+            switch (weapon)
+            {
+                case Weapon.Sword:
+                    b.Box(0.7f, 1.35f, 0.65f, 0.1f, 0.12f, 1.1f, Steel);
+                    b.Box(0.7f, 1.35f, 0.08f, 0.34f, 0.1f, 0.1f, DarkSteel);
+                    break;
+                case Weapon.Spear:
+                    b.Beam(new Vector3(0.75f, 0.2f, 0.25f), new Vector3(0.75f, 4.2f, 0.9f), 0.1f, Wood);
+                    b.Cone(0.75f, 4.2f, 0.9f, 0.14f, 0.5f, 4, Steel);
+                    break;
+                case Weapon.Pike:
+                    b.Beam(new Vector3(0.75f, 0.3f, -0.3f), new Vector3(0.75f, 3.6f, 3.9f), 0.1f, Wood);
+                    b.Cone(0.75f, 3.6f, 3.9f, 0.15f, 0.55f, 4, Steel);
+                    break;
+                case Weapon.Bow:
+                    b.Beam(new Vector3(-0.7f, 0.8f, 0.5f), new Vector3(-0.7f, 1.7f, 0.9f), 0.08f, Wood);
+                    b.Beam(new Vector3(-0.7f, 1.7f, 0.9f), new Vector3(-0.7f, 2.6f, 0.5f), 0.08f, Wood);
+                    b.Beam(new Vector3(-0.7f, 0.8f, 0.5f), new Vector3(-0.7f, 2.6f, 0.5f), 0.03f, new Color(230, 226, 210, 255));
+                    b.Box(0.2f, 1.1f, -0.5f, 0.3f, 0.9f, 0.3f, Leather); // faretra
+                    break;
+                case Weapon.Crossbow:
+                    b.Box(0.5f, 1.3f, 0.6f, 0.14f, 0.14f, 1.2f, Wood);
+                    b.Box(0.5f, 1.3f, 1.05f, 1.1f, 0.1f, 0.1f, DarkWood);
+                    b.Box(0.2f, 1.1f, -0.5f, 0.3f, 0.9f, 0.3f, Leather);
+                    break;
+                case Weapon.Lance:
+                    b.Beam(new Vector3(0.75f, 1.2f, -1.0f), new Vector3(0.75f, 1.7f, 3.4f), 0.11f, Wood);
+                    b.Cone(0.75f, 1.7f, 3.4f, 0.14f, 0.55f, 4, Steel);
+                    break;
+            }
+            b.Pop();
+        }
+
+        static Color Mix(Color a, Color b, float t) { return MeshBuilder.Mix(a, b, t); }
+
+        static void Horse(MeshBuilder b, Color coat, Color cloth, bool armored, float scale = 1f)
+        {
+            b.Push();
+            b.Scale(scale);
+            // Corpo e testa
+            b.Box(0f, 1.35f, 0f, 1.15f, 1.15f, 3.0f, coat);
+            b.Frustum(0f, 2.3f, 1.35f, 0.5f, 0.7f, 0.42f, 0.6f, 0.2f, coat);
+            b.Push(); b.Translate(0, 2.0f, 1.5f); b.RotateX(-0.6f); b.Box(0f, 0f, 0f, 0.5f, 1.1f, 0.6f, coat); b.Pop();                 // collo
+            b.Push(); b.Translate(0, 2.7f, 2.0f); b.RotateX(0.55f); b.Box(0f, 0f, 0f, 0.38f, 0.9f, 0.5f, Darker(coat, 0.1f)); b.Pop();    // muso
+            b.Box(0f, 3.05f, 1.45f, 0.5f, 0.2f, 0.5f, Darker(coat, 0.2f));                                                              // criniera
+            // Zampe e coda
+            foreach (var lx in new[] { -0.35f, 0.35f })
+                foreach (var lz in new[] { -1.15f, 1.15f })
+                    b.Box(lx, 0f, lz, 0.28f, 1.45f, 0.3f, Darker(coat, 0.15f));
+            b.Beam(new Vector3(0, 2.2f, -1.5f), new Vector3(0, 1.0f, -2.1f), 0.25f, Darker(coat, 0.35f));
+            // Gualdrappa
+            if (cloth.A > 0)
+            {
+                b.Box(0f, 1.2f, 0.1f, 1.32f, 1.1f, 2.0f, cloth);
+                if (armored) { b.Box(0f, 1.6f, 1.45f, 0.62f, 0.9f, 0.4f, cloth); b.Box(0f, 3.0f, 2.2f, 0.3f, 0.5f, 0.2f, Steel); }
+            }
+            b.Box(0f, 2.55f, 0.1f, 0.9f, 0.18f, 0.9f, Leather);   // sella
+            b.Pop();
+        }
+
+        static Mesh BuildUnit(UnitClass cls, Color team, bool specialCav)
+        {
+            var b = new MeshBuilder();
+            if (specialCav)
+            {
+                b.BlobShadow(0, 0, 3.2f, 4.4f);
+                Horse(b, new Color(236, 232, 224, 255), Mix(team, Gold, 0.4f), true, 1.2f);
+                Man(b, 0f, 0f, Mix(team, Gold, 0.35f), true, true, Weapon.Lance, 1.15f, 2.8f, Gold, true);
+                return b.Build();
+            }
+            var cloth = new Color((int)team.R, (int)team.G, (int)team.B, 255);
+            var tunicLight = Mix(team, Color.White, 0.12f);
+            switch (cls)
+            {
+                case UnitClass.FanteriaPesante:
+                    b.BlobShadow(0, 0, 3.0f, 2.6f);
+                    Man(b, 0f, 0.9f, tunicLight, true, true, Weapon.Sword, 1.1f);
+                    Man(b, -1.5f, -0.8f, tunicLight, true, true, Weapon.Sword, 1.1f);
+                    Man(b, 1.5f, -0.8f, tunicLight, true, true, Weapon.Sword, 1.1f);
+                    break;
+                case UnitClass.FanteriaLeggera:
+                    b.BlobShadow(0, 0, 3.0f, 2.6f);
+                    Man(b, 0f, 0.9f, cloth, false, true, Weapon.Sword, 1.0f);
+                    Man(b, -1.5f, -0.8f, cloth, false, true, Weapon.Spear, 1.0f);
+                    Man(b, 1.5f, -0.8f, cloth, false, false, Weapon.Sword, 1.0f);
+                    break;
+                case UnitClass.Picchieri:
+                    b.BlobShadow(0, 0, 3.0f, 2.6f);
+                    Man(b, 0f, 0.9f, cloth, true, false, Weapon.Pike, 1.05f);
+                    Man(b, -1.5f, -0.8f, cloth, true, false, Weapon.Pike, 1.05f);
+                    Man(b, 1.5f, -0.8f, cloth, true, false, Weapon.Pike, 1.05f);
+                    break;
+                case UnitClass.Arcieri:
+                    b.BlobShadow(0, 0, 3.0f, 2.6f);
+                    Man(b, 0f, 0.9f, cloth, false, false, Weapon.Bow, 1.0f);
+                    Man(b, -1.5f, -0.8f, cloth, false, false, Weapon.Bow, 1.0f);
+                    Man(b, 1.5f, -0.8f, cloth, false, false, Weapon.Bow, 1.0f);
+                    break;
+                case UnitClass.Balestrieri:
+                    b.BlobShadow(0, 0, 3.0f, 2.6f);
+                    Man(b, 0f, 0.9f, cloth, true, false, Weapon.Crossbow, 1.0f, 0f, DarkSteel);
+                    Man(b, -1.5f, -0.8f, cloth, true, false, Weapon.Crossbow, 1.0f, 0f, DarkSteel);
+                    Man(b, 1.5f, -0.8f, cloth, true, false, Weapon.Crossbow, 1.0f, 0f, DarkSteel);
+                    break;
+                case UnitClass.Speciale:
+                    b.BlobShadow(0, 0, 3.2f, 2.8f);
+                    Man(b, 0f, 0.9f, Mix(team, Gold, 0.35f), true, true, Weapon.Sword, 1.25f, 0f, Gold, true);
+                    Man(b, -1.7f, -0.8f, Mix(team, Gold, 0.35f), true, true, Weapon.Sword, 1.2f, 0f, Gold, true);
+                    Man(b, 1.7f, -0.8f, Mix(team, Gold, 0.35f), true, true, Weapon.Sword, 1.2f, 0f, Gold, true);
+                    break;
+                case UnitClass.CavalleriaPesante:
+                    b.BlobShadow(0, 0, 3.0f, 4.2f);
+                    Horse(b, new Color(96, 66, 44, 255), cloth, true, 1.15f);
+                    Man(b, 0f, 0f, tunicLight, true, true, Weapon.Lance, 1.1f, 2.7f);
+                    break;
+                case UnitClass.CavalleriaLeggera:
+                    b.BlobShadow(0, 0, 2.6f, 3.8f);
+                    Horse(b, new Color(140, 100, 62, 255), new Color(0, 0, 0, 0), false, 1.0f);
+                    Man(b, 0f, 0f, cloth, false, false, Weapon.Spear, 1.0f, 2.45f);
+                    break;
+                case UnitClass.ArcieriACavallo:
+                    b.BlobShadow(0, 0, 2.6f, 3.8f);
+                    Horse(b, new Color(168, 128, 84, 255), new Color(0, 0, 0, 0), false, 1.0f);
+                    Man(b, 0f, 0f, cloth, false, false, Weapon.Bow, 1.0f, 2.45f);
+                    break;
+                case UnitClass.Ariete:
+                    b.BlobShadow(0, 0, 3.8f, 6.5f, 100);
+                    BuildRam(b, cloth);
+                    break;
+                case UnitClass.Mangano:
+                    b.BlobShadow(0, 0, 4.2f, 5.0f, 100);
+                    BuildMangonel(b, cloth);
+                    break;
+                case UnitClass.Balista:
+                    b.BlobShadow(0, 0, 3.4f, 4.0f, 100);
+                    BuildBallista(b, cloth);
+                    break;
+            }
+            return b.Build();
+        }
+
+        static void Wheel(MeshBuilder b, float x, float y, float z, float r)
+        {
+            b.Push(); b.Translate(x, y, z); b.RotateZ(MathF.PI * 0.5f);
+            b.Cylinder(0f, -0.25f, 0f, r, r, 0.5f, 10, DarkWood);
+            b.Pop();
+        }
+
+        static void BuildRam(MeshBuilder b, Color team)
+        {
+            b.Box(0f, 0.7f, 0f, 3.4f, 0.35f, 7.5f, Wood);                        // telaio
+            Wheel(b, -1.7f, 0.7f, -2.4f, 0.7f); Wheel(b, 1.7f, 0.7f, -2.4f, 0.7f);
+            Wheel(b, -1.7f, 0.7f, 2.4f, 0.7f); Wheel(b, 1.7f, 0.7f, 2.4f, 0.7f);
+            foreach (var px in new[] { -1.4f, 1.4f })
+                foreach (var pz in new[] { -2.8f, 2.8f }) b.Box(px, 1.0f, pz, 0.3f, 3.3f, 0.3f, DarkWood);
+            b.GableRoof(0f, 4.2f, 0f, 3.2f, 6.2f, 1.7f, Mix(team, Wood, 0.35f), 0.3f);   // tetto di protezione
+            b.Push(); b.Translate(0f, 2.3f, 0f); b.RotateX(MathF.PI * 0.5f);
+            b.Cylinder(0f, -4.2f, 0f, 0.55f, 0.55f, 8.4f, 8, Wood);                     // tronco
+            b.Cone(0f, -4.5f, 0f, 0.7f, 0.9f, 8, DarkSteel);                           // testa di ferro (ruotata: punta verso +Z)
+            b.Pop();
+        }
+
+        static void BuildMangonel(MeshBuilder b, Color team)
+        {
+            b.Box(0f, 0.6f, 0f, 3.6f, 0.4f, 6.4f, Wood);
+            Wheel(b, -1.8f, 0.8f, -2.0f, 0.7f); Wheel(b, 1.8f, 0.8f, -2.0f, 0.7f); Wheel(b, -1.8f, 0.8f, 2.0f, 0.7f); Wheel(b, 1.8f, 0.8f, 2.0f, 0.7f);
+            foreach (var px in new[] { -1.2f, 1.2f })
+            {
+                b.Beam(new Vector3(px, 0.8f, -1.6f), new Vector3(px, 3.9f, -0.3f), 0.32f, DarkWood);
+                b.Beam(new Vector3(px, 0.8f, 1.4f), new Vector3(px, 3.9f, -0.3f), 0.32f, DarkWood);
+            }
+            b.Beam(new Vector3(-1.3f, 3.9f, -0.3f), new Vector3(1.3f, 3.9f, -0.3f), 0.3f, DarkWood);
+            b.Beam(new Vector3(0f, 3.9f, -0.3f), new Vector3(0f, 6.2f, -3.0f), 0.28f, Wood);          // braccio
+            b.Box(0f, 5.0f, -3.4f, 1.0f, 1.0f, 1.0f, DarkStone);                                      // contrappeso
+            b.Sphere(0f, 6.2f, -3.0f, 0.45f, Mix(team, Color.White, 0.1f), 2, 6);
+            b.Box(0f, 1.1f, 2.2f, 1.2f, 0.6f, 1.2f, team);
+        }
+
+        static void BuildBallista(MeshBuilder b, Color team)
+        {
+            b.Box(0f, 0.55f, 0f, 2.4f, 0.4f, 3.6f, Wood);
+            Wheel(b, -1.2f, 0.65f, -1.0f, 0.55f); Wheel(b, 1.2f, 0.65f, -1.0f, 0.55f); Wheel(b, -1.2f, 0.65f, 1.2f, 0.55f); Wheel(b, 1.2f, 0.65f, 1.2f, 0.55f);
+            b.Box(0f, 1.0f, 0f, 0.5f, 1.4f, 0.5f, DarkWood);
+            b.Box(0f, 2.3f, 0.4f, 0.35f, 0.35f, 4.2f, Wood);                                          // guida
+            b.Beam(new Vector3(-2.8f, 2.4f, 0.4f), new Vector3(0f, 2.5f, 0.2f), 0.2f, DarkWood);       // bracci
+            b.Beam(new Vector3(2.8f, 2.4f, 0.4f), new Vector3(0f, 2.5f, 0.2f), 0.2f, DarkWood);
+            b.Beam(new Vector3(-2.8f, 2.4f, 0.4f), new Vector3(2.8f, 2.4f, 0.4f), 0.05f, new Color(230, 226, 210, 255));
+            b.Cone(0f, 2.55f, 2.6f, 0.22f, 0.9f, 4, DarkSteel);
+            b.Box(0f, 1.3f, -1.3f, 1.0f, 0.5f, 0.6f, team);
+        }
+
+        // ───────────── Stendardo, alberi, giacimenti, campi ─────────────
+
+        static Mesh BuildBanner(Color team)
+        {
+            var b = new MeshBuilder();
+            b.Cylinder(0f, 0f, 0f, 0.14f, 0.1f, 9f, 6, DarkWood);
+            b.Quad(new Vector3(0, 8.6f, 0), new Vector3(0, 8.6f, 3.4f), new Vector3(0, 6.0f, 3.4f), new Vector3(0, 6.0f, 0), Vector3.UnitX, team);
+            b.Quad(new Vector3(0, 8.6f, 3.4f), new Vector3(0, 8.6f, 0), new Vector3(0, 6.0f, 0), new Vector3(0, 6.0f, 3.4f), -Vector3.UnitX, team);
+            b.Sphere(0f, 9.2f, 0f, 0.3f, Gold, 2, 6);
+            return b.Build();
+        }
+
+        static void Tree(MeshBuilder b, float x, float z, float s, int variant)
+        {
+            b.Push(); b.Translate(x, 0, z); b.Scale(s);
+            b.Cylinder(0f, 0f, 0f, 0.35f, 0.25f, 2.2f, 5, DarkWood);
+            var g1 = variant % 2 == 0 ? new Color(46, 112, 58, 255) : new Color(60, 126, 56, 255);
+            b.Cone(0f, 1.4f, 0f, 2.1f, 3.0f, 7, g1);
+            b.Cone(0f, 3.0f, 0f, 1.6f, 2.8f, 7, Mix(g1, Color.White, 0.08f));
+            b.Cone(0f, 4.4f, 0f, 1.0f, 2.4f, 7, Mix(g1, Color.White, 0.16f));
+            b.Pop();
+        }
+
+        static Mesh BuildForest(int seed)
+        {
+            var b = new MeshBuilder();
+            var rng = new Random(seed * 131 + 7);
+            for (int i = 0; i < 9; i++)
+            {
+                float a = (float)(rng.NextDouble() * Math.PI * 2), r = (float)(Math.Sqrt(rng.NextDouble()) * 9.5);
+                Tree(b, MathF.Cos(a) * r, MathF.Sin(a) * r, 0.9f + (float)rng.NextDouble() * 0.7f, i);
+            }
+            return b.Build();
+        }
+
+        static Mesh BuildOre(int seed)
+        {
+            var b = new MeshBuilder();
+            var rng = new Random(seed * 977 + 13);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = (float)(rng.NextDouble() * Math.PI * 2), r = (float)(Math.Sqrt(rng.NextDouble()) * 7.0);
+                float s = 0.9f + (float)rng.NextDouble() * 1.2f;
+                bool gold = i % 3 != 0;
+                b.Push(); b.Translate(MathF.Cos(a) * r, 0, MathF.Sin(a) * r); b.RotateY((float)rng.NextDouble() * 6f);
+                b.Frustum(0f, 0f, 0f, 2.6f * s, 2.2f * s, 1.0f * s, 0.8f * s, 1.8f * s, gold ? Gold : DarkStone);
+                b.Cone(0f, 1.8f * s, 0f, 0.55f * s, 1.0f * s, 5, gold ? Lighter(Gold, 0.25f) : Stone);
+                b.Pop();
+            }
+            return b.Build();
+        }
+
+        static Mesh BuildFarmField()
+        {
+            var b = new MeshBuilder();
+            const float s = 8.5f;
+            for (int i = 0; i < 6; i++)
+            {
+                float z0 = -s + i * (2 * s / 6f), z1 = z0 + 2 * s / 6f - 0.5f;
+                var c = i % 2 == 0 ? new Color(208, 188, 88, 255) : new Color(176, 154, 66, 255);
+                b.Quad(new Vector3(-s, 0.2f, z0), new Vector3(s, 0.2f, z0), new Vector3(s, 0.2f, z1), new Vector3(-s, 0.2f, z1), Vector3.UnitY, c);
+            }
+            return b.Build();
+        }
+
+        static Mesh BuildScaffold()
+        {
+            var b = new MeshBuilder();
+            foreach (var x in new[] { -1f, 1f })
+                foreach (var z in new[] { -1f, 1f }) b.Box(x, 0, z, 0.12f, 1f, 0.12f, DarkWood);
+            for (int i = 1; i <= 3; i++)
+            {
+                float y = i * 0.3f;
+                b.Box(0, y, -1, 2f, 0.06f, 0.1f, Wood); b.Box(0, y, 1, 2f, 0.06f, 0.1f, Wood);
+                b.Box(-1, y, 0, 0.1f, 0.06f, 2f, Wood); b.Box(1, y, 0, 0.1f, 0.06f, 2f, Wood);
+            }
+            return b.Build();
+        }
+
+        // ───────────── Edifici ─────────────
+
+        static void Flag(MeshBuilder b, float x, float y, float z, float height, Color team)
+        {
+            b.Cylinder(x, y, z, 0.12f, 0.1f, height, 6, DarkWood);
+            b.Quad(new Vector3(x, y + height, z), new Vector3(x + 2.6f, y + height - 0.4f, z), new Vector3(x + 2.6f, y + height - 1.8f, z), new Vector3(x, y + height - 1.6f, z), Vector3.UnitZ, team);
+            b.Quad(new Vector3(x + 2.6f, y + height - 0.4f, z), new Vector3(x, y + height, z), new Vector3(x, y + height - 1.6f, z), new Vector3(x + 2.6f, y + height - 1.8f, z), -Vector3.UnitZ, team);
+        }
+
+        static void Crenellations(MeshBuilder b, float cx, float cy, float cz, float w, float d, float h, Color c)
+        {
+            int nx = Math.Max(2, (int)(w / 2.2f)), nz = Math.Max(2, (int)(d / 2.2f));
+            for (int i = 0; i < nx; i += 2)
+            {
+                float x = cx - w * 0.5f + (i + 0.5f) * w / nx;
+                b.Box(x, cy, cz - d * 0.5f + 0.3f, w / nx * 0.8f, h, 0.6f, c);
+                b.Box(x, cy, cz + d * 0.5f - 0.3f, w / nx * 0.8f, h, 0.6f, c);
+            }
+            for (int i = 0; i < nz; i += 2)
+            {
+                float z = cz - d * 0.5f + (i + 0.5f) * d / nz;
+                b.Box(cx - w * 0.5f + 0.3f, cy, z, 0.6f, h, d / nz * 0.8f, c);
+                b.Box(cx + w * 0.5f - 0.3f, cy, z, 0.6f, h, d / nz * 0.8f, c);
+            }
+        }
+
+        static void RoundTower(MeshBuilder b, float x, float z, float r, float h, Color team, bool cone = true)
+        {
+            b.Cylinder(x, 0f, z, r * 1.08f, r, h, 10, Stone);
+            b.Cylinder(x, h, z, r * 1.25f, r * 1.25f, 0.9f, 10, DarkStone);
+            if (cone) b.Cone(x, h + 0.9f, z, r * 1.35f, r * 1.9f, 10, team);
+        }
+
+        static Mesh BuildBuilding(BuildingKind kind, Color team)
+        {
+            var b = new MeshBuilder();
+            var roof = Darker(team, 0.15f);
+            switch (kind)
+            {
+                case BuildingKind.Municipio:
+                {
+                    b.Box(0f, 0f, 0f, 25f, 3.0f, 25f, DarkStone);
+                    b.Box(0f, 3.0f, 0f, 20f, 6.5f, 20f, Stone);
+                    Crenellations(b, 0f, 9.5f, 0f, 20f, 20f, 1.4f, Stone);
+                    b.Box(0f, 9.5f, 0f, 12f, 8.5f, 12f, Plaster);
+                    b.Frustum(0f, 18f, 0f, 14f, 14f, 1.2f, 1.2f, 7f, roof);
+                    Flag(b, 0f, 25f, 0f, 7f, team);
+                    foreach (var sx in new[] { -1f, 1f })
+                        foreach (var sz in new[] { -1f, 1f }) RoundTower(b, sx * 10.8f, sz * 10.8f, 2.8f, 13f, team);
+                    b.Box(0f, 0f, 12.5f, 5f, 5f, 0.6f, new Color(60, 44, 32, 255));                // portone
+                    b.Box(-4f, 3f, 10.2f, 2f, 3f, 0.4f, team); b.Box(4f, 3f, 10.2f, 2f, 3f, 0.4f, team);
+                    break;
+                }
+                case BuildingKind.Castello:
+                {
+                    b.Box(0f, 0f, 0f, 22f, 1.5f, 22f, DarkStone);
+                    foreach (var s in new[] { -1f, 1f })
+                    {
+                        b.Box(s * 10f, 0f, 0f, 2.2f, 8f, 22f, Stone);
+                        b.Box(0f, 0f, s * 10f, 22f, 8f, 2.2f, Stone);
+                    }
+                    Crenellations(b, 0f, 8f, 0f, 22f, 22f, 1.2f, Stone);
+                    foreach (var sx in new[] { -1f, 1f })
+                        foreach (var sz in new[] { -1f, 1f }) RoundTower(b, sx * 10.5f, sz * 10.5f, 3.4f, 14f, team);
+                    b.Box(0f, 1.5f, 0f, 9f, 13f, 9f, Plaster);
+                    Crenellations(b, 0f, 14.5f, 0f, 9f, 9f, 1.2f, Stone);
+                    b.Frustum(0f, 15.5f, 0f, 9f, 9f, 0.8f, 0.8f, 4f, roof);
+                    Flag(b, 0f, 19f, 0f, 7f, team);
+                    b.Box(0f, 0f, 11f, 5f, 5f, 0.6f, new Color(60, 44, 32, 255));
+                    break;
+                }
+                case BuildingKind.Torre:
+                    b.Cylinder(0f, 0f, 0f, 4.4f, 3.4f, 14f, 10, Stone);
+                    b.Cylinder(0f, 14f, 0f, 4.6f, 4.6f, 1.2f, 10, DarkStone);
+                    b.Cone(0f, 15.2f, 0f, 4.8f, 6.0f, 10, team);
+                    b.Box(0f, 7f, 3.2f, 1.0f, 2.0f, 0.5f, new Color(30, 26, 22, 255));
+                    Flag(b, 0f, 21f, 0f, 3.5f, team);
+                    break;
+                case BuildingKind.Muro:
+                    b.Box(0f, 0f, 0f, 5.6f, 5.2f, 4.2f, Stone);
+                    Crenellations(b, 0f, 5.2f, 0f, 5.6f, 4.2f, 1.1f, DarkStone);
+                    break;
+                case BuildingKind.Fattoria:
+                    b.Box(0f, 0f, 0f, 5.6f, 2.8f, 4.6f, Plaster);
+                    b.GableRoof(0f, 2.8f, 0f, 5.6f, 4.6f, 2.2f, Thatch, 0.5f);
+                    Flag(b, 3.4f, 0f, 2.2f, 4.0f, team);
+                    break;
+                case BuildingKind.Granaio:
+                    b.Box(0f, 0f, 0f, 11f, 4.6f, 8f, Wood);
+                    b.GableRoof(0f, 4.6f, 0f, 11f, 8f, 3.4f, roof, 0.6f);
+                    b.Box(0f, 0f, 4.05f, 3.6f, 3.4f, 0.4f, DarkWood);
+                    for (int i = 0; i < 3; i++) b.Cylinder(-3.5f + i * 1.7f, 0f, 6.0f, 0.8f, 0.8f, 1.2f, 8, Thatch);
+                    Flag(b, 5.5f, 4.6f, 0f, 5f, team);
+                    break;
+                case BuildingKind.Segheria:
+                    b.Box(0f, 0f, 0f, 6.5f, 0.4f, 5.5f, DarkWood);
+                    foreach (var px in new[] { -2.8f, 2.8f }) foreach (var pz in new[] { -2.2f, 2.2f }) b.Box(px, 0.4f, pz, 0.4f, 3.4f, 0.4f, Wood);
+                    b.GableRoof(0f, 3.8f, 0f, 6f, 5.4f, 1.4f, roof, 0.4f);
+                    for (int i = 0; i < 4; i++) { b.Push(); b.Translate(-1.5f + i * 1.0f, 0.5f, 3.7f); b.RotateZ(MathF.PI * 0.5f); b.Cylinder(0f, -0.5f, 0f, 0.4f, 0.4f, 1.0f, 8, Wood); b.Pop(); }
+                    b.Cylinder(0f, 0.4f, 0f, 1.4f, 1.4f, 0.2f, 12, DarkSteel);
+                    Flag(b, -3.4f, 0.4f, 2.6f, 5f, team);
+                    break;
+                case BuildingKind.Miniera:
+                    b.Frustum(0f, 0f, 0f, 9f, 8f, 3f, 3f, 4.5f, DarkStone);
+                    b.Box(0f, 0f, 3.6f, 3.2f, 3.0f, 1.0f, new Color(24, 20, 18, 255));
+                    b.Box(-1.8f, 0f, 4.1f, 0.4f, 3.4f, 0.4f, Wood); b.Box(1.8f, 0f, 4.1f, 0.4f, 3.4f, 0.4f, Wood);
+                    b.Box(0f, 3.2f, 4.1f, 4.2f, 0.4f, 0.5f, Wood);
+                    b.Box(2.8f, 0f, 5.2f, 1.6f, 0.9f, 1.2f, DarkSteel);
+                    b.Sphere(2.8f, 0.9f, 5.2f, 0.7f, Gold, 2, 6);
+                    Flag(b, -3.5f, 0f, 3.5f, 5f, team);
+                    break;
+                case BuildingKind.Fabbro:
+                    b.Box(0f, 0f, 0f, 9f, 3.8f, 8f, Stone);
+                    b.GableRoof(0f, 3.8f, 0f, 9f, 8f, 3f, Darker(roof, 0.2f), 0.5f);
+                    b.Box(3f, 3.8f, -2f, 1.4f, 4.6f, 1.4f, DarkStone);                              // camino
+                    b.Box(-2.5f, 0f, 5.2f, 1.6f, 1.1f, 1.0f, DarkSteel);                           // incudine
+                    b.Box(0f, 0f, 4.05f, 2.6f, 3f, 0.3f, new Color(40, 30, 24, 255));
+                    Flag(b, -4f, 3.8f, 0f, 4.5f, team);
+                    break;
+                case BuildingKind.Caserma:
+                    b.Box(0f, 0f, 0f, 13f, 4.4f, 9f, Plaster);
+                    b.GableRoof(0f, 4.4f, 0f, 13f, 9f, 3.6f, roof, 0.6f);
+                    b.Box(0f, 0f, 4.55f, 3.2f, 3.4f, 0.3f, DarkWood);
+                    foreach (var sx in new[] { -6.3f, 6.3f }) b.Cylinder(sx, 0f, 5f, 0.5f, 0.5f, 3f, 6, DarkWood);
+                    Flag(b, 0f, 8f, 0f, 5f, team);
+                    break;
+                case BuildingKind.TiroConArco:
+                    b.Box(0f, 0f, -2f, 11f, 3.6f, 5f, Wood);
+                    b.GableRoof(0f, 3.6f, -2f, 11f, 5f, 2.6f, roof, 0.5f);
+                    foreach (var sx in new[] { -3.5f, 0f, 3.5f })
+                    {
+                        b.Cylinder(sx, 0f, 5.2f, 0.12f, 0.12f, 2f, 5, DarkWood);
+                        b.Push(); b.Translate(sx, 2.2f, 5.2f); b.RotateX(MathF.PI * 0.5f);
+                        b.Cylinder(0f, -0.15f, 0f, 1.2f, 1.2f, 0.3f, 12, Plaster); b.Cylinder(0f, -0.2f, 0f, 0.7f, 0.7f, 0.4f, 12, team); b.Cylinder(0f, -0.25f, 0f, 0.25f, 0.25f, 0.5f, 10, Gold);
+                        b.Pop();
+                    }
+                    Flag(b, 5.2f, 3.6f, -3f, 4f, team);
+                    break;
+                case BuildingKind.Scuderia:
+                    b.Box(0f, 0f, 0f, 13f, 3.6f, 8f, Wood);
+                    b.GableRoof(0f, 3.6f, 0f, 13f, 8f, 3.2f, roof, 0.6f);
+                    b.Box(-3.6f, 0f, 4.05f, 3.4f, 2.8f, 0.3f, new Color(40, 30, 24, 255)); b.Box(3.6f, 0f, 4.05f, 3.4f, 2.8f, 0.3f, new Color(40, 30, 24, 255));
+                    b.Box(0f, 0f, 6.2f, 4f, 1.2f, 1.6f, Thatch);
+                    Flag(b, 6f, 3.6f, 0f, 4.5f, team);
+                    break;
+                case BuildingKind.LaboratorioAssedio:
+                    b.Box(0f, 0f, 0f, 12f, 4.0f, 9f, Wood);
+                    b.GableRoof(0f, 4f, 0f, 12f, 9f, 2.6f, Darker(roof, 0.15f), 0.5f);
+                    b.Beam(new Vector3(-5f, 0f, 6f), new Vector3(-5f, 7f, 6f), 0.4f, DarkWood);
+                    b.Beam(new Vector3(-5f, 7f, 6f), new Vector3(1f, 7f, 6f), 0.4f, DarkWood);
+                    b.Beam(new Vector3(-5f, 0f, 6f), new Vector3(0f, 7f, 6f), 0.25f, Wood);
+                    b.Push(); b.Translate(3f, 1.4f, 6f); b.RotateZ(MathF.PI * 0.5f); b.Cylinder(0f, -0.3f, 0f, 1.4f, 1.4f, 0.6f, 10, DarkWood); b.Pop();
+                    Flag(b, 5.5f, 4f, -3f, 4.5f, team);
+                    break;
+                case BuildingKind.Universita:
+                    b.Box(0f, 0f, 0f, 15f, 6.5f, 11f, Plaster);
+                    foreach (var sx in new[] { -5.5f, -2.8f, 0f, 2.8f, 5.5f }) b.Cylinder(sx, 0f, 5.9f, 0.55f, 0.5f, 6f, 8, Stone);
+                    b.Box(0f, 6f, 5.9f, 14f, 0.8f, 1.6f, Stone);
+                    b.GableRoof(0f, 6.5f, 0f, 14f, 11f, 3.2f, roof, 0.5f);
+                    b.Cylinder(0f, 9.5f, 0f, 3.2f, 3.0f, 2.0f, 12, Stone);
+                    b.Sphere(0f, 11.2f, 0f, 3.0f, Lighter(roof, 0.1f), 4, 12);
+                    Flag(b, 0f, 14f, 0f, 4f, team);
+                    break;
+                default:
+                    b.Box(0f, 0f, 0f, 6f, 4f, 6f, Plaster);
+                    break;
+            }
+            return b.Build();
+        }
+    }
+}

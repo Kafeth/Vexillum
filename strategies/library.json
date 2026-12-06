@@ -1,0 +1,242 @@
+{
+  "generations": 9,
+  "champions": [
+    "grifone|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|0.90|0|0.738",
+    "comuni|F3 R8x4 R8x3 B8x1 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|1.00|0|0.746",
+    "selvascura|F2 R8x2 R8x4 R8x3 R2x2 R2x2 T2 B7x1 R1x1 R0x4 T3 R1x3 R0x2|0.90|0|0.802",
+    "aldria|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|0.80|0|0.914"
+  ],
+  "hall": [
+    {
+      "civ": "grifone",
+      "generation": "1",
+      "score": "0.922",
+      "entry": "grifone|F2 R8x4 R2x2 R8x3 T2 R10x4 R2x2 T3 R3x3 R10x2|1.00|0|0.922",
+      "origin": "stile 1"
+    },
+    {
+      "civ": "comuni",
+      "generation": "1",
+      "score": "1.118",
+      "entry": "comuni|F2 R8x4 R2x2 R8x3 T2 R0x4 R2x2 T3 R1x3 R0x2|1.00|0|1.118",
+      "origin": "stile 1"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "1",
+      "score": "0.966",
+      "entry": "selvascura|F2 R8x4 R2x2 R8x3 T2 R9x4 R2x2 T3 R11x3 R9x2|1.00|0|0.966",
+      "origin": "stile 1"
+    },
+    {
+      "civ": "aldria",
+      "generation": "1",
+      "score": "0.919",
+      "entry": "aldria|F2 B8x1 R8x3 R2x2 T2 B8x2 R0x4 T3 R3x3 R0x2|1.00|0|0.919",
+      "origin": "stile 3"
+    },
+    {
+      "civ": "grifone",
+      "generation": "2",
+      "score": "0.560",
+      "entry": "grifone|F2 B8x1 R8x3 R2x2 T2 B8x2 R10x4 T3 R3x3 R10x2|1.00|0|0.560",
+      "origin": "sopravvissuto g1"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "2",
+      "score": "0.631",
+      "entry": "selvascura|R2x1 F3 T2 F5 R2x2 T3 F7 R9x2 R8x4|1.00|0|0.631",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "grifone",
+      "generation": "3",
+      "score": "0.744",
+      "entry": "grifone|F2 B8x1 R8x2 R8x3 R2x2 T2 B8x2 R10x4 T3 R3x3 R10x2|1.00|0|0.744",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "comuni",
+      "generation": "3",
+      "score": "0.746",
+      "entry": "comuni|F2 R8x4 R2x2 F6 R8x4 T2 R0x4 R2x2 B4x1 T3 R1x3 R0x2|1.00|0|0.746",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "3",
+      "score": "0.619",
+      "entry": "selvascura|R8x1 F3 T2 F5 B7x1 R2x2 F7 T3 R9x2 R8x4|1.00|0|0.619",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "3",
+      "score": "0.923",
+      "entry": "aldria|F2 B8x1 R2x2 T2 B8x2 R0x4 T3 R3x3 R0x2|1.10|0|0.923",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "grifone",
+      "generation": "4",
+      "score": "0.743",
+      "entry": "grifone|F2 B8x1 R8x3 R2x2 T2 B8x2 R10x4 T3 R3x3 R10x2|1.00|0|0.743",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "comuni",
+      "generation": "4",
+      "score": "0.803",
+      "entry": "comuni|F2 R8x4 R2x2 R8x3 T2 R0x4 R2x2 T3 R1x3 R0x2|1.00|0|0.803",
+      "origin": "sopravvissuto g3"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "4",
+      "score": "0.736",
+      "entry": "selvascura|R2x1 F2 T2 F5 R2x2 T3 F7 R9x2 R8x5|1.00|0|0.736",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "4",
+      "score": "1.113",
+      "entry": "aldria|F2 F6 B8x1 R8x3 R2x2 T2 B8x2 R0x4 T3 R3x3 R0x2|1.10|0|1.113",
+      "origin": "sopravvissuto g3"
+    },
+    {
+      "civ": "grifone",
+      "generation": "5",
+      "score": "0.561",
+      "entry": "grifone|F2 B8x1 R8x3 R2x2 T2 B8x2 R10x4 T3 R2x3 R1x3 R10x2 R3x3|1.00|0|0.561",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "comuni",
+      "generation": "5",
+      "score": "0.791",
+      "entry": "comuni|F3 F2 R8x4 R2x3 T2 R8x3 R2x1 R0x4 T3 R7x3 R1x3 R0x2|1.00|0|0.791",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "5",
+      "score": "0.620",
+      "entry": "selvascura|R2x1 F2 F5 R2x2 T2 R2x2 T3 F7 R9x2 R8x5|1.10|0|0.620",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "5",
+      "score": "0.565",
+      "entry": "aldria|F2 F6 B4x1 B8x1 R8x3 R2x2 T2 B8x2 R0x4 T3 R3x3 R0x2|1.10|0|0.565",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "grifone",
+      "generation": "6",
+      "score": "0.630",
+      "entry": "grifone|F2 B8x1 R2x2 T2 B8x2 R10x4 T3 R3x3 R1x3 B7x2 R10x2|1.00|0|0.630",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "comuni",
+      "generation": "6",
+      "score": "0.809",
+      "entry": "comuni|F2 R8x4 R8x3 R2x2 R2x2 T2 R0x4 T3 R1x3 R0x2|1.00|0|0.809",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "6",
+      "score": "0.987",
+      "entry": "selvascura|R2x1 F2 F5 R2x2 T2 R9x2 T3 F7 R9x2 R8x5|1.10|0|0.987",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "6",
+      "score": "0.623",
+      "entry": "aldria|F2 F6 B8x1 R8x3 R2x2 B8x2 T2 R0x4 T3 R3x3 R0x2|1.10|0|0.623",
+      "origin": "sopravvissuto g5"
+    },
+    {
+      "civ": "comuni",
+      "generation": "7",
+      "score": "0.811",
+      "entry": "comuni|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|1.00|0|0.811",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "7",
+      "score": "0.714",
+      "entry": "selvascura|R2x1 F2 F5 R2x2 R9x2 T2 T3 R8x2 F7 R9x2 R7x5|1.10|0|0.714",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "7",
+      "score": "0.627",
+      "entry": "aldria|F2 F6 B8x1 R8x3 R2x2 R2x2 B8x1 T2 R0x4 T3 R3x3 R0x2 B4x1|1.10|1|0.627",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "grifone",
+      "generation": "8",
+      "score": "0.540",
+      "entry": "grifone|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|1.00|0|0.540",
+      "origin": "migrante da comuni"
+    },
+    {
+      "civ": "comuni",
+      "generation": "8",
+      "score": "0.994",
+      "entry": "comuni|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|0.90|0|0.994",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "8",
+      "score": "0.748",
+      "entry": "selvascura|F3 R8x4 R8x3 B8x1 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|1.00|0|0.748",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "8",
+      "score": "0.927",
+      "entry": "aldria|R2x1 F2 F5 R2x2 R9x2 T2 T3 R8x2 F7 R9x2 R7x5|1.10|0|0.927",
+      "origin": "migrante da selvascura"
+    },
+    {
+      "civ": "grifone",
+      "generation": "9",
+      "score": "0.738",
+      "entry": "grifone|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|0.90|0|0.738",
+      "origin": "migrante da comuni"
+    },
+    {
+      "civ": "comuni",
+      "generation": "9",
+      "score": "0.746",
+      "entry": "comuni|F3 R8x4 R8x3 B8x1 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|1.00|0|0.746",
+      "origin": "migrante da selvascura"
+    },
+    {
+      "civ": "selvascura",
+      "generation": "9",
+      "score": "0.802",
+      "entry": "selvascura|F2 R8x2 R8x4 R8x3 R2x2 R2x2 T2 B7x1 R1x1 R0x4 T3 R1x3 R0x2|0.90|0|0.802",
+      "origin": "mutazione"
+    },
+    {
+      "civ": "aldria",
+      "generation": "9",
+      "score": "0.914",
+      "entry": "aldria|F2 R8x4 R8x3 R2x2 R2x2 T2 R1x1 R0x4 T3 R1x3 R0x2|0.80|0|0.914",
+      "origin": "mutazione"
+    }
+  ]
+}
