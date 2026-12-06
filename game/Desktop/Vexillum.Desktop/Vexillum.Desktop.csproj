@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    App per desktop (Windows, ma gira anche su Linux e macOS): stesso nucleo "Core" del gioco Unity
+    (game/Assets/Vexillum/Core), disegnato con Raylib. Nessun Unity richiesto.
+    Compilazione per Windows: vedi build-windows.sh / build-windows.bat.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Vexillum</AssemblyName>
+    <RootNamespace>Vexillum.Desktop</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon></ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Vexillum/Core/**/*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="Assets\models\*.vxm" LogicalName="models/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\icons\*.png" LogicalName="icons/%(Filename)%(Extension)" />
+    <PackageReference Include="Raylib-cs" Version="8.1.0" />
+  </ItemGroup>
+
+</Project>

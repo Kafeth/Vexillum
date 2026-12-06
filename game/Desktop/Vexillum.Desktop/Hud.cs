@@ -1,0 +1,729 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Raylib_cs;
+using Vexillum.Core;
+using Vexillum.Core.Sim;
+
+namespace Vexillum.Desktop
+{
+    public enum HudExit { None, ToMenu, Quit }
+
+    /// <summary>Pannelli di gioco: barra delle risorse, costruzione, selezione, reclute, registro, minimappa, menu di pausa e fine partita.</summary>
+    public sealed class Hud
+    {
+        public bool MenuOpen;
+        ushort _confirmDemolish;
+        bool _dry;
+
+        static readonly BuildingKind[] BuildOrder =
+        {
+            BuildingKind.Fattoria, BuildingKind.Granaio, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Caserma,
+            BuildingKind.TiroConArco, BuildingKind.Scuderia, BuildingKind.Fabbro, BuildingKind.Torre, BuildingKind.Muro,
+            BuildingKind.LaboratorioAssedio, BuildingKind.Universita, BuildingKind.Castello,
+        };
+
+        public static bool CanAffordBuilding(SimMatch match, BuildingKind k)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            GameRules.BuildingCostFull(k, out float wood, out float gold, out _);
+            return td.Wood >= wood && td.Gold >= gold;
+        }
+
+        // ───────────── Punto d'ingresso ─────────────
+
+        public HudExit Draw(Session session, WorldView view, Controls controls)
+        {
+            var match = session.Match;
+            if (match == null) return HudExit.None;
+            var result = HudExit.None;
+            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            bool human = Session.Human(match);
+            _dry = false;
+            session.Blocked = MenuOpen || _confirmDemolish != 0;
+
+            TopBar(session, match);
+            LogPanel(session, match);
+            if (human && !match.Settings.BattleMode) { BuildMenu(session, view, controls, match); PoolPanel(session, match); }
+            SelectionPanel(session, view, controls, match);
+            Minimap(session, view, controls, match);
+            Notices(session);
+            if (controls.ShowHelp) HelpPanel(w, h);
+            if (_confirmDemolish != 0) ConfirmDemolish(session, match, w, h);
+            if (match.Over) result = EndPanel(session, match, w, h);
+            else if (session.Online && session.Lock.Status != Vexillum.Desktop.Net.NetStatus.Running) result = NetPanel(session, w, h);
+            else if (MenuOpen) result = MenuPanel(session, match, w, h);
+            if (session.Online && session.Waiting && !match.Over && session.Lock.Status == Vexillum.Desktop.Net.NetStatus.Running)
+                Ui.LabelCenter("In attesa dell'altro giocatore…", w * 0.5f, 40, 18, Ui.Accent);
+            if (Ui.Tooltip != null && !MenuOpen && !match.Over) DrawTooltip(Ui.Tooltip);
+            return result;
+        }
+
+        // ───────────── Barra in alto ─────────────
+
+        void TopBar(Session session, SimMatch match)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            int w = Raylib.GetScreenWidth();
+            Ui.Panel(new Rectangle(0, 0, w, 30));
+            float x = 10;
+            string tier = GameRules.TierName(td.Tier) + (td.TierTimeLeft > 0f ? " → " + GameRules.TierName(td.Tier + 1) + " " + Pct(1f - td.TierTimeLeft / Math.Max(1f, td.TierTotalTime)) : "");
+            void Item(string title, string value, string rate, Color rateColor)
+            {
+                Ui.Label(title, x, 6, 15, Ui.Dim); x += Ui.Measure(title, 15) + 5;
+                Ui.Label(value, x, 6, 15, Ui.Text); x += Ui.Measure(value, 15) + 4;
+                if (rate != null) { Ui.Label(rate, x, 7, 13, rateColor); x += Ui.Measure(rate, 13) + 4; }
+                x += 18;
+            }
+            var green = new Color(150, 200, 150, 255);
+            Item("Cibo", td.Food.ToString("0"), "(" + Signed(td.FoodRate) + "/s, esercito −" + td.Upkeep.ToString("0.0") + ")", green);
+            Item("Legno", td.Wood.ToString("0"), "(" + Signed(td.WoodRate) + "/s)", green);
+            Item("Oro", td.Gold.ToString("0"), "(" + Signed(td.GoldRate) + "/s)", green);
+            Item("Esercito", td.Soldiers + " unità, " + td.Regiments + " regg.", null, green);
+            Item(td.Civ.Name + " ·", tier, null, green);
+            float rx = w - 10;
+            if (Ui.Button(new Rectangle(rx - 56, 4, 56, 22), "Menu", true, "Menu (Esc)", 13)) MenuOpen = true;
+            rx -= 62;
+            if (session.Online)
+            {
+                Ui.LabelRight(Ui.Clock(match.Time) + "  ONLINE", rx, 6, 15, Ui.Good);
+                return;
+            }
+            if (Ui.Button(new Rectangle(rx - 28, 4, 28, 22), session.Paused ? ">" : "||", true, "Pausa (P)", 13)) session.Paused = !session.Paused;
+            rx -= 34;
+            if (Ui.Button(new Rectangle(rx - 24, 4, 24, 22), "+", true, "Più veloce (+)", 14)) session.Speed = NextSpeed(session.Speed, +1);
+            if (Ui.Button(new Rectangle(rx - 52, 4, 24, 22), "−", true, "Più lenta (−)", 14)) session.Speed = NextSpeed(session.Speed, -1);
+            string right = Ui.Clock(match.Time) + "  ×" + session.Speed.ToString("0.#") + (session.Paused ? "  PAUSA" : "");
+            Ui.LabelRight(right, rx - 58, 6, 15, session.Paused ? Ui.Accent : Ui.Text);
+        }
+
+        static float NextSpeed(float current, int dir)
+        {
+            var s = Session.Speeds;
+            int i = 0;
+            for (int k = 0; k < s.Length; k++) if (Math.Abs(s[k] - current) < 0.01f) i = k;
+            return s[Math.Clamp(i + dir, 0, s.Length - 1)];
+        }
+
+        static string Pct(float f) { return (Math.Clamp(f, 0f, 1f) * 100f).ToString("0") + "%"; }
+        static string Signed(float v) { return (v >= 0 ? "+" : "−") + Math.Abs(v).ToString("0.0"); }
+
+        // ───────────── Registro e avvisi ─────────────
+
+        void LogPanel(Session session, SimMatch match)
+        {
+            int w = Raylib.GetScreenWidth();
+            const int lines = 7;
+            float lh = 17f;
+            int shown = Math.Min(lines, session.Log.Count);
+            if (shown == 0) return;
+            float pw = 400, ph = shown * lh + 10;
+            var r = new Rectangle(w - pw - 6, 36, pw, ph);
+            Ui.Register(r);
+            Raylib.DrawRectangleRec(r, new Color(18, 20, 26, 150));
+            for (int i = 0; i < shown; i++)
+            {
+                var e = session.Log[session.Log.Count - shown + i];
+                string t = Ui.Clock(e.Time) + "  " + e.Text;
+                Ui.Label(Fit(t, pw - 12, 13), r.X + 6, r.Y + 5 + i * lh, 13, e.Color);
+            }
+        }
+
+        static string Fit(string s, float width, float size)
+        {
+            if (Ui.Measure(s, size) <= width) return s;
+            while (s.Length > 1 && Ui.Measure(s + "…", size) > width) s = s.Substring(0, s.Length - 1);
+            return s + "…";
+        }
+
+        void Notices(Session session)
+        {
+            double now = Raylib.GetTime();
+            session.Notices.RemoveAll(n => n.Until < now);
+            int w = Raylib.GetScreenWidth();
+            float y = 40;
+            foreach (var n in session.Notices)
+            {
+                float tw = Ui.Measure(n.Text, 15) + 24;
+                var r = new Rectangle(w * 0.5f - tw * 0.5f, y, tw, 26);
+                Raylib.DrawRectangleRec(r, n.Info ? new Color(28, 40, 56, 225) : new Color(60, 28, 24, 225));
+                Raylib.DrawRectangleLinesEx(r, 1f, n.Info ? new Color(80, 120, 170, 255) : new Color(180, 90, 70, 255));
+                Ui.LabelCenter(n.Text, w * 0.5f, y + 4, 15, n.Info ? new Color(200, 225, 255, 255) : new Color(255, 215, 200, 255));
+                y += 30;
+            }
+        }
+
+        // ───────────── Costruzione ─────────────
+
+        void BuildMenu(Session session, WorldView view, Controls controls, SimMatch match)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            const int cols = 4;
+            int rows = (BuildOrder.Length + cols - 1) / cols;
+            var r = Ui.Panel(new Rectangle(6, 36, cols * (IS + IG) + IG + 6, rows * (IS + IG) + IG + 6));
+            int i = -1;
+            foreach (var k in BuildOrder)
+            {
+                i++;
+                GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs);
+                int tier = GameRules.BuildingTier(k);
+                bool locked = tier > td.Tier;
+                bool afford = td.Wood >= wood && td.Gold >= gold;
+                bool selected = controls.PlaceKind == (int)k;
+                string status = locked ? "Richiede il tier " + tier + " (" + GameRules.TierName(tier) + ")" : !afford ? "Risorse insufficienti" : "Clic: scegli, poi clic sul terreno per posare (Maiusc: continua)";
+                string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro\n" + BuildingBlurb(k) + "\n" + status;
+                var rect = new Rectangle(r.X + 4 + (i % cols) * (IS + IG), r.Y + 4 + (i / cols) * (IS + IG), IS, IS);
+                if (Ui.Icon(rect, "@bld:" + k, !locked && afford || selected, tip, null, selected))
+                    controls.PlaceKind = selected ? -1 : (int)k;
+            }
+        }
+
+        static string BuildingGlyph(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Municipio: return "Mu";
+                case BuildingKind.Fattoria: return "Fa";
+                case BuildingKind.Segheria: return "Se";
+                case BuildingKind.Miniera: return "Mi";
+                case BuildingKind.Torre: return "To";
+                case BuildingKind.Castello: return "Ca";
+                case BuildingKind.Muro: return "Mr";
+                case BuildingKind.Fabbro: return "Fb";
+                case BuildingKind.Caserma: return "Cs";
+                case BuildingKind.Granaio: return "Gr";
+                case BuildingKind.TiroConArco: return "Ta";
+                case BuildingKind.Scuderia: return "Sc";
+                case BuildingKind.LaboratorioAssedio: return "As";
+                case BuildingKind.Universita: return "Un";
+                default: return "?";
+            }
+        }
+
+        static string BuildingBlurb(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Fattoria: return "Produce cibo, costruibile quasi ovunque. Rende solo se un granaio (o il Municipio) la serve a portata.";
+                case BuildingKind.Granaio: return "Le fattorie entro il suo raggio (fino a un massimo) producono cibo.";
+                case BuildingKind.Segheria: return "Estrae legno: va costruita su un giacimento di legno.";
+                case BuildingKind.Miniera: return "Estrae oro: va costruita su un giacimento d'oro.";
+                case BuildingKind.Caserma: return "Addestra fanteria; ha coda e autoproduzione proprie.";
+                case BuildingKind.TiroConArco: return "Addestra arcieri e balestrieri.";
+                case BuildingKind.Scuderia: return "Addestra la cavalleria (leggera, pesante, arcieri a cavallo).";
+                case BuildingKind.Fabbro: return "Sblocca i potenziamenti di attacco e armatura.";
+                case BuildingKind.Torre: return "Torre di guardia: tira frecce sui nemici a portata.";
+                case BuildingKind.Muro: return "Segmento di muro: i nemici non lo attraversano, i propri soldati sì (cancello).";
+                case BuildingKind.LaboratorioAssedio: return "Addestra arieti, mangani e baliste.";
+                case BuildingKind.Universita: return "Ricerca le tecnologie maggiori.";
+                case BuildingKind.Castello: return "Fortezza: molti punti vita, tiro forte, rende servito il cantiere nel suo raggio.";
+                default: return "";
+            }
+        }
+
+        // ───────────── Reclute ─────────────
+
+        void PoolPanel(Session session, SimMatch match)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            var lines = new List<int>();
+            for (int c = 0; c < UnitClasses.Count; c++) if (td.Forming[c] != null && td.Forming[c].Alive > 0) lines.Add(c);
+            int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            float msize = Math.Clamp(Math.Min(sw, sh) * 0.27f, 150f, 230f);
+            int n = 1 + lines.Count;
+            float pw = n * (IS + IG) + IG + 6;
+            var r = Ui.Panel(new Rectangle(sw - 6 - pw - 0f, sh - msize - 14 - (IS + 10), pw, IS + 10));
+            float x = r.X + 4, y = r.Y + 5;
+            string atip = "Raggruppa da solo\nLe reclute addestrate si uniscono da sole in un reggimento quando sono abbastanza.\nStato: " + (td.AutoGroup ? "attivo" : "spento") + " (clic per cambiare)";
+            if (Ui.Icon(new Rectangle(x, y, IS, IS), "@group", true, atip, null, td.AutoGroup, td.AutoGroup ? "sì" : "no"))
+                session.Issue(GameCommand.AutoGroup(Session.PlayerTeam, !td.AutoGroup));
+            x += IS + IG;
+            foreach (int c in lines)
+            {
+                var st = td.Civ.Stats((UnitClass)c);
+                int cnt = td.Forming[c].Alive;
+                string tip = "Reclute: " + td.Civ.UnitName((UnitClass)c) + "\n" + cnt + " in attesa (reggimento intero: " + st.RegimentSize + ")\nClic: forma un reggimento con le unità in attesa";
+                if (Ui.Icon(new Rectangle(x, y, IS, IS), "@unit:" + (UnitClass)c, cnt >= GameRules.MinGroupFor(st), tip, null, false, cnt + "/" + st.RegimentSize))
+                    session.Issue(GameCommand.Group(Session.PlayerTeam, (UnitClass)c, 0));
+                x += IS + IG;
+            }
+        }
+
+        // ───────────── Selezione ─────────────
+
+        void SelectionPanel(Session session, WorldView view, Controls controls, SimMatch match)
+        {
+            int w = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            bool human = Session.Human(match);
+            var own = controls.OwnSelected(match);
+            SimBuilding b = controls.SelectedBuilding != 0 ? Controls.FindBuilding(match, controls.SelectedBuilding) : null;
+            SimRegiment enemy = controls.Inspected != 0 ? Controls.FindRegiment(match, controls.Inspected) : null;
+            if (b == null && own.Length == 0 && enemy == null) return;
+            float x0 = 6;
+            float pw = Math.Min(8 * (IS + IG) + IG + 14, w - x0 - 250);
+            if (pw < 300) return;
+
+            // Due passaggi: il primo misura l'altezza necessaria, il secondo disegna
+            float needed = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                _dry = pass == 0;
+                float top = sh - (pass == 0 ? 400 : needed) - 6;
+                Rectangle r = new Rectangle(x0, top, pw, pass == 0 ? 400 : needed);
+                if (pass == 1) Ui.Panel(r);
+                float y = r.Y + 6;
+                if (b != null) y = BuildingPanel(session, match, b, r, y);
+                else if (own.Length > 0) y = RegimentPanel(session, controls, match, own, r, y);
+                else y = EnemyPanel(match, enemy, r, y);
+                if (pass == 0) needed = y - r.Y + 6;
+            }
+            _dry = false;
+        }
+
+        bool Btn(Rectangle r, string label, bool enabled, string tip, float size = 14f)
+        {
+            if (_dry) return false;
+            return Ui.Button(r, label, enabled, tip, size);
+        }
+
+        const float IS = 40f, IG = 3f;
+
+        bool Icn(Rectangle r, string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
+        {
+            if (_dry) return false;
+            return Ui.Icon(r, glyph, enabled, tip, tint, active, badge);
+        }
+
+        float _fy; int _fn;
+        Rectangle Nx(Rectangle box) { return Sq(box, _fn++, 8, _fy); }
+
+        static Rectangle Sq(Rectangle box, int idx, int perRow, float y) { return new Rectangle(box.X + 8 + (idx % perRow) * (IS + IG), y + (idx / perRow) * (IS + IG), IS, IS); }
+
+        void Lbl(string s, float x, float y, float size, Color c) { if (!_dry) Ui.Label(s, x, y, size, c); }
+
+        float EnemyPanel(SimMatch match, SimRegiment r, Rectangle box, float y)
+        {
+            var civ = match.Teams[r.Team].Civ;
+            Lbl(civ.UnitName(r.Class) + " (nemico)", box.X + 10, y, 16, Ui.Bad); y += 22;
+            Lbl(r.Alive + " / " + r.MaxSoldiers + " unità · " + GameRules.ModeName(r.Mode) + " · " + GameRules.FormationName(r.Kind), box.X + 10, y, 14, Ui.Text); y += 20;
+            DescribeStats(r.St, box, ref y);
+            return y;
+        }
+
+        void DescribeStats(UnitStats st, Rectangle box, ref float y)
+        {
+            Lbl(Fit(StatsLine(st), box.Width - 20, 12), box.X + 10, y, 12, Ui.Dim);
+            y += 18;
+        }
+
+        float RegimentPanel(Session session, Controls controls, SimMatch match, ushort[] own, Rectangle box, float y)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            SimRegiment first = Controls.FindRegiment(match, own[0]);
+            float tw = box.Width - 18;
+            if (own.Length == 1 && first != null)
+            {
+                Lbl(td.Civ.UnitName(first.Class), box.X + 10, y, 17, Ui.Accent);
+                Lbl(Fit(first.Alive + " / " + first.MaxSoldiers + " unità · " + GameRules.ModeName(first.Mode) + " · " + GameRules.FormationName(first.Kind) + (first.Hold ? " · tiene" : "") + (first.Patrol ? " · pattuglia" : ""), tw, 13), box.X + 10, y + 22, 13, Ui.Text);
+                y += 42;
+                DescribeStats(first.St, box, ref y);
+            }
+            else
+            {
+                int soldiers = 0;
+                foreach (var id in own) { var rr = Controls.FindRegiment(match, id); if (rr != null) soldiers += rr.Alive; }
+                Lbl(own.Length + " reggimenti · " + soldiers + " unità", box.X + 10, y, 17, Ui.Accent);
+                y += 28;
+            }
+            y += 2;
+            int i = 0;
+            if (Icn(Sq(box, i++, 8, y), "@hold", true, "Tieni la posizione (H)\nIl reggimento tiene la posizione e vi torna dopo un combattimento.", null, first != null && first.Hold)) session.Issue(GameCommand.Hold(Session.PlayerTeam, own));
+            if (Icn(Sq(box, i++, 8, y), "@stop", true, "Fermati (X)\nAnnulla l'ordine di movimento.")) session.Issue(GameCommand.Stop(Session.PlayerTeam, own));
+            if (own.Length > 1 && Icn(Sq(box, i, 8, y), "@merge", true, "Unisci (M)\nUnisce reggimenti vicini della stessa classe.")) session.Issue(GameCommand.Merge(Session.PlayerTeam, own));
+            i++;
+            string[] fg = { "@fmt:linea", "@fmt:colonna", "@fmt:quadrato", "@fmt:cuneo", "@fmt:sparso" };
+            for (int k = 0; k <= (int)FormationKind.Sparso; k++)
+            {
+                var kind = (FormationKind)k;
+                bool ok = false;
+                foreach (var id in own) { var rr = Controls.FindRegiment(match, id); if (rr != null && GameRules.FormationAllowed(rr.Class, rr.Archetype, kind)) ok = true; }
+                bool cur = first != null && first.Kind == kind;
+                if (Icn(Sq(box, i++, 8, y), fg[k], ok, "Formazione: " + Ui.Cap(GameRules.FormationName(kind)) + "\n" + FormationTip(kind) + (ok ? "" : "\nNon disponibile per questa unità."), null, cur)) session.Issue(GameCommand.Formation(Session.PlayerTeam, own, kind));
+            }
+            y += IS + IG + 4;
+            return y;
+        }
+
+        static string FormationTip(FormationKind k)
+        {
+            switch (k)
+            {
+                case FormationKind.Linea: return "Linea: schieramento normale.";
+                case FormationKind.Colonna: return "Colonna: +25% di velocità, ma si subisce il 30% di danno in più.";
+                case FormationKind.Quadrato: return "Quadrato: metà del danno dalle cariche di cavalleria, ma lento e più esposto alle frecce.";
+                case FormationKind.Cuneo: return "Cuneo: urto più forte alla carica, fianchi più esposti.";
+                default: return "Ordine sparso: meno colpiti dai tiratori, deboli in mischia.";
+            }
+        }
+
+        // ───────────── Edifici ─────────────
+
+        float BuildingPanel(Session session, SimMatch match, SimBuilding b, Rectangle box, float y)
+        {
+            var td = match.Teams[Session.PlayerTeam];
+            bool own = b.Team == Session.PlayerTeam && Session.Human(match);
+            string lvl = b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera ? " · liv. " + b.Level : "";
+            string state = !b.Complete ? " · cantiere " + Pct(b.BuildTime > 0 ? 1f - b.BuildLeft / b.BuildTime : 1f) : "";
+            Lbl(Fit(Ui.Cap(GameRules.BuildingName(b.Kind)) + (own ? "" : " (nemico)") + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : Ui.Bad); y += 23;
+            string hp = "Punti vita " + b.Hp.ToString("0") + " / " + b.MaxHp.ToString("0");
+            if (b.Kind == BuildingKind.Fattoria) hp += b.Granary != null ? " · servita" : " · senza granaio";
+            Lbl(Fit(hp, box.Width - 20, 13), box.X + 10, y, 13, b.Kind == BuildingKind.Fattoria && b.Granary == null ? Ui.Bad : Ui.Dim);
+            y += 20;
+            if (!own) return y;
+
+            if (b.Complete && SimMatch.IsProducer(b))
+            {
+                string cur = b.Training >= 0 ? td.Civ.UnitName((UnitClass)b.Training) + " " + b.TrainLeft.ToString("0") + " s" : "nessuna";
+                Lbl(Fit("Addestra: " + cur + " · in coda " + b.TrainQueue.Count, box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+                y += 18;
+            }
+            if (b.Kind == BuildingKind.Fabbro && b.Complete && td.ResearchLine >= 0)
+            {
+                Lbl(Fit("Ricerca: " + Ui.Cap(GameRules.UpgradeName(td.ResearchLine)) + " " + (td.Upgrade[td.ResearchLine] + 1) + " · " + Pct(1f - td.ResearchLeft / Math.Max(1f, td.ResearchTotal)), box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+                y += 18;
+            }
+            _fy = y; _fn = 0;
+            if (b.Complete && SimMatch.IsProducer(b)) y = TrainSection(session, match, b, box, y);
+            if (b.Kind == BuildingKind.Municipio) y = TownSection(session, match, td, box, y);
+            if (b.Kind == BuildingKind.Fabbro && b.Complete) y = SmithSection(session, match, td, box, y);
+            y = TechSection(session, match, td, b, box, y);
+            int i = 0;
+            if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxExtractorLevel)
+            {
+                GameRules.ExtractorUpgrade(b.Level + 1, out float wood, out float gold, out _);
+                bool ok = td.Tier >= b.Level + 1 && td.Wood >= wood && td.Gold >= gold;
+                string tip = "Migliora al livello " + (b.Level + 1) + "\n" + Ui.Cost(0, wood, gold) + (td.Tier < b.Level + 1 ? " · serve il tier " + (b.Level + 1) : "") + "\nResa ×" + GameRules.ExtractorYield(b.Level + 1).ToString("0.#") + ": più legno o oro al secondo.";
+                if (Icn(Nx(box), "@upg", ok, tip, null, false, "Lv" + (b.Level + 1))) session.Issue(GameCommand.UpgradeExtractor(Session.PlayerTeam, b.Id));
+            }
+            if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxExtractorLevel) i++;
+            if (td.HasRally && Icn(Nx(box), "@rallyoff", true, "Togli il punto di raduno\nLe nuove unità resteranno presso l'edificio.")) session.Issue(GameCommand.Rally(Session.PlayerTeam, td.Rally, false));
+            if (td.HasRally) i++;
+            if (b.Kind != BuildingKind.Municipio)
+            {
+                if (Icn(Nx(box), "@demolish", true, "Demolisci (Canc)\nRimborso del 75% se il cantiere non è finito.")) _confirmDemolish = b.Id;
+                i++;
+            }
+            if (_fn > 0) y += ((_fn + 7) / 8) * (IS + IG) + 2;
+            Lbl("Clic destro sul terreno: punto di raduno" + (td.HasRally ? " (attivo)" : ""), box.X + 10, y, 11, Ui.Dim);
+            y += 16;
+            return y;
+        }
+
+        float TrainSection(Session session, SimMatch match, SimBuilding b, Rectangle box, float y)
+        {
+            var td = match.Teams[b.Team];
+            int shown = 0;
+            for (int c = 0; c < UnitClasses.Count; c++)
+            {
+                var cls = (UnitClass)c;
+                if (!GameRules.CanTrain(b.Kind, cls)) continue;
+                var st = td.Civ.Stats(cls);
+                GameRules.UnitCost(st, out float f, out float wd, out float g);
+                bool locked = st.Tier > td.Tier;
+                string time = (GameRules.UnitTrainTime(st) * match.TrainTimeMul(b.Team, cls)).ToString("0") + " s";
+                string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nClic: 1 unità · Maiusc+clic: un reggimento (" + st.RegimentSize + " unità)";
+                if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c))
+                {
+                    int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? st.RegimentSize : 1;
+                    session.Issue(GameCommand.Train(Session.PlayerTeam, b.Id, cls, n));
+                }
+                shown++;
+            }
+            bool queued = b.TrainQueue.Count > 0 || b.Training >= 0;
+            string auto = b.AutoClass >= 0 ? td.Civ.UnitName((UnitClass)b.AutoClass) : "spenta";
+            int i = 0;
+            if (Icn(Nx(box), "@undo", queued, "Annulla 1\nToglie l'ultima unità dalla coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, 1));
+            if (Icn(Nx(box), "@clear", queued, "Svuota la coda\nAnnulla tutto l'addestramento in corso e in coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, b.TrainQueue.Count + 1));
+            if (Icn(Nx(box), "@auto", true, "Autoproduzione: " + auto + "\nAddestra di continuo la classe scelta. Clic per passare alla successiva.", null, b.AutoClass >= 0, b.AutoClass >= 0 ? WorldView.ClassTag((UnitClass)b.AutoClass) : null))
+            {
+                int next = -1;
+                for (int k = 1; k <= UnitClasses.Count; k++)
+                {
+                    int c = (b.AutoClass + k + UnitClasses.Count + 1) % (UnitClasses.Count + 1) - 1;
+                    if (c < 0) { next = -1; break; }
+                    if (GameRules.CanTrain(b.Kind, (UnitClass)c) && td.Civ.Stats((UnitClass)c).Tier <= td.Tier) { next = c; break; }
+                }
+                session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, b.Id, next));
+            }
+            return y;
+        }
+
+        static string StatsLine(UnitStats st)
+        {
+            string melee = st.MeleeDamage > 0 ? " · mischia " + st.MeleeDamage.ToString("0") : "";
+            string ranged = st.RangedDamage > 0 ? " · distanza " + st.RangedDamage.ToString("0") + " (" + st.RangedRange.ToString("0") + " m)" : "";
+            return "Vita " + st.Health.ToString("0") + " · corazza " + (st.Armor * 100f).ToString("0") + "% · velocità " + st.Speed.ToString("0.0") + " m/s" + melee + ranged;
+        }
+
+        float TownSection(Session session, SimMatch match, SimTeam td, Rectangle box, float y)
+        {
+            int i = 0;
+            if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f)
+            {
+                GameRules.TierUpgrade(td.Tier + 1, out float f, out float wd, out float g, out float s);
+                bool ok = td.Food >= f && td.Wood >= wd && td.Gold >= g;
+                string tip = "Evolvi a " + GameRules.TierName(td.Tier + 1) + "\n" + Ui.Cost(f, wd, g) + " · " + s.ToString("0") + " s\nSblocca nuove unità ed edifici.";
+                if (Icn(Nx(box), "@tier", ok, tip, null, false, "T" + (td.Tier + 1))) session.Issue(GameCommand.UpgradeTier(Session.PlayerTeam));
+                i++;
+            }
+            if (td.Tier >= GameRules.TradeTier)
+            {
+                string[] res = { "cibo", "legno", "oro" };
+                string[] code = { "f", "l", "o" };
+                for (int from = 0; from < 3; from++)
+                    for (int to = 0; to < 3; to++)
+                    {
+                        if (from == to) continue;
+                        bool ok = td.GetRes(from) >= GameRules.TradeLot;
+                        float q = match.TradeQuote(Session.PlayerTeam, from, to);
+                        string tip = "Commercio: " + res[from] + " → " + res[to] + "\nScambia un lotto di " + GameRules.TradeLot.ToString("0") + " " + res[from] + " e ottieni " + q.ToString("0") + " " + res[to] + ".\nIl prezzo si muove con gli scambi e poi si riassesta.";
+                        if (Icn(Nx(box), "@trade:" + code[from] + ":" + code[to], ok, tip)) session.Issue(GameCommand.Trade(Session.PlayerTeam, from, to));
+                        i++;
+                    }
+            }
+            return y;
+        }
+
+        float SmithSection(Session session, SimMatch match, SimTeam td, Rectangle box, float y)
+        {
+            if (td.ResearchLine >= 0)
+            {
+                return y;
+            }
+            int i = 0;
+            for (int line = 0; line < GameRules.UpgradeLines; line++)
+            {
+                int to = td.Upgrade[line] + 1;
+                string nm = Ui.Cap(GameRules.UpgradeName(line));
+                if (to > GameRules.MaxUpgradeLevel) { Icn(Nx(box), "@up:" + line, false, nm + "\nLivello massimo raggiunto.", null, false, "max"); continue; }
+                GameRules.UpgradeCost(to, out float wd, out float g, out float s);
+                bool ok = td.Tier >= to + 1 && td.Wood >= wd && td.Gold >= g;
+                string tip = nm + " " + to + "\n" + Ui.Cost(0, wd, g) + " · " + s.ToString("0") + " s" + (td.Tier < to + 1 ? " · richiede il tier " + (to + 1) : "") + "\nMigliora tutto l'esercito di questa linea.";
+                if (Icn(Nx(box), "@up:" + line, ok, tip, null, false, to.ToString())) session.Issue(GameCommand.Research(Session.PlayerTeam, line));
+            }
+            return y;
+        }
+
+        float TechSection(Session session, SimMatch match, SimTeam td, SimBuilding b, Rectangle box, float y)
+        {
+            if (!b.Complete && b.Kind != BuildingKind.Municipio) return y;
+            int shown = 0;
+            for (int t = 0; t < GameRules.TechCount; t++)
+            {
+                var where = GameRules.TechBuilding(t);
+                bool here = where == b.Kind || (where == BuildingKind.Granaio && b.Kind == BuildingKind.Municipio);
+                if (!here || td.Techs[t]) continue;
+                string civ = GameRules.TechCiv(t);
+                if (civ != null && civ != td.Civ.Id) continue;
+                string nm = Ui.Cap(GameRules.TechName(t));
+                var rect = Nx(box);
+                if (td.TechRunning[t])
+                {
+                    Icn(rect, "@tech:" + nm, false, nm + "\nIn ricerca: " + td.TechLeft[t].ToString("0") + " s\n" + GameRules.TechEffect(t), null, true, td.TechLeft[t].ToString("0") + "s");
+                }
+                else
+                {
+                    GameRules.TechCost(t, out float wd, out float g, out float s);
+                    int req = GameRules.TechRequires(t);
+                    bool ok = td.Tier >= GameRules.TechTier(t) && (req < 0 || td.Techs[req]) && !match.IsResearchingAt(Session.PlayerTeam, where) && td.Wood >= wd && td.Gold >= g;
+                    string need = td.Tier < GameRules.TechTier(t) ? "\nRichiede il tier " + GameRules.TechTier(t) : req >= 0 && !td.Techs[req] ? "\nRichiede: " + Ui.Cap(GameRules.TechName(req)) : "";
+                    string tip = nm + "\n" + Ui.Cost(0, wd, g) + " · " + s.ToString("0") + " s\n" + GameRules.TechEffect(t) + need;
+                    if (Icn(rect, "@tech:" + nm, ok, tip)) session.Issue(GameCommand.ResearchTech(Session.PlayerTeam, t));
+                }
+                shown++;
+            }
+            return y;
+        }
+
+        // ───────────── Minimappa ─────────────
+
+        void Minimap(Session session, WorldView view, Controls controls, SimMatch match)
+        {
+            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            float size = Math.Clamp(Math.Min(w, h) * 0.27f, 150f, 230f);
+            var r = new Rectangle(w - size - 8, h - size - 8, size, size);
+            Ui.Panel(new Rectangle(r.X - 3, r.Y - 3, size + 6, size + 6));
+            Raylib.DrawTexturePro(view.TerrainTexture, new Rectangle(0, 0, view.TerrainTexture.Width, view.TerrainTexture.Height), r, Vector2.Zero, 0f, Color.White);
+            if (view.FogActive) Raylib.DrawTexturePro(view.FogTexture, new Rectangle(0, 0, view.FogTexture.Width, view.FogTexture.Height), r, Vector2.Zero, 0f, Color.White);
+            float half = match.Map.Half, s = size / match.Map.Size;
+            Vector2 M(Vec2 p) { return new Vector2(r.X + (p.X + half) * s, r.Y + (p.Y + half) * s); }
+            foreach (var b in match.Buildings)
+            {
+                if (b.Destroyed || !view.IsBuildingVisible(b)) continue;
+                var p = M(b.Pos);
+                float d = b.Kind == BuildingKind.Municipio ? 5f : b.Kind == BuildingKind.Castello ? 4f : 2.2f;
+                Raylib.DrawRectangleRec(new Rectangle(p.X - d, p.Y - d, d * 2, d * 2), Session.TeamColors[Math.Clamp(b.Team, 0, 1)]);
+            }
+            foreach (var reg in match.Regiments)
+            {
+                if (reg.Alive <= 0 || !view.IsRegimentVisible(reg)) continue;
+                var p = M(reg.Centroid);
+                Raylib.DrawCircleV(p, 2.4f, Color.White);
+                Raylib.DrawCircleV(p, 1.8f, Session.TeamColors[Math.Clamp(reg.Team, 0, 1)]);
+            }
+            // Rettangolo della telecamera
+            var gc = new Vec2[4];
+            view.GroundCorners(gc);
+            for (int i = 0; i < 4; i++)
+            {
+                var p0 = M(gc[i]); var p1 = M(gc[(i + 1) % 4]);
+                p0.X = Math.Clamp(p0.X, r.X, r.X + size); p0.Y = Math.Clamp(p0.Y, r.Y, r.Y + size);
+                p1.X = Math.Clamp(p1.X, r.X, r.X + size); p1.Y = Math.Clamp(p1.Y, r.Y, r.Y + size);
+                Raylib.DrawLineEx(p0, p1, 1.5f, Color.White);
+            }
+            var mouse = Ui.Mouse;
+            if (Ui.Contains(r, mouse))
+            {
+                var world = new Vec2((mouse.X - r.X) / s - half, (mouse.Y - r.Y) / s - half);
+                if (Ui.LeftDown && !controls.IsDraggingWorld) view.CenterOn(world);
+                if (Raylib.IsMouseButtonPressed(MouseButton.Right) && Session.Human(match))
+                {
+                    var own = controls.OwnSelected(match);
+                    if (own.Length > 0) session.Issue(GameCommand.Move(Session.PlayerTeam, own, world));
+                }
+            }
+        }
+
+        // ───────────── Menu, fine partita, aiuto ─────────────
+
+        HudExit MenuPanel(Session session, SimMatch match, int w, int h)
+        {
+            Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 140));
+            var r = new Rectangle(w * 0.5f - 160, h * 0.5f - 130, 320, 260);
+            Ui.Register(new Rectangle(0, 0, w, h)); // blocca il mouse sul mondo
+            Raylib.DrawRectangleRec(r, Ui.PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.LabelCenter("Pausa", r.X + r.Width * 0.5f, r.Y + 14, 22, Ui.Accent);
+            var res = HudExit.None;
+            if (Ui.Button(new Rectangle(r.X + 30, r.Y + 56, 260, 40), "Riprendi", true, null, 17)) MenuOpen = false;
+            if (Ui.Button(new Rectangle(r.X + 30, r.Y + 104, 260, 40), "Abbandona la partita", true, null, 17)) { MenuOpen = false; res = HudExit.ToMenu; }
+            if (Ui.Button(new Rectangle(r.X + 30, r.Y + 152, 260, 40), "Esci dal gioco", true, null, 17)) res = HudExit.Quit;
+            if (!string.IsNullOrEmpty(session.ReplayPath)) Ui.LabelCenter("Replay: " + System.IO.Path.GetFileName(session.ReplayPath), r.X + r.Width * 0.5f, r.Y + 206, 11, Ui.Dim);
+            if (Raylib.IsKeyPressed(KeyboardKey.Escape)) MenuOpen = false;
+            return res;
+        }
+
+        HudExit NetPanel(Session session, int w, int h)
+        {
+            Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 110));
+            Ui.Register(new Rectangle(0, 0, w, h));
+            var r = new Rectangle(w * 0.5f - 230, h * 0.5f - 110, 460, 220);
+            Raylib.DrawRectangleRec(r, Ui.PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            bool desync = session.Lock.Status == Vexillum.Desktop.Net.NetStatus.Desync;
+            Ui.LabelCenter(desync ? "Partita desincronizzata" : "Connessione interrotta", r.X + r.Width * 0.5f, r.Y + 16, 24, Ui.Bad);
+            float y = r.Y + 60;
+            string text = session.Lock.Message;
+            var words = text.Split(' ');
+            string cur = "";
+            foreach (var word in words)
+            {
+                string t = cur == "" ? word : cur + " " + word;
+                if (Ui.Measure(t, 14) > r.Width - 40 && cur != "") { Ui.LabelCenter(cur, r.X + r.Width * 0.5f, y, 14, Ui.Text); y += 19; cur = word; } else cur = t;
+            }
+            if (cur != "") Ui.LabelCenter(cur, r.X + r.Width * 0.5f, y, 14, Ui.Text);
+            var res = HudExit.None;
+            if (Ui.Button(new Rectangle(r.X + 70, r.Y + 150, 320, 40), "Torna al menu", true, null, 17)) res = HudExit.ToMenu;
+            return res;
+        }
+
+        HudExit EndPanel(Session session, SimMatch match, int w, int h)
+        {
+            Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 110));
+            Ui.Register(new Rectangle(0, 0, w, h));
+            var r = new Rectangle(w * 0.5f - 200, h * 0.5f - 120, 400, 240);
+            Raylib.DrawRectangleRec(r, Ui.PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            bool human = Session.Human(match);
+            string title = match.Winner < 0 ? "Pareggio" : !human ? (match.Winner == 0 ? "Vince la squadra blu" : "Vince la squadra rossa") : match.Winner == Session.PlayerTeam ? "Vittoria!" : "Sconfitta";
+            var col = match.Winner < 0 ? Ui.Text : !human || match.Winner == Session.PlayerTeam ? Ui.Accent : Ui.Bad;
+            Ui.LabelCenter(title, r.X + r.Width * 0.5f, r.Y + 18, 30, col);
+            Ui.LabelCenter(match.EndReason + " · " + Ui.Clock(match.Time), r.X + r.Width * 0.5f, r.Y + 62, 15, Ui.Text);
+            var res = HudExit.None;
+            if (Ui.Button(new Rectangle(r.X + 40, r.Y + 110, 320, 40), "Torna al menu", true, null, 17)) res = HudExit.ToMenu;
+            if (Ui.Button(new Rectangle(r.X + 40, r.Y + 158, 320, 40), "Esci dal gioco", true, null, 17)) res = HudExit.Quit;
+            if (!string.IsNullOrEmpty(session.ReplayPath)) Ui.LabelCenter("Replay salvato: " + System.IO.Path.GetFileName(session.ReplayPath), r.X + r.Width * 0.5f, r.Y + 210, 11, Ui.Dim);
+            return res;
+        }
+
+        void ConfirmDemolish(Session session, SimMatch match, int w, int h)
+        {
+            Ui.Register(new Rectangle(0, 0, w, h));
+            var r = new Rectangle(w * 0.5f - 170, h * 0.5f - 60, 340, 120);
+            Raylib.DrawRectangleRec(r, Ui.PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            var b = Controls.FindBuilding(match, _confirmDemolish);
+            if (b == null) { _confirmDemolish = 0; return; }
+            Ui.LabelCenter("Demolire " + GameRules.BuildingName(b.Kind) + "?", r.X + r.Width * 0.5f, r.Y + 16, 17, Ui.Text);
+            if (Ui.Button(new Rectangle(r.X + 20, r.Y + 62, 140, 36), "Demolisci", true, null, 15)) { session.Issue(GameCommand.Demolish(Session.PlayerTeam, b.Id)); _confirmDemolish = 0; }
+            if (Ui.Button(new Rectangle(r.X + 180, r.Y + 62, 140, 36), "Annulla", true, null, 15) || Raylib.IsKeyPressed(KeyboardKey.Escape)) _confirmDemolish = 0;
+        }
+
+        void HelpPanel(int w, int h)
+        {
+            string[] lines =
+            {
+                "COMANDI", "",
+                "Clic sinistro: seleziona reggimento o edificio · trascina: riquadro · doppio clic: tutti della stessa classe",
+                "Clic destro: muovi, attacca un reggimento o un edificio nemico · Ctrl+clic destro: pattuglia",
+                "Trascina col destro: schiera i reggimenti selezionati in linea di battaglia",
+                "Edificio selezionato + clic destro sul terreno: punto di raduno",
+                "H tieni · X fermati · M unisci · Spazio: centra la selezione · Ctrl+0…9: gruppo · 0…9: richiama",
+                "WASD o frecce: sposta la vista · rotellina: zoom · tasto centrale: trascina · minimappa: clic",
+                "P pausa · + / −: velocità · F2: nebbia di guerra · F1: questo aiuto · Esc: annulla / menu",
+                "Costruzione: scegli l'edificio a sinistra, poi clic sul terreno (Maiusc: continua) · Canc: demolisci",
+                "Addestramento: seleziona un edificio; clic = 1 unità, Maiusc+clic = un reggimento intero",
+            };
+            float pw = 820, ph = lines.Length * 22 + 30;
+            var r = new Rectangle(w * 0.5f - pw * 0.5f, h * 0.5f - ph * 0.5f, pw, ph);
+            Ui.Panel(r);
+            for (int i = 0; i < lines.Length; i++) Ui.Label(lines[i], r.X + 16, r.Y + 14 + i * 22, i == 0 ? 17 : 14, i == 0 ? Ui.Accent : Ui.Text);
+        }
+
+        static void DrawTooltip(string text)
+        {
+            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            var m = Ui.Mouse;
+            float maxW = 360;
+            var paras = text.Split('\n');
+            var lines = new List<(string t, int kind)>();
+            for (int p = 0; p < paras.Length; p++)
+            {
+                int kind = paras.Length > 1 ? (p == 0 ? 0 : p == 1 ? 1 : 2) : 2;
+                float fs = kind == 0 ? 16f : 13f;
+                var words = paras[p].Split(' ');
+                string cur = "";
+                foreach (var word in words)
+                {
+                    string t = cur == "" ? word : cur + " " + word;
+                    if (Ui.Measure(t, fs) > maxW && cur != "") { lines.Add((cur, kind)); cur = word; } else cur = t;
+                }
+                if (cur != "") lines.Add((cur, kind));
+            }
+            float tw = 0, th = 12;
+            foreach (var l in lines) { float fs = l.kind == 0 ? 16f : 13f; tw = Math.Max(tw, Ui.Measure(l.t, fs)); th += fs + 4f; }
+            var r = new Rectangle(Math.Clamp(m.X + 14, 6, w - tw - 26), m.Y - th - 14, tw + 20, th);
+            if (r.Y < 34) r.Y = Math.Min(m.Y + 22, h - th - 6);
+            Raylib.DrawRectangleRec(r, new Color(10, 12, 16, 245));
+            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            float y = r.Y + 6;
+            foreach (var l in lines)
+            {
+                float fs = l.kind == 0 ? 16f : 13f;
+                var col = l.kind == 0 ? Ui.Accent : l.kind == 1 ? Ui.Good : Ui.Text;
+                Ui.Label(l.t, r.X + 10, y, fs, col);
+                y += fs + 4f;
+            }
+        }
+    }
+}
