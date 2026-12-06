@@ -11,13 +11,13 @@ def hold(keyname, secs):
 click(440, 603)              # Gioca
 time.sleep(1.0)
 shot()                       # partita appena avviata
-click(70, 80)                # Fattoria
+click(30, 60)                # Fattoria (quadratino)
 move(700, 420); time.sleep(0.2)
 click(700, 420)              # posa la fattoria
 time.sleep(0.5)
-click(1060, 490)             # raggruppa da solo
+click(1245, 487)            # raggruppa da solo (sopra la minimappa)
 key("plus"); key("plus"); key("plus")
-click(66, 533); click(66, 533); click(66, 533)   # reclute dal Municipio (pannello in basso a sinistra)
+click(34, 666); click(34, 666); click(34, 666)   # reclute dal Municipio (pannello in basso a sinistra)
 time.sleep(14)
 hold("e", 0.8)               # ruota
 wheel(640, 360, up=True); wheel(640, 360, up=False)

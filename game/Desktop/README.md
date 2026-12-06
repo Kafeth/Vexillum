@@ -29,7 +29,7 @@ Dal menu: mappa, civiltà, avversario e livello dell'IA, battaglia campale o par
 | Addestramento, ricerca, formazioni, commercio | pannello dell'edificio o del reggimento selezionato (in basso a sinistra, come negli RTS classici) |
 | Altro | Spazio centra sulla selezione (o sul Municipio), Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu, F1 aiuto |
 
-La minimappa è in basso a destra, con il rettangolo della telecamera.
+La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con una sigla (Fa = Fattoria, FL = fanteria leggera, …); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
 
 ## Opzioni da riga di comando (prove e screenshot)
 

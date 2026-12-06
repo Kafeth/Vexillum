@@ -781,7 +781,7 @@ namespace Vexillum.Desktop
                 Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
         }
 
-        static string ClassTag(UnitClass c)
+        public static string ClassTag(UnitClass c)
         {
             switch (c)
             {

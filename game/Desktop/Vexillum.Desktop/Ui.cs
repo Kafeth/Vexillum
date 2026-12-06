@@ -130,6 +130,38 @@ namespace Vexillum.Desktop
             return false;
         }
 
+
+        static readonly string[] SmallWords = { "di", "del", "della", "delle", "dei", "degli", "dello", "a", "e", "il", "la", "lo", "le", "i", "al", "con", "in", "da" };
+
+        /// <summary>Sigla di una o due lettere per il quadratino: iniziali delle prime due parole significative, o le prime due lettere.</summary>
+        public static string Glyph(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "?";
+            var words = new List<string>();
+            foreach (var w in name.Split(new[] { ' ', '-', '\'' }, StringSplitOptions.RemoveEmptyEntries))
+                if (Array.IndexOf(SmallWords, w.ToLowerInvariant()) < 0 && char.IsLetter(w[0])) words.Add(w);
+            if (words.Count == 0) return Cap(name.Substring(0, Math.Min(2, name.Length)));
+            if (words.Count == 1) return Cap(words[0].Substring(0, Math.Min(2, words[0].Length)).ToLowerInvariant());
+            return char.ToUpperInvariant(words[0][0]).ToString() + char.ToUpperInvariant(words[1][0]);
+        }
+
+        /// <summary>Quadratino di comando: solo una sigla (e un'etichetta piccola opzionale); nome, costo e descrizione compaiono nel riquadro grande al passaggio del mouse.</summary>
+        public static bool Icon(Rectangle r, string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
+        {
+            bool hover = Contains(r, Mouse);
+            var bg = !enabled ? BtnOff : hover ? BtnHover : (tint ?? BtnBg);
+            Raylib.DrawRectangleRec(r, bg);
+            Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
+            var col = enabled ? Text : new Color(110, 112, 122, 255);
+            float size = 17f;
+            while (size > 10f && Measure(glyph, size) > r.Width - 6f) size -= 1f;
+            LabelCenter(glyph, r.X + r.Width * 0.5f, r.Y + (r.Height - size) * 0.5f - (badge != null ? 3f : 1f), size, col);
+            if (badge != null) LabelRight(badge, r.X + r.Width - 3f, r.Y + r.Height - 13f, 10f, enabled ? Dim : new Color(100, 102, 112, 255));
+            if (hover && tip != null) Tooltip = tip;
+            if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; return true; }
+            return false;
+        }
+
         public static bool Toggle(Rectangle r, string label, bool on)
         {
             var box = new Rectangle(r.X, r.Y + 2, 16, 16);
