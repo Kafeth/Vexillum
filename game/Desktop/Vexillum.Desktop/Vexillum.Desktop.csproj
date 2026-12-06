@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Compile Include="../../Assets/Vexillum/Core/**/*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="Assets\icons\*.png" LogicalName="icons/%(Filename)%(Extension)" />
     <PackageReference Include="Raylib-cs" Version="8.1.0" />
   </ItemGroup>
 

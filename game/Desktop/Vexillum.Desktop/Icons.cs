@@ -15,6 +15,57 @@ namespace Vexillum.Desktop
         const int Size = 96;
         static readonly Dictionary<string, RenderTexture2D> _rt = new Dictionary<string, RenderTexture2D>();
 
+        // Icone disegnate con Blender (tools/icons), incorporate come risorse; se mancano si usa il disegno vettoriale.
+        static readonly Dictionary<string, Texture2D> _png = new Dictionary<string, Texture2D>();
+        static readonly HashSet<string> _missing = new HashSet<string>();
+
+        static string PngName(string key)
+        {
+            string[] p = key.Split(':');
+            if (p[0] == "tech") return "tech_" + TechCategory(p[1]);
+            return string.Join("_", p);
+        }
+
+        static bool TryPng(string key, out Texture2D tex)
+        {
+            tex = default;
+            if (_png.TryGetValue(key, out tex)) return true;
+            if (_missing.Contains(key)) return false;
+            string name = "icons/" + PngName(key) + ".png";
+            using (var st = typeof(Icons).Assembly.GetManifestResourceStream(name))
+            {
+                if (st == null) { _missing.Add(key); return false; }
+                var ms = new System.IO.MemoryStream();
+                st.CopyTo(ms);
+                var bytes = ms.ToArray();
+                var img = Raylib.LoadImageFromMemory(".png", bytes);
+                tex = Raylib.LoadTextureFromImage(img);
+                Raylib.UnloadImage(img);
+                Raylib.GenTextureMipmaps(ref tex);
+                Raylib.SetTextureFilter(tex, TextureFilter.Trilinear);
+                _png[key] = tex;
+                return true;
+            }
+        }
+
+        /// <summary>Categoria dell'icona di una tecnologia (dal nome).</summary>
+        public static string TechCategory(string name)
+        {
+            string n = name.ToLowerInvariant();
+            if (n.Contains("torre") || n.Contains("mura") || n.Contains("muratura") || n.Contains("bastione") || n.Contains("caditoie") || n.Contains("architettura") || n.Contains("argano")) return "tower";
+            if (n.Contains("balistica") || n.Contains("ingegneria")) return "gear";
+            if (n.Contains("chimica")) return "flask";
+            if (n.Contains("rotazione") || n.Contains("aratro")) return "wheat";
+            if (n.Contains("sergenti")) return "sword";
+            if (n.Contains("arco") || n.Contains("archi")) return "bow";
+            if (n.Contains("stalli") || n.Contains("allevamento") || n.Contains("grifone")) return "horseshoe";
+            if (n.Contains("marcia")) return "march";
+            if (n.Contains("carroccio")) return "flag";
+            if (n.Contains("tesoro")) return "coin";
+            if (n.Contains("medicina")) return "cross";
+            return "scroll";
+        }
+
         public static void Init()
         {
             Rlgl.SetClipPlanes(1.0, 1000.0);
@@ -98,6 +149,12 @@ namespace Vexillum.Desktop
         public static bool Draw(string key, Rectangle r, bool enabled)
         {
             _on = enabled;
+            if (TryPng(key, out var png))
+            {
+                var tint = enabled ? Color.White : new Color(110, 112, 122, 200);
+                Raylib.DrawTexturePro(png, new Rectangle(0, 0, png.Width, png.Height), r, Vector2.Zero, 0f, tint);
+                return true;
+            }
             if (_rt.TryGetValue(key, out var rt))
             {
                 var tint = enabled ? Color.White : new Color(110, 112, 122, 200);
