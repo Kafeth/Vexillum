@@ -148,7 +148,7 @@ namespace Vexillum.Desktop
 
         static float Frac(float x) { return x - MathF.Floor(x); }
 
-        static void DrawUnlit(Mesh mesh, Matrix4x4 m, Color tint)
+        static unsafe void DrawUnlit(Mesh mesh, Matrix4x4 m, Color tint)
         {
             _unlit.Maps[(int)MaterialMapIndex.Albedo].Color = tint;
             Raylib.DrawMesh(mesh, _unlit, Matrix4x4.Transpose(m));
