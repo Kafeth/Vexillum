@@ -66,7 +66,7 @@ namespace Vexillum.Desktop
 
         public MenuResult Draw()
         {
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            int w = Ui.W, h = Ui.H;
             Raylib.ClearBackground(new Color(14, 16, 22, 255));
             // Fondo: stendardi
             for (int i = 0; i < 8; i++)
@@ -118,7 +118,9 @@ namespace Vexillum.Desktop
             if (Ui.Button(new Rectangle(bx + 190, by, 210, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
             if (Ui.Button(new Rectangle(bx + 410, by, 210, 46), "Guarda IA contro IA", true, null, 16)) { Config.HumanPlays = false; result = MenuResult.Spectate; }
             if (Ui.Button(new Rectangle(bx + 630, by, 170, 46), "Esci", true, null, 18)) result = MenuResult.Quit;
-            Ui.LabelCenter("Nel gioco: F1 mostra tutti i comandi", w * 0.5f, by + 58, 13, Ui.Dim);
+            string hint = Ui.ScaleLimited ? "Finestra piccola: caratteri al " + (Ui.Scale * 100f).ToString("0") + "%" : "Nel gioco: F1 mostra tutti i comandi";
+            Ui.Label(hint, bx, by + 63, 13, Ui.ScaleLimited ? Ui.Accent : Ui.Dim);
+            Ui.TextScaleSelector(new Rectangle(bx + 800 - 270, by + 56, 270, 30));
             if (Ui.Tooltip != null) { }
             return result;
         }

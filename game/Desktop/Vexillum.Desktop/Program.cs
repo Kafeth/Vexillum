@@ -57,6 +57,7 @@ namespace Vexillum.Desktop
             Raylib.SetWindowMinSize(960, 600);
             Raylib.SetTargetFPS(120);
             Raylib.SetExitKey(KeyboardKey.Null);
+            Settings.Load();
             Ui.LoadFont();
             Models.Init();
             Icons.Init();
@@ -150,14 +151,18 @@ namespace Vexillum.Desktop
                 Raylib.BeginDrawing();
                 if (state == State.Menu)
                 {
+                    Ui.BeginScaled();
                     var r = menu.Draw();
+                    Ui.EndScaled();
                     if (r == MenuResult.Play || r == MenuResult.Spectate) StartMatch(menu.Config);
                     else if (r == MenuResult.Online) { online.Reset(); state = State.Online; }
                     else if (r == MenuResult.Quit) quit = true;
                 }
                 else if (state == State.Online)
                 {
+                    Ui.BeginScaled();
                     var r = online.Draw();
+                    Ui.EndScaled();
                     if (r == OnlineResult.Back) state = State.Menu;
                     else if (r == OnlineResult.Start)
                     {
@@ -173,8 +178,10 @@ namespace Vexillum.Desktop
                     demo?.Tick();
                     session.Update(dt);
                     view.Draw(session, controls);
+                    Ui.BeginScaled();
                     var exit = hud.Draw(session, view, controls);
                     if (iconSheet) Icons.Sheet(200, 60);
+                    Ui.EndScaled();
                     if (exit == HudExit.ToMenu) EndMatch();
                     else if (exit == HudExit.Quit) quit = true;
                 }

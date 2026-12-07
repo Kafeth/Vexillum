@@ -37,7 +37,7 @@ namespace Vexillum.Desktop
             var match = session.Match;
             if (match == null) return HudExit.None;
             var result = HudExit.None;
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            int w = Ui.W, h = Ui.H;
             bool human = Session.Human(match);
             _dry = false;
             session.Blocked = MenuOpen || _confirmDemolish != 0;
@@ -47,6 +47,8 @@ namespace Vexillum.Desktop
             if (human && !match.Settings.BattleMode) { BuildMenu(session, view, controls, match); PoolPanel(session, match); }
             SelectionPanel(session, view, controls, match);
             Minimap(session, view, controls, match);
+            if (human && !match.Settings.BattleMode && !MenuOpen && !match.Over) BuildPopup(controls, match);
+            else controls.BuildPopup = null;
             Notices(session);
             if (controls.ShowHelp) HelpPanel(w, h);
             if (_confirmDemolish != 0) ConfirmDemolish(session, match, w, h);
@@ -64,7 +66,7 @@ namespace Vexillum.Desktop
         void TopBar(Session session, SimMatch match)
         {
             var td = match.Teams[Session.PlayerTeam];
-            int w = Raylib.GetScreenWidth();
+            int w = Ui.W;
             Ui.Panel(new Rectangle(0, 0, w, 30));
             float x = 10;
             string tier = GameRules.TierName(td.Tier) + (td.TierTimeLeft > 0f ? " → " + GameRules.TierName(td.Tier + 1) + " " + Pct(1f - td.TierTimeLeft / Math.Max(1f, td.TierTotalTime)) : "");
@@ -112,7 +114,7 @@ namespace Vexillum.Desktop
 
         void LogPanel(Session session, SimMatch match)
         {
-            int w = Raylib.GetScreenWidth();
+            int w = Ui.W;
             const int lines = 7;
             float lh = 17f;
             int shown = Math.Min(lines, session.Log.Count);
@@ -140,7 +142,7 @@ namespace Vexillum.Desktop
         {
             double now = Raylib.GetTime();
             session.Notices.RemoveAll(n => n.Until < now);
-            int w = Raylib.GetScreenWidth();
+            int w = Ui.W;
             float y = 40;
             foreach (var n in session.Notices)
             {
@@ -157,10 +159,19 @@ namespace Vexillum.Desktop
 
         void BuildMenu(Session session, WorldView view, Controls controls, SimMatch match)
         {
+            var r = Ui.Panel(new Rectangle(6, 36, BuildGridW, BuildGridH));
+            BuildGrid(controls, match, r.X + 4, r.Y + 4);
+        }
+
+        const int BuildCols = 4;
+        static int BuildRows { get { return (BuildOrder.Length + BuildCols - 1) / BuildCols; } }
+        static float BuildGridW { get { return BuildCols * (IS + IG) + IG + 6; } }
+        static float BuildGridH { get { return BuildRows * (IS + IG) + IG + 6; } }
+
+        /// <summary>Riquadri degli edifici costruibili; un clic sceglie l'edificio da posare.</summary>
+        void BuildGrid(Controls controls, SimMatch match, float x0, float y0)
+        {
             var td = match.Teams[Session.PlayerTeam];
-            const int cols = 4;
-            int rows = (BuildOrder.Length + cols - 1) / cols;
-            var r = Ui.Panel(new Rectangle(6, 36, cols * (IS + IG) + IG + 6, rows * (IS + IG) + IG + 6));
             int i = -1;
             foreach (var k in BuildOrder)
             {
@@ -172,10 +183,31 @@ namespace Vexillum.Desktop
                 bool selected = controls.PlaceKind == (int)k;
                 string status = locked ? "Richiede il tier " + tier + " (" + GameRules.TierName(tier) + ")" : !afford ? "Risorse insufficienti" : "Clic: scegli, poi clic sul terreno per posare (Maiusc: continua)";
                 string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro\n" + BuildingBlurb(k) + "\n" + status;
-                var rect = new Rectangle(r.X + 4 + (i % cols) * (IS + IG), r.Y + 4 + (i / cols) * (IS + IG), IS, IS);
+                var rect = new Rectangle(x0 + (i % BuildCols) * (IS + IG), y0 + (i / BuildCols) * (IS + IG), IS, IS);
                 if (Ui.Icon(rect, "@bld:" + k, !locked && afford || selected, tip, null, selected))
+                {
                     controls.PlaceKind = selected ? -1 : (int)k;
+                    controls.BuildPopup = null;
+                }
             }
+        }
+
+        /// <summary>Menu di costruzione aperto col clic destro quando non c'è nulla di proprio selezionato.</summary>
+        void BuildPopup(Controls controls, SimMatch match)
+        {
+            if (controls.BuildPopup == null) return;
+            // Si chiude se nel frattempo è stato selezionato qualcosa di proprio
+            var sb = controls.SelectedBuilding != 0 ? Controls.FindBuilding(match, controls.SelectedBuilding) : null;
+            if (controls.OwnSelected(match).Length > 0 || (sb != null && sb.Team == Session.PlayerTeam)) { controls.BuildPopup = null; return; }
+            var at = controls.BuildPopup.Value / Ui.Scale;
+            const float head = 24f;
+            float pw = BuildGridW, ph = BuildGridH + head;
+            float x = Math.Clamp(at.X + 4f, 4f, Math.Max(4f, Ui.W - pw - 4f));
+            float y = Math.Clamp(at.Y + 4f, 34f, Math.Max(34f, Ui.H - ph - 4f));
+            var r = Ui.Panel(new Rectangle(x, y, pw, ph));
+            Ui.Label("Costruisci", r.X + 8, r.Y + 5, 14, Ui.Accent);
+            if (Ui.Button(new Rectangle(r.X + r.Width - 22, r.Y + 3, 18, 18), "×", true, "Chiudi (Esc)", 13)) { controls.BuildPopup = null; return; }
+            BuildGrid(controls, match, r.X + 4, r.Y + head + 4);
         }
 
         static string BuildingGlyph(BuildingKind k)
@@ -228,7 +260,7 @@ namespace Vexillum.Desktop
             var td = match.Teams[Session.PlayerTeam];
             var lines = new List<int>();
             for (int c = 0; c < UnitClasses.Count; c++) if (td.Forming[c] != null && td.Forming[c].Alive > 0) lines.Add(c);
-            int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            int sw = Ui.W, sh = Ui.H;
             float msize = Math.Clamp(Math.Min(sw, sh) * 0.27f, 150f, 230f);
             int n = 1 + lines.Count;
             float pw = n * (IS + IG) + IG + 6;
@@ -253,7 +285,7 @@ namespace Vexillum.Desktop
 
         void SelectionPanel(Session session, WorldView view, Controls controls, SimMatch match)
         {
-            int w = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            int w = Ui.W, sh = Ui.H;
             bool human = Session.Human(match);
             var own = controls.OwnSelected(match);
             SimBuilding b = controls.SelectedBuilding != 0 ? Controls.FindBuilding(match, controls.SelectedBuilding) : null;
@@ -549,7 +581,7 @@ namespace Vexillum.Desktop
 
         void Minimap(Session session, WorldView view, Controls controls, SimMatch match)
         {
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            int w = Ui.W, h = Ui.H;
             float size = Math.Clamp(Math.Min(w, h) * 0.27f, 150f, 230f);
             var r = new Rectangle(w - size - 8, h - size - 8, size, size);
             Ui.Panel(new Rectangle(r.X - 3, r.Y - 3, size + 6, size + 6));
@@ -599,7 +631,7 @@ namespace Vexillum.Desktop
         HudExit MenuPanel(Session session, SimMatch match, int w, int h)
         {
             Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 140));
-            var r = new Rectangle(w * 0.5f - 160, h * 0.5f - 130, 320, 260);
+            var r = new Rectangle(w * 0.5f - 160, h * 0.5f - 155, 320, 310);
             Ui.Register(new Rectangle(0, 0, w, h)); // blocca il mouse sul mondo
             Raylib.DrawRectangleRec(r, Ui.PanelBg);
             Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
@@ -608,7 +640,8 @@ namespace Vexillum.Desktop
             if (Ui.Button(new Rectangle(r.X + 30, r.Y + 56, 260, 40), "Riprendi", true, null, 17)) MenuOpen = false;
             if (Ui.Button(new Rectangle(r.X + 30, r.Y + 104, 260, 40), "Abbandona la partita", true, null, 17)) { MenuOpen = false; res = HudExit.ToMenu; }
             if (Ui.Button(new Rectangle(r.X + 30, r.Y + 152, 260, 40), "Esci dal gioco", true, null, 17)) res = HudExit.Quit;
-            if (!string.IsNullOrEmpty(session.ReplayPath)) Ui.LabelCenter("Replay: " + System.IO.Path.GetFileName(session.ReplayPath), r.X + r.Width * 0.5f, r.Y + 206, 11, Ui.Dim);
+            Ui.TextScaleSelector(new Rectangle(r.X + 30, r.Y + 206, 260, 30));
+            if (!string.IsNullOrEmpty(session.ReplayPath)) Ui.LabelCenter("Replay: " + System.IO.Path.GetFileName(session.ReplayPath), r.X + r.Width * 0.5f, r.Y + 256, 11, Ui.Dim);
             if (Raylib.IsKeyPressed(KeyboardKey.Escape)) MenuOpen = false;
             return res;
         }
@@ -676,12 +709,13 @@ namespace Vexillum.Desktop
                 "COMANDI", "",
                 "Clic sinistro: seleziona reggimento o edificio · trascina: riquadro · doppio clic: tutti della stessa classe",
                 "Clic destro: muovi, attacca un reggimento o un edificio nemico · Ctrl+clic destro: pattuglia",
+                "Clic destro senza nulla selezionato: menu di costruzione accanto al puntatore",
                 "Trascina col destro: schiera i reggimenti selezionati in linea di battaglia",
                 "Edificio selezionato + clic destro sul terreno: punto di raduno",
                 "H tieni · X fermati · M unisci · Spazio: centra la selezione · Ctrl+0…9: gruppo · 0…9: richiama",
                 "WASD o frecce: sposta la vista · rotellina: zoom · tasto centrale: trascina · minimappa: clic",
                 "P pausa · + / −: velocità · F2: nebbia di guerra · F1: questo aiuto · Esc: annulla / menu",
-                "Costruzione: scegli l'edificio a sinistra, poi clic sul terreno (Maiusc: continua) · Canc: demolisci",
+                "Costruzione: scegli l'edificio a sinistra (o col clic destro), poi clic sul terreno (Maiusc: continua) · Canc: demolisci",
                 "Addestramento: seleziona un edificio; clic = 1 unità, Maiusc+clic = un reggimento intero",
             };
             float pw = 820, ph = lines.Length * 22 + 30;
@@ -692,7 +726,7 @@ namespace Vexillum.Desktop
 
         static void DrawTooltip(string text)
         {
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            int w = Ui.W, h = Ui.H;
             var m = Ui.Mouse;
             float maxW = 360;
             var paras = text.Split('\n');
