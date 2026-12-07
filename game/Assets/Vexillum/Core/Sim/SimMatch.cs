@@ -82,6 +82,7 @@ namespace Vexillum.Core.Sim
                 {
                     // Si parte da zero: solo il Municipio e due fattorie, nessun soldato
                     PlaceStartFarms(t, toEnemy);
+                    PlaceStartWorkers(t, toEnemy);
                 }
             }
         }
@@ -131,6 +132,7 @@ namespace Vexillum.Core.Sim
             Time += _dt;
             RegimentUpdate(_dt);
             SoldierUpdate(_dt);
+            WorkerUpdate(_dt);
             EconomyUpdate(_dt);
             IntelUpdate(_dt);
             CommandUpdate();

@@ -81,6 +81,23 @@ namespace Vexillum.Core
         /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
         public const float BuilderRadius = 45f;
         public const int BuilderMinSoldiers = 2;
+        // ───────── Lavoratori ─────────
+        /// <summary>
+        /// Lavoratori: si addestrano al Municipio e sono gli unici che costruiscono. Un cantiere avanza solo se almeno un lavoratore
+        /// ci sta lavorando; ogni lavoratore in più aggiunge <see cref="WorkerExtraRate"/> della velocità di uno solo.
+        /// </summary>
+        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 40f;
+        public const int StartWorkers = 3, MaxWorkers = 40, MaxWorkerQueue = 20;
+        public const float WorkerExtraRate = 0.6f;
+        /// <summary>Distanza dal bordo dell'edificio entro cui un lavoratore lavora al cantiere (m).</summary>
+        public const float WorkerReach = 3f;
+        /// <summary>Un lavoratore libero cerca da solo un cantiere proprio non finito entro questo raggio (m); per l'IA il raggio è illimitato.</summary>
+        public const float WorkerAutoSeek = 70f;
+        /// <summary>Un reggimento nemico entro questo raggio (m) ferisce il lavoratore di <see cref="WorkerDamagePerSecond"/> punti al secondo.</summary>
+        public const float WorkerDangerRadius = 14f, WorkerDamagePerSecond = 30f;
+        /// <summary>Riparazione: punti vita al secondo per lavoratore, in frazione dei punti vita massimi divisi per il tempo di costruzione.</summary>
+        public const float WorkerRepairRate = 0.5f;
+
         /// <summary>Le fattorie vicino al proprio Municipio completato (m) non richiedono presenza di truppe.</summary>
         public const float FarmSafeRadius = 110f;
         /// <summary>Un edificio in costruzione parte da questa frazione dei punti vita e cresce fino al massimo.</summary>

@@ -405,12 +405,21 @@ namespace Vexillum.Core.Sim
             foreach (var tp in Teams)
                 for (int r = 0; r < 3; r++) tp.Price[r] += (1f - tp.Price[r]) * Math.Min(1f, GameRules.TradeRecover * step);
 
-            // Costruzione: avanza solo se servita, i punti vita crescono fino al massimo
+            // Costruzione: avanza solo con lavoratori al cantiere (più lavoratori, più veloce); i punti vita crescono fino al massimo.
+            // Gli edifici finiti ma danneggiati vengono riparati dai lavoratori che ci lavorano.
             foreach (var b in Buildings)
             {
-                if (b.Destroyed || b.Complete || b.Demolished) continue;
-                if (!IsSupported(b)) continue;
-                float bstep = Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step;
+                if (b.Destroyed || b.Demolished) continue;
+                if (b.Complete)
+                {
+                    if (b.Hp >= b.MaxHp) continue;
+                    int rn = WorkersAt(b);
+                    if (rn > 0) b.Hp = Math.Min(b.MaxHp, b.Hp + rn * GameRules.WorkerRepairRate * b.MaxHp / Math.Max(10f, b.BuildTime) * step);
+                    continue;
+                }
+                int workers = WorkersAt(b);
+                if (workers == 0) continue;
+                float bstep = (Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step) * BuildRate(workers);
                 b.BuildLeft -= bstep;
                 b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * (1f - GameRules.BuildingStartHpFraction) * bstep / b.BuildTime);
                 if (b.BuildLeft <= 0f)
