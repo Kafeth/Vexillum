@@ -7,7 +7,7 @@ using Vexillum.Core.Sim;
 
 namespace Vexillum.Desktop
 {
-    public enum MenuResult { None, Play, Spectate, Online, Quit }
+    public enum MenuResult { None, Play, Spectate, Online, Options, Quit }
 
     /// <summary>Menu iniziale: mappa, civiltà, livello dell'IA, modalità.</summary>
     public sealed class Menu
@@ -27,7 +27,21 @@ namespace Vexillum.Desktop
             var all = Civilizations.All;
             _civs = new string[all.Length];
             for (int i = 0; i < all.Length; i++) _civs[i] = all[i].Id;
+            // Ultime scelte salvate
+            if (Settings.LastMap != null && Array.IndexOf(_maps, Settings.LastMap) >= 0) _mapIndex = Array.IndexOf(_maps, Settings.LastMap);
+            if (Settings.LastCiv != null && Array.IndexOf(_civs, Settings.LastCiv) >= 0) _civIndex = Array.IndexOf(_civs, Settings.LastCiv);
+            if (Settings.LastEnemy != null && Array.IndexOf(_civs, Settings.LastEnemy) >= 0) _enemyIndex = Array.IndexOf(_civs, Settings.LastEnemy);
+            Config.EnemyLevel = _levels[Math.Clamp(Settings.LastAi, 0, 2)];
+            Config.BattleMode = Settings.LastBattle;
+            Config.Seed = Math.Max(1, Settings.LastSeed);
             Sync();
+        }
+
+        void Remember()
+        {
+            Settings.LastMap = Config.MapId; Settings.LastCiv = Config.PlayerCiv; Settings.LastEnemy = Config.EnemyCiv;
+            Settings.LastAi = Array.IndexOf(_levels, Config.EnemyLevel); Settings.LastBattle = Config.BattleMode; Settings.LastSeed = Config.Seed;
+            Settings.Save();
         }
 
         public void SetFrom(MatchConfig c)
@@ -114,10 +128,12 @@ namespace Vexillum.Desktop
             float by = left.Y + left.Height + 20;
             float bx = w * 0.5f - 300;
             bx = w * 0.5f - 400;
-            if (Ui.Button(new Rectangle(bx, by, 180, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; result = MenuResult.Play; }
-            if (Ui.Button(new Rectangle(bx + 190, by, 210, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
-            if (Ui.Button(new Rectangle(bx + 410, by, 210, 46), "Guarda IA contro IA", true, null, 16)) { Config.HumanPlays = false; result = MenuResult.Spectate; }
-            if (Ui.Button(new Rectangle(bx + 630, by, 170, 46), "Esci", true, null, 18)) result = MenuResult.Quit;
+            if (OptionsMenu.MenuDefaultsChanged) { Config.EnemyLevel = _levels[Math.Clamp(Settings.LastAi, 0, 2)]; OptionsMenu.MenuDefaultsChanged = false; }
+            if (Ui.Button(new Rectangle(bx, by, 160, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; Remember(); result = MenuResult.Play; }
+            if (Ui.Button(new Rectangle(bx + 170, by, 190, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
+            if (Ui.Button(new Rectangle(bx + 370, by, 190, 46), "Guarda IA contro IA", true, null, 15)) { Config.HumanPlays = false; Remember(); result = MenuResult.Spectate; }
+            if (Ui.Button(new Rectangle(bx + 570, by, 120, 46), "Opzioni", true, null, 17)) result = MenuResult.Options;
+            if (Ui.Button(new Rectangle(bx + 700, by, 100, 46), "Esci", true, null, 17)) result = MenuResult.Quit;
             string hint = Ui.ScaleLimited ? "Finestra piccola: caratteri al " + (Ui.Scale * 100f).ToString("0") + "%" : "Nel gioco: F1 mostra tutti i comandi";
             Ui.Label(hint, bx, by + 63, 13, Ui.ScaleLimited ? Ui.Accent : Ui.Dim);
             Ui.TextScaleSelector(new Rectangle(bx + 800 - 270, by + 56, 270, 30));

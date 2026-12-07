@@ -170,7 +170,7 @@ namespace Vexillum.Desktop
                 LabelCenter(label.Substring(nl + 1), r.X + r.Width * 0.5f, y0 + size + 2f, s2, enabled ? Dim : new Color(100, 102, 112, 255));
             }
             if (hover && tip != null) Tooltip = tip;
-            if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; return true; }
+            if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; Audio.Play(Sfx.Click); return true; }
             return false;
         }
 
@@ -206,8 +206,32 @@ namespace Vexillum.Desktop
             }
             if (badge != null) LabelRight(badge, r.X + r.Width - 3f, r.Y + r.Height - 13f, 10f, enabled ? Dim : new Color(100, 102, 112, 255));
             if (hover && tip != null) Tooltip = tip;
-            if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; return true; }
+            if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; Audio.Play(Sfx.Click); return true; }
             return false;
+        }
+
+        static int _sliderId = -1;
+
+        /// <summary>Cursore orizzontale da <paramref name="min"/> a <paramref name="max"/>: si trascina col sinistro. <paramref name="id"/> distingue i cursori.</summary>
+        public static int Slider(Rectangle r, int id, string label, int value, int min, int max, string suffix = "%")
+        {
+            Label(label, r.X, r.Y + (r.Height - 14f) * 0.5f, 14f, Text);
+            float tx = r.X + r.Width * 0.45f, tw = r.Width * 0.55f - 60f;
+            var track = new Rectangle(tx, r.Y + r.Height * 0.5f - 3f, tw, 6f);
+            Raylib.DrawRectangleRec(track, BtnOff);
+            float f = (value - min) / (float)Math.Max(1, max - min);
+            Raylib.DrawRectangle((int)track.X, (int)track.Y, (int)(tw * f), 6, Accent);
+            Raylib.DrawCircleV(new Vector2(tx + tw * f, r.Y + r.Height * 0.5f), 8f, Contains(new Rectangle(tx - 10, r.Y, tw + 20, r.Height), Mouse) || _sliderId == id ? Accent : Text);
+            LabelRight(value + suffix, r.X + r.Width, r.Y + (r.Height - 14f) * 0.5f, 14f, Dim);
+            var hit = new Rectangle(tx - 10, r.Y, tw + 20, r.Height);
+            if (LeftPressed && !ClickUsed && Contains(hit, Mouse)) { _sliderId = id; ClickUsed = true; }
+            if (!LeftDown) { if (_sliderId == id) _sliderId = -1; }
+            if (_sliderId == id)
+            {
+                float nf = Math.Clamp((Mouse.X - tx) / tw, 0f, 1f);
+                value = min + (int)MathF.Round(nf * (max - min));
+            }
+            return value;
         }
 
         public static bool Toggle(Rectangle r, string label, bool on)
@@ -217,7 +241,7 @@ namespace Vexillum.Desktop
             Raylib.DrawRectangleLinesEx(box, 1f, PanelEdge);
             if (on) Raylib.DrawRectangle((int)box.X + 4, (int)box.Y + 4, 8, 8, Accent);
             Label(label, r.X + 24, r.Y, 14f, Text);
-            if (Contains(r, Mouse) && LeftPressed && !ClickUsed) { ClickUsed = true; return !on; }
+            if (Contains(r, Mouse) && LeftPressed && !ClickUsed) { ClickUsed = true; Audio.Play(Sfx.Click); return !on; }
             return on;
         }
 

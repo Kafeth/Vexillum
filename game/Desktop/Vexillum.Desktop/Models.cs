@@ -31,6 +31,7 @@ namespace Vexillum.Desktop
         readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, 2];
         readonly static Mesh[,] _buildings = new Mesh[14, 2];
         readonly static Mesh[] _banner = new Mesh[2];
+        readonly static Mesh[] _worker = new Mesh[2];
         readonly static FxAnchor[][] _anchors = new FxAnchor[14][];
         readonly static float[] _buildingTop = new float[14];
         readonly static Mesh[] _forest = new Mesh[4];
@@ -45,6 +46,7 @@ namespace Vexillum.Desktop
         }
         public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Math.Clamp(team, 0, 1)]; }
         public static Mesh Banner(int team) { return _banner[Math.Clamp(team, 0, 1)]; }
+        public static Mesh Worker(int team) { return _worker[Math.Clamp(team, 0, 1)]; }
         /// <summary>Punti di aggancio delle animazioni di un edificio, in coordinate del modello (vuoto per i modelli procedurali).</summary>
         public static FxAnchor[] Anchors(BuildingKind k) { return _anchors[(int)k] ?? new FxAnchor[0]; }
         /// <summary>Altezza del modello di un edificio, in coordinate del modello.</summary>
@@ -216,6 +218,7 @@ void main()
                 for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
                 _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
                 for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
+                _worker[t] = BuildWorker(team);
                 var bm = LoadVxm("banner");
                 if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
             }
@@ -319,6 +322,25 @@ void main()
         }
 
         static Color Mix(Color a, Color b, float t) { return MeshBuilder.Mix(a, b, t); }
+
+        /// <summary>Lavoratore: tunica di lana col cappuccio del colore della squadra, martello in mano e gerla sulle spalle.</summary>
+        static Mesh BuildWorker(Color team)
+        {
+            var b = new MeshBuilder();
+            b.BlobShadow(0f, 0f, 0.9f, 0.9f);
+            Man(b, 0f, 0f, Mix(new Color(150, 120, 80, 255), team, 0.35f), false, false, Weapon.None);
+            // Cappuccio e mantellina del colore della squadra (si riconosce da lontano)
+            b.Cylinder(0f, 2.36f, 0f, 0.42f, 0.2f, 0.55f, 8, team);
+            b.Frustum(0f, 1.72f, 0f, 1.2f, 0.8f, 0.7f, 0.5f, 0.28f, team);
+            // Martello
+            b.Beam(new Vector3(0.7f, 0.9f, 0.2f), new Vector3(0.7f, 1.9f, 0.75f), 0.09f, Wood);
+            b.Box(0.7f, 1.85f, 0.78f, 0.22f, 0.25f, 0.42f, DarkSteel);
+            // Gerla con assi
+            b.Box(0f, 1.2f, -0.55f, 0.75f, 0.9f, 0.4f, Thatch);
+            b.Box(0.05f, 2.0f, -0.6f, 0.12f, 0.9f, 0.12f, Wood);
+            b.Box(-0.15f, 2.0f, -0.62f, 0.12f, 0.8f, 0.12f, Wood);
+            return b.Build();
+        }
 
         static void Horse(MeshBuilder b, Color coat, Color cloth, bool armored, float scale = 1f)
         {

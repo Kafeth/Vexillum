@@ -77,6 +77,36 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>Perché l'edificio non si può piazzare qui (testo per il giocatore), null se si può. Stesse regole di <see cref="CanPlace"/>, più il costo.</summary>
+        public string PlaceProblem(int team, BuildingKind kind, Vec2 pos)
+        {
+            if (kind == BuildingKind.Municipio) return "Il Municipio non si costruisce";
+            var td = Teams[team];
+            if (td.Tier < GameRules.BuildingTier(kind)) return "Richiede il tier " + GameRules.BuildingTier(kind) + " (" + GameRules.TierName(GameRules.BuildingTier(kind)) + ")";
+            GameRules.BuildingCostFull(kind, out float wood, out float gold, out _);
+            if (td.Wood < wood) return "Legno insufficiente (" + wood.ToString("0") + ")";
+            if (td.Gold < gold) return "Oro insufficiente (" + gold.ToString("0") + ")";
+            if (WorkerCount(team) == 0) return "Nessun lavoratore: addestralo dal Municipio";
+            if (CanPlace(team, kind, pos, out _)) return null;
+            if (kind == BuildingKind.Segheria || kind == BuildingKind.Miniera) return kind == BuildingKind.Segheria ? "Va su un giacimento di legno libero" : "Va su un giacimento d'oro libero";
+            int count = 0;
+            foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) count++;
+            if (kind == BuildingKind.Fabbro && count > 0) return "Si può avere un solo Fabbro";
+            if (kind == BuildingKind.Fattoria && count >= GameRules.MaxFarms) return "Numero massimo di fattorie raggiunto";
+            if (kind == BuildingKind.Fattoria && !HasFarmSlot(team, pos)) return "Serve un granaio (o il Municipio) vicino con posti liberi";
+            if (kind == BuildingKind.Granaio && count >= GameRules.MaxGranaries) return "Numero massimo di granai raggiunto";
+            float rad = GameRules.BuildingRadiusOf(kind);
+            if (Map.IsBlockedAt(pos.X, pos.Y)) return "Terreno impraticabile";
+            for (int k = 0; k < 4; k++)
+            {
+                float ax = (k & 1) == 0 ? -rad : rad, az = (k & 2) == 0 ? -rad : rad;
+                if (Map.IsBlockedAt(pos.X + ax, pos.Y + az)) return "Terreno impraticabile";
+            }
+            Map.GradientAt(pos.X, pos.Y, out float gx, out float gz);
+            if (gx * gx + gz * gz > 0.30f * 0.30f) return "Terreno troppo ripido";
+            return "Troppo vicino a un altro edificio";
+        }
+
         static bool IsGranaryBuilding(SimBuilding b) { return !b.Destroyed && (b.Kind == BuildingKind.Municipio || b.Kind == BuildingKind.Granaio); }
 
         /// <summary>Fattorie (anche in costruzione) della squadra entro il raggio di un granaio.</summary>

@@ -177,6 +177,22 @@ namespace Vexillum.Desktop
                 case "rally": Flag(r, Col(90, 150, 255)); break;
                 case "rallyoff": Flag(r, Col(120, 126, 140)); Line(r, 0.15f, 0.15f, 0.85f, 0.85f, 0.08f, Col(230, 90, 80)); break;
                 case "demolish": Hammer(r); break;
+                case "worker":
+                case "idle":
+                {
+                    var team = Session.TeamColors[0];
+                    var tc = Col(team.R, team.G, team.B);
+                    Dot(r, 0.42f, 0.24f, 0.11f, Col(226, 184, 150));
+                    Tri(r, 0.42f, 0.08f, 0.28f, 0.22f, 0.56f, 0.22f, tc);
+                    Box(r, 0.28f, 0.36f, 0.56f, 0.7f, Col(150, 120, 80));
+                    Box(r, 0.28f, 0.36f, 0.56f, 0.45f, tc);
+                    Box(r, 0.3f, 0.7f, 0.39f, 0.9f, Col(96, 68, 44));
+                    Box(r, 0.45f, 0.7f, 0.54f, 0.9f, Col(96, 68, 44));
+                    Line(r, 0.6f, 0.62f, 0.78f, 0.3f, 0.05f, Col(128, 90, 54));
+                    Box(r, 0.7f, 0.22f, 0.88f, 0.34f, Col(170, 176, 186));
+                    if (p[0] == "idle") { Line(r, 0.66f, 0.5f, 0.86f, 0.5f, 0.04f, Col(255, 214, 102)); Line(r, 0.86f, 0.5f, 0.66f, 0.68f, 0.04f, Col(255, 214, 102)); Line(r, 0.66f, 0.68f, 0.86f, 0.68f, 0.04f, Col(255, 214, 102)); }
+                    break;
+                }
                 case "trade": Res(Sub(r, 0.0f, 0.15f, 0.5f, 0.5f), p[1]); Res(Sub(r, 0.5f, 0.35f, 0.5f, 0.5f), p[2]); Arrow(r, 0.2f, 0.78f, 0.8f, 0.78f, Col(240, 240, 240)); Line(r, 0.5f, 0.12f, 0.5f, 0.12f, 0.01f, Col(0, 0, 0, 0)); break;
                 case "up":
                     switch (p[1])
