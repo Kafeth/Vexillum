@@ -1,0 +1,34 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["game/**", ".github/workflows/build-windows.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish Vexillum.exe
+        shell: pwsh
+        working-directory: game/Desktop/Vexillum.Desktop
+        run: >
+          dotnet publish -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=None -p:DebugSymbols=false -o ../dist/win-x64
+      - name: Add cloudflared (multiplayer tunnel)
+        shell: pwsh
+        continue-on-error: true
+        run: >
+          Invoke-WebRequest -Uri https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+          -OutFile game/Desktop/dist/win-x64/cloudflared.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vexillum-win-x64
+          path: game/Desktop/dist/win-x64/
+          if-no-files-found: error
