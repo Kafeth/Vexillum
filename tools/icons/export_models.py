@@ -20,10 +20,18 @@ from mathutils import Vector
 import lib
 from lib import *  # noqa
 import make_icons as mi
+import game_buildings as gb
 
 # Dettaglio basso: ogni soldato del gioco è una piccola mesh, ce ne sono centinaia a schermo.
 lib.SEG, lib.RING, lib.MAXV, lib.BEVEL = 8, 5, 8, False
 mi.GAME = True
+
+# Semiampiezza dei vecchi modelli (unità Blender): la scala nel gioco si calcola su questa, così gli oggetti di contorno
+# dei nuovi edifici non rimpiccioliscono la costruzione.
+HALF = {
+    "Municipio": 3.0, "Fattoria": 3.3, "Segheria": 3.0, "Miniera": 3.5, "Torre": 1.9, "Castello": 3.95, "Fabbro": 3.0,
+    "Caserma": 3.2, "Granaio": 3.576, "TiroConArco": 3.2, "Scuderia": 3.2, "LaboratorioAssedio": 3.2, "Universita": 3.3,
+}
 
 NOMINAL = {  # raggio nominale degli edifici nel gioco (WorldView.NominalRadius)
     "Municipio": 14.3, "Castello": 13.5, "Torre": 4.4, "Muro": 3.2, "Fattoria": 3.6, "Segheria": 4.0, "Miniera": 4.6,
@@ -49,14 +57,19 @@ def slot_color(mat):
         return (255, 0, 255, 250)
     if near(col, BLUE_D):
         return (140, 0, 140, 250)
+    for tc, lum in gb.TEAM_SHADES.items():
+        if near(col, tc):
+            return (lum, 0, lum, 250)
     # i colori sono già pensati come sRGB per la vista del gioco (la sua illuminazione è più forte di quella di Blender)
     return (int(round(col[0] * 255)), int(round(col[1] * 255)), int(round(col[2] * 255)), 255)
 
 
-def collect():
-    """Triangoli di tutta la scena, in coordinate Blender: lista di (pos[3], nor[3], rgba[4]) per vertice."""
+def collect(jitter=0.0):
+    """Triangoli di tutta la scena, in coordinate Blender: lista di (pos[3], nor[3], rgba[4]) per vertice.
+    jitter: variazione casuale di luminosità per oggetto (ogni concio, tegola o asse ha un tono suo)."""
     verts = []
     dg = bpy.context.evaluated_depsgraph_get()
+    rj = random.Random(7)
     for o in bpy.data.objects:
         if o.type != "MESH":
             continue
@@ -67,6 +80,9 @@ def collect():
         cols = [slot_color(s.material) for s in o.material_slots]
         if not cols:
             cols = [(200, 200, 200, 255)]
+        if jitter > 0:
+            k = 1.0 + (rj.random() - 0.5) * 2 * jitter
+            cols = [jit(c, k) for c in cols]
         normals = me.corner_normals
         for p in me.polygons:
             li = list(p.loop_indices)
@@ -80,8 +96,33 @@ def collect():
     return verts
 
 
-def write_vxm(path, verts, scale):
-    """scale: tripla (sx, sy, sz) applicata in assi Blender prima della rotazione verso gli assi del gioco."""
+def jit(c, k):
+    """Schiarisce o scurisce un colore; per il colore di squadra (alfa 250) cambia la luminosità in R."""
+    if c[3] == 250:
+        v = max(0, min(255, int(round(c[0] * k))))
+        return (v, 0, v, 250)
+    return tuple(max(0, min(255, int(round(x * k)))) for x in c[:3]) + (c[3],)
+
+
+def bake(verts, ao_height=0.9):
+    """Ombreggiatura cotta nei colori: occlusione verso terra (le basi dei muri più scure) e sottosquadri
+    (facce rivolte in basso, sotto gronde e cornicioni). Coordinate Blender, prima della scala."""
+    z0 = min(v[0][2] for v in verts)
+    out = []
+    for (p, n, c) in verts:
+        t = max(0.0, min(1.0, (p[2] - z0) / ao_height))
+        k = 0.74 + 0.26 * (t * t * (3 - 2 * t))
+        if n[2] < -0.5:
+            k *= 0.8
+        out.append((p, n, jit(c, k)))
+    return out
+
+
+def write_vxm(path, verts, scale, anchors=()):
+    """scale: tripla (sx, sy, sz) applicata in assi Blender prima della rotazione verso gli assi del gioco.
+    anchors: punti di aggancio delle animazioni (tipo, posizione Blender, dimensione), scritti in coda come
+    "ANC1", int32 numero, poi per ognuno: 1 byte tipo, 3 float posizione (assi del gioco), 1 float dimensione.
+    I lettori vecchi si fermano dopo i vertici e li ignorano."""
     sx, sy, sz = scale
     zmin = min(v[0][2] for v in verts) * sz
     out = bytearray(b"VXM1" + struct.pack("<i", len(verts)))
@@ -92,6 +133,11 @@ def write_vxm(path, verts, scale):
         l = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
         nx, ny, nz = nx / l, ny / l, nz / l
         out += struct.pack("<6f4B", -x, z, y, -nx, nz, ny, c[0], c[1], c[2], c[3])
+    if anchors:
+        out += b"ANC1" + struct.pack("<i", len(anchors))
+        for (kind, p, size) in anchors:
+            x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
+            out += struct.pack("<B4f", kind, -x, z, y, size * sx)
     with open(path, "wb") as f:
         f.write(out)
 
@@ -151,7 +197,7 @@ SPECS += [
     ("unit_Mangano", mi.u_mangano, ("k", 1.25)),
     ("unit_Balista", mi.u_balista, ("k", 1.2)),
 ]
-for k, f in mi.BUILDINGS.items():
+for k, f in gb.BUILDINGS.items():
     SPECS.append(("bld_" + k, f, ("bld", k)))
 for i in range(4):
     SPECS.append(("forest_%d" % i, (lambda i=i: w_forest(i)), ("k", 1.0)))
@@ -168,9 +214,13 @@ def main():
         if flt and not any(f in name for f in flt):
             continue
         lib.reset()
+        gb.reset_anchors()
         random.seed(1)
         fn()
-        v = collect()
+        isb = mode[0] == "bld"
+        v = collect(0.07 if isb else 0.0)
+        if isb:
+            v = bake(v)
         x0, x1, y0, y1, z0, z1 = bbox(v)
         if mode == "man":
             s = 2.4 / (z1 - z0)
@@ -182,12 +232,13 @@ def main():
             if kind == "Muro":
                 sc = (5.6 / (x1 - x0), 3.0 / (y1 - y0), 6.0 / (z1 - z0))
             else:
-                half = max(abs(x0), abs(x1), abs(y0), abs(y1))
+                half = HALF.get(kind) or max(abs(x0), abs(x1), abs(y0), abs(y1))
                 s = NOMINAL[kind] * 0.92 / half
                 sc = (s, s, s)
-        write_vxm(os.path.join(out, name + ".vxm"), v, sc)
+        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS))
         total += len(v) // 3
-        print("ok %-26s %5d triangoli  scala %.2f" % (name, len(v) // 3, sc[0]), flush=True)
+        print("ok %-26s %5d triangoli  scala %.2f  ingombro x %.2f..%.2f y %.2f..%.2f  agganci %d"
+              % (name, len(v) // 3, sc[0], x0, x1, y0, y1, len(gb.ANCHORS)), flush=True)
     print("totale triangoli:", total)
 
 

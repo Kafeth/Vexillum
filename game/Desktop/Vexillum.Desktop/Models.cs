@@ -31,6 +31,8 @@ namespace Vexillum.Desktop
         readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, 2];
         readonly static Mesh[,] _buildings = new Mesh[14, 2];
         readonly static Mesh[] _banner = new Mesh[2];
+        readonly static FxAnchor[][] _anchors = new FxAnchor[14][];
+        readonly static float[] _buildingTop = new float[14];
         readonly static Mesh[] _forest = new Mesh[4];
         readonly static Mesh[] _ore = new Mesh[4];
         static Mesh _farmField, _scaffold, _arrow, _stone;
@@ -43,6 +45,10 @@ namespace Vexillum.Desktop
         }
         public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Math.Clamp(team, 0, 1)]; }
         public static Mesh Banner(int team) { return _banner[Math.Clamp(team, 0, 1)]; }
+        /// <summary>Punti di aggancio delle animazioni di un edificio, in coordinate del modello (vuoto per i modelli procedurali).</summary>
+        public static FxAnchor[] Anchors(BuildingKind k) { return _anchors[(int)k] ?? new FxAnchor[0]; }
+        /// <summary>Altezza del modello di un edificio, in coordinate del modello.</summary>
+        public static float BuildingTop(BuildingKind k) { return _buildingTop[(int)k]; }
         public static Mesh Forest(int i) { return _forest[i & 3]; }
         public static Mesh Ore(int i) { return _ore[i & 3]; }
         public static Mesh FarmField { get { return _farmField; } }
@@ -86,7 +92,7 @@ void main()
 
         // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
 
-        sealed class Vxm { public Vector3[] P, N; public Color[] C; }
+        sealed class Vxm { public Vector3[] P, N; public Color[] C; public FxAnchor[] Anchors = new FxAnchor[0]; }
         static readonly Dictionary<string, Vxm> _vxm = new Dictionary<string, Vxm>();
         static bool _useBlender = Environment.GetEnvironmentVariable("VEXILLUM_PROCEDURAL") != "1";
 
@@ -112,6 +118,19 @@ void main()
                                     v.P[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                                     v.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                                     v.C[i] = new Color((int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte());
+                                }
+                                // Coda facoltativa: punti di aggancio delle animazioni (fumo, bandiere, torce...)
+                                if (st.Length - st.Position >= 8 && r.ReadByte() == (byte)'A' && r.ReadByte() == (byte)'N' && r.ReadByte() == (byte)'C' && r.ReadByte() == (byte)'1')
+                                {
+                                    int na = r.ReadInt32();
+                                    var list = new List<FxAnchor>();
+                                    for (int i = 0; i < na && st.Length - st.Position >= 17; i++)
+                                    {
+                                        var kind = (FxKind)r.ReadByte();
+                                        var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                        list.Add(new FxAnchor { Kind = kind, Pos = pos, Size = r.ReadSingle() });
+                                    }
+                                    v.Anchors = list.ToArray();
                                 }
                             }
                         }
@@ -206,6 +225,15 @@ void main()
                 if (fm != null) { var fb = new MeshBuilder(); Add(fb, fm, Color.White); _forest[i] = fb.Build(); } else _forest[i] = BuildForest(i);
                 if (om != null) { var ob = new MeshBuilder(); Add(ob, om, Color.White); _ore[i] = ob.Build(); } else _ore[i] = BuildOre(i);
             }
+            for (int k = 0; k < 14; k++)
+            {
+                var m = LoadVxm("bld_" + (BuildingKind)k);
+                _anchors[k] = m != null ? m.Anchors : new FxAnchor[0];
+                float top = 6f;
+                if (m != null) { top = 0f; foreach (var p in m.P) top = Math.Max(top, p.Y); }
+                _buildingTop[k] = top;
+            }
+            BuildingFx.Init();
             _farmField = BuildFarmField();
             _scaffold = BuildScaffold();
             var ab = new MeshBuilder(); ab.Box(0, 0, 0, 0.18f, 0.18f, 5.5f, new Color(236, 230, 205, 255)); _arrow = ab.Build();

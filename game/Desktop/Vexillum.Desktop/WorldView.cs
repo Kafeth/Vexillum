@@ -491,6 +491,7 @@ namespace Vexillum.Desktop
             DrawBuildings(match, controls);
             DrawSoldiers(match, session.Alpha, controls);
             DrawProjectiles(match);
+            DrawBuildingGlow(match);
             DrawGroundMarks(match, controls);
             DrawGhost(match);
             if (Gallery) DrawGallery();
@@ -621,6 +622,7 @@ namespace Vexillum.Desktop
 
         void DrawBuildings(SimMatch match, Controls controls)
         {
+            float time = (float)Raylib.GetTime();
             foreach (var b in match.Buildings)
             {
                 if (b.Destroyed || !IsBuildingVisible(b)) continue;
@@ -660,7 +662,11 @@ namespace Vexillum.Desktop
                 }
                 var mesh = Models.Building(b.Kind, b.Team);
                 if (b.Complete || b.BuildTime <= 0f)
-                    Models.Draw(mesh, Place(b.Pos.X, y, b.Pos.Y, yaw, s), tint);
+                {
+                    var place = Place(b.Pos.X, y, b.Pos.Y, yaw, s);
+                    Models.Draw(mesh, place, tint);
+                    BuildingFx.DrawSolid(b.Kind, b.Team, place, s, b.Id, time, tint);
+                }
                 else
                 {
                     // Cantiere: la struttura cresce con l'avanzamento, circondata da un'impalcatura
@@ -671,6 +677,30 @@ namespace Vexillum.Desktop
                 }
                 if (b.Id == controls.SelectedBuilding) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
             }
+        }
+
+        /// <summary>Fiamme, bagliori e fumo degli edifici: dopo tutto l'opaco, senza scrivere la profondità (le parti trasparenti non si tagliano a vicenda).</summary>
+        void DrawBuildingGlow(SimMatch match)
+        {
+            float time = (float)Raylib.GetTime();
+            Rlgl.DrawRenderBatchActive();
+            Rlgl.DisableDepthMask();
+            foreach (var b in match.Buildings)
+            {
+                if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 25f)) continue;
+                bool done = b.Complete || b.BuildTime <= 0f;
+                float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
+                if (!done && hpMul >= 0.5f) continue;
+                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                float s = b.Radius / NominalRadius(b.Kind);
+                var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
+                // nella nebbia di guerra si vede l'edificio ricordato, non quello che succede adesso: niente fumo né fiamme
+                if (fog > 0.5f) continue;
+                BuildingFx.DrawGlow(b.Kind, place, s, b.Radius, b.Id, time, Dim(fog), 1f - hpMul, done);
+            }
+            Rlgl.DrawRenderBatchActive();
+            Rlgl.EnableDepthMask();
         }
 
         void DrawBuildingBars(SimMatch match, Controls controls)
