@@ -15,6 +15,8 @@ namespace Vexillum.Desktop
         /// <summary>Reggimento nemico sotto ispezione (solo informazioni).</summary>
         public ushort Inspected;
         public int PlaceKind = -1;
+        /// <summary>Menu di costruzione aperto col clic destro: punto della finestra (pixel reali) dove compare; null se chiuso.</summary>
+        public Vector2? BuildPopup;
         public bool ShowHelp;
         public Action OpenMenu;
         public bool IsDraggingWorld { get { return _dragging; } }
@@ -39,6 +41,7 @@ namespace Vexillum.Desktop
             SelectedBuilding = 0;
             Inspected = 0;
             PlaceKind = -1;
+            BuildPopup = null;
             _dragging = false;
             _rightDown = false;
             foreach (var g in _groups) g.Clear();
@@ -150,7 +153,7 @@ namespace Vexillum.Desktop
             var match = session.Match;
             if (match == null) return;
             Prune(match);
-            var mouse = Ui.Mouse;
+            var mouse = Ui.ScreenMouse;
             bool overUi = Ui.OverUi(mouse);
             int team = Session.PlayerTeam;
             bool human = Session.Human(match);
@@ -184,6 +187,7 @@ namespace Vexillum.Desktop
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
                 if (PlaceKind >= 0) PlaceKind = -1;
+                else if (BuildPopup != null) BuildPopup = null;
                 else if (ShowHelp) ShowHelp = false;
                 else if (Selected.Count > 0 || SelectedBuilding != 0) { Selected.Clear(); SelectedBuilding = 0; }
                 else OpenMenu?.Invoke();
@@ -223,7 +227,10 @@ namespace Vexillum.Desktop
                 }
             }
 
+            if (PlaceKind >= 0) BuildPopup = null;
             if (PlaceKind >= 0) { Placement(session, view, match, overUi); return; }
+            // Un clic sul mondo fuori dal menu di costruzione lo chiude
+            if (BuildPopup != null && !overUi && (Raylib.IsMouseButtonPressed(MouseButton.Left) || Raylib.IsMouseButtonPressed(MouseButton.Middle))) BuildPopup = null;
             view.GhostKind = -1;
             bool shift = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
 
@@ -331,6 +338,8 @@ namespace Vexillum.Desktop
                     session.Issue(GameCommand.Rally(team, at));
                     session.Notify("Punto di raduno fissato.", true);
                 }
+                // Niente di proprio selezionato: menu di costruzione accanto al puntatore
+                else if (!match.Settings.BattleMode) BuildPopup = mouse;
                 return;
             }
             var target = PickRegiment(match, view, mouse);
@@ -348,7 +357,7 @@ namespace Vexillum.Desktop
             int team = Session.PlayerTeam;
             var kind = (BuildingKind)PlaceKind;
             if (Raylib.IsMouseButtonPressed(MouseButton.Right)) { PlaceKind = -1; view.GhostKind = -1; return; }
-            var pos = view.ToWorld(Ui.Mouse);
+            var pos = view.ToWorld(Ui.ScreenMouse);
             // Estrattori: aggancio al giacimento libero più vicino
             if (kind == BuildingKind.Segheria || kind == BuildingKind.Miniera)
             {
@@ -379,7 +388,7 @@ namespace Vexillum.Desktop
         {
             if (_dragging)
             {
-                var m = Ui.Mouse;
+                var m = Ui.ScreenMouse;
                 if (Vector2.Distance(_dragStart, m) >= 6f)
                 {
                     var rect = new Rectangle(Math.Min(_dragStart.X, m.X), Math.Min(_dragStart.Y, m.Y), Math.Abs(_dragStart.X - m.X), Math.Abs(_dragStart.Y - m.Y));

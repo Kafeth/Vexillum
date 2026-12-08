@@ -819,14 +819,16 @@ namespace Vexillum.Desktop
                     Raylib.DrawPoly(c, 4, 4.8f, 45f, team);
                     continue;
                 }
-                float w = Ui.Measure(tag + " " + num, 12f) + 10f;
-                float top = c.Y - 18f;
-                var rect = new Rectangle(c.X - w * 0.5f, top, w, 16f);
+                // Etichetta del reggimento: segue la dimensione dei caratteri scelta
+                float ts = 12f * Ui.Scale, lh = 4f + ts;
+                float w = Ui.Measure(tag + " " + num, ts) + 10f;
+                float top = c.Y - lh - 2f;
+                var rect = new Rectangle(c.X - w * 0.5f, top, w, lh);
                 Raylib.DrawRectangleRec(rect, new Color(team.R, team.G, team.B, (byte)230));
                 Raylib.DrawRectangleLinesEx(rect, 1f, selected ? Ui.Accent : new Color((byte)0, (byte)0, (byte)0, (byte)200));
-                Ui.LabelCenter(tag + " " + num, c.X, top + 1f, 12f, Color.White);
+                Ui.LabelCenter(tag + " " + num, c.X, top + 1f, ts, Color.White);
                 float f = r.MaxSoldiers > 0 ? (float)r.Alive / r.MaxSoldiers : 0f;
-                Ui.Bar(new Rectangle(rect.X, rect.Y + 17f, rect.Width, 3f), f, f > 0.5f ? new Color(110, 210, 110, 255) : f > 0.25f ? new Color(236, 200, 70, 255) : new Color(230, 90, 70, 255));
+                Ui.Bar(new Rectangle(rect.X, rect.Y + lh + 1f, rect.Width, 3f), f, f > 0.5f ? new Color(110, 210, 110, 255) : f > 0.25f ? new Color(236, 200, 70, 255) : new Color(230, 90, 70, 255));
                 if (r.Mode == RegimentMode.Combattimento)
                 {
                     var cc = new Color(255, 240, 200, 235);

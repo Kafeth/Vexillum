@@ -25,15 +25,34 @@ namespace Vexillum.Desktop
         /// <summary>Riquadri dei pannelli disegnati nel fotogramma precedente e in quello corrente.</summary>
         static List<Rectangle> _prev = new List<Rectangle>(), _cur = new List<Rectangle>();
         public static string Tooltip;
+        /// <summary>Posizione del mouse in coordinate dell'interfaccia (divise per la scala).</summary>
         public static Vector2 Mouse;
+        /// <summary>Posizione del mouse in pixel reali della finestra (per il mondo 3D).</summary>
+        public static Vector2 ScreenMouse;
+        /// <summary>Scala effettiva di caratteri e pannelli in questo fotogramma.</summary>
+        public static float Scale = 1f;
+        /// <summary>La scala scelta non entra nella finestra ed è stata ridotta.</summary>
+        public static bool ScaleLimited;
+        /// <summary>Larghezza e altezza dell'area d'interfaccia (pixel della finestra divisi per la scala).</summary>
+        public static int W, H;
+        /// <summary>Area minima su cui sono disegnati i menu: la scala non la riduce oltre.</summary>
+        const float MinW = 960f, MinH = 680f;
         public static bool LeftPressed, LeftReleased, LeftDown;
         /// <summary>Un pulsante ha già consumato il clic di questo fotogramma.</summary>
         public static bool ClickUsed;
 
-        public static void LoadFont()
+        /// <summary>Dimensione in pixel con cui è rasterizzato il carattere attuale (0 = carattere di riserva di raylib).</summary>
+        static int _fontPx;
+
+        public static void LoadFont() { LoadFont(32); }
+
+        /// <summary>Rasterizza il carattere a <paramref name="px"/> pixel: con l'interfaccia ingrandita si ricarica più grande, così resta nitido.</summary>
+        static void LoadFont(int px)
         {
-            if (_fontLoaded) return;
+            if (_fontLoaded && px == _fontPx) return;
+            if (_fontLoaded && _fontPx > 0) Raylib.UnloadFont(Font);
             _fontLoaded = true;
+            _fontPx = 0;
             string[] candidates =
             {
                 Path.Combine(AppContext.BaseDirectory, "font.ttf"),
@@ -51,7 +70,8 @@ namespace Vexillum.Desktop
                 foreach (int extra in new[] { 0x2212, 0x2026, 0x2192, 0x2190, 0x2013, 0x2014, 0x2022, 0x2605 }) list.Add(extra);
                 var cps = list.ToArray();
                 // Il carattere ▶ e ❚ non esistono in tutti i font: i pulsanti usano solo lettere e simboli latini
-                Font = Raylib.LoadFontEx(path, 32, cps, cps.Length);
+                Font = Raylib.LoadFontEx(path, px, cps, cps.Length);
+                _fontPx = px;
                 Raylib.SetTextureFilter(Font.Texture, TextureFilter.Bilinear);
                 return;
             }
@@ -61,7 +81,16 @@ namespace Vexillum.Desktop
         public static void BeginFrame()
         {
             var t = _prev; _prev = _cur; _cur = t; _cur.Clear();
-            Mouse = Raylib.GetMousePosition();
+            int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
+            float want = Settings.TextScale;
+            float fit = Math.Max(1f, Math.Min(sw / MinW, sh / MinH));
+            Scale = want > 1f ? Math.Min(want, fit) : want;
+            ScaleLimited = Scale < want - 0.001f;
+            W = (int)MathF.Floor(sw / Scale);
+            H = (int)MathF.Floor(sh / Scale);
+            ScreenMouse = Raylib.GetMousePosition();
+            Mouse = ScreenMouse / Scale;
+            if (_fontLoaded && _fontPx > 0) LoadFont(8 * (int)MathF.Round(4f * Math.Max(1f, Scale)));
             LeftPressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
             LeftReleased = Raylib.IsMouseButtonReleased(MouseButton.Left);
             LeftDown = Raylib.IsMouseButtonDown(MouseButton.Left);
@@ -69,9 +98,24 @@ namespace Vexillum.Desktop
             Tooltip = null;
         }
 
-        /// <summary>Il mouse è sopra un pannello (dell'ultimo fotogramma completo).</summary>
-        public static bool OverUi(Vector2 p)
+        /// <summary>Da qui in poi tutto il disegno 2D è ingrandito della scala dell'interfaccia.</summary>
+        public static void BeginScaled()
         {
+            Rlgl.DrawRenderBatchActive();
+            Rlgl.PushMatrix();
+            Rlgl.Scalef(Scale, Scale, 1f);
+        }
+
+        public static void EndScaled()
+        {
+            Rlgl.DrawRenderBatchActive();
+            Rlgl.PopMatrix();
+        }
+
+        /// <summary>Il punto (in pixel reali della finestra) è sopra un pannello dell'ultimo fotogramma completo.</summary>
+        public static bool OverUi(Vector2 screen)
+        {
+            var p = screen / Scale;
             foreach (var r in _prev) if (Contains(r, p)) return true;
             foreach (var r in _cur) if (Contains(r, p)) return true;
             return false;
@@ -175,6 +219,20 @@ namespace Vexillum.Desktop
             Label(label, r.X + 24, r.Y, 14f, Text);
             if (Contains(r, Mouse) && LeftPressed && !ClickUsed) { ClickUsed = true; return !on; }
             return on;
+        }
+
+        /// <summary>Riga "Dimensione caratteri  &lt; 100% &gt;": cambia la scala e la salva subito.</summary>
+        public static void TextScaleSelector(Rectangle r)
+        {
+            const float vw = 56f;
+            float bw = r.Height;
+            Label("Dimensione caratteri", r.X, r.Y + (r.Height - 14f) * 0.5f, 14f, Dim);
+            float vx = r.X + r.Width - bw * 2 - vw;
+            int i = Settings.TextScaleIndex;
+            if (Button(new Rectangle(vx, r.Y, bw, r.Height), "−", i > 0, "Caratteri più piccoli", 16f)) { Settings.TextScaleIndex = i - 1; Settings.Save(); }
+            string v = (Settings.TextScale * 100f).ToString("0") + "%";
+            LabelCenter(v, vx + bw + vw * 0.5f, r.Y + (r.Height - 16f) * 0.5f, 16f, ScaleLimited ? Accent : Text);
+            if (Button(new Rectangle(vx + bw + vw, r.Y, bw, r.Height), "+", i < Settings.TextScales.Length - 1, "Caratteri più grandi", 16f)) { Settings.TextScaleIndex = i + 1; Settings.Save(); }
         }
 
         public static void Bar(Rectangle r, float fraction, Color fill, Color? back = null)

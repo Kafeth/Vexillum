@@ -56,7 +56,7 @@ namespace Vexillum.Desktop
 
         public OnlineResult Draw()
         {
-            int w = Raylib.GetScreenWidth(), h = Raylib.GetScreenHeight();
+            int w = Ui.W, h = Ui.H;
             Raylib.ClearBackground(new Color(14, 16, 22, 255));
             for (int i = 0; i < 8; i++) Raylib.DrawRectangle((int)(w * (0.08f + i * 0.12f)) - 2, 0, 4, h, new Color(24, 28, 38, 255));
             Ui.LabelCenter("MULTIGIOCATORE", w * 0.5f, 40, 40, Ui.Accent);
