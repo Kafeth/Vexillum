@@ -114,6 +114,18 @@ namespace Vexillum.Core
         /// (2000 danni/s di mischia, ×0,5 contro gli edifici) faceva più di un ariete (120 × 0,5 × 8 = 480).
         /// </summary>
         public const float NonSiegeBuildingMul = 0.04f;
+        /// <summary>
+        /// Contro gli edifici non fortificati (fattorie, segherie, miniere, granai, caserme e altri) le unità normali fanno questa frazione:
+        /// l'incursione nelle retrovie ha senso (10 fanti abbattono una segheria in circa un minuto), mentre Municipio, torri, mura e castello
+        /// restano a <see cref="NonSiegeBuildingMul"/> e chiedono l'assedio.
+        /// </summary>
+        public const float NonSiegeSoftBuildingMul = 0.5f;
+
+        /// <summary>Municipio, torri, mura e castello: quasi immuni alle unità normali, servono le armi d'assedio.</summary>
+        public static bool IsFortified(BuildingKind k) { return k == BuildingKind.Municipio || k == BuildingKind.Torre || k == BuildingKind.Muro || k == BuildingKind.Castello; }
+
+        /// <summary>Frazione del danno che un'unità fa a un edificio: 1 per l'assedio, poi secondo che l'edificio sia fortificato o no.</summary>
+        public static float BuildingDamageMul(bool siege, BuildingKind k) { return siege ? 1f : IsFortified(k) ? NonSiegeBuildingMul : NonSiegeSoftBuildingMul; }
         /// <summary>Distanza dal bordo di un edificio oltre la quale un reggimento non lo attacca da solo (m).</summary>
         public const float BuildingEngageDistance = 25f;
 
@@ -332,7 +344,7 @@ namespace Vexillum.Core
         {
             switch (c)
             {
-                case UnitClass.FanteriaLeggera: return k == BuildingKind.Municipio || k == BuildingKind.Caserma;
+                case UnitClass.FanteriaLeggera:
                 case UnitClass.FanteriaPesante:
                 case UnitClass.Picchieri: return k == BuildingKind.Caserma;
                 case UnitClass.Arcieri:
@@ -368,7 +380,7 @@ namespace Vexillum.Core
 
         public static bool IsTrainingBuilding(BuildingKind k)
         {
-            return k == BuildingKind.Municipio || k == BuildingKind.Caserma || k == BuildingKind.TiroConArco || k == BuildingKind.Scuderia
+            return k == BuildingKind.Caserma || k == BuildingKind.TiroConArco || k == BuildingKind.Scuderia
                 || k == BuildingKind.LaboratorioAssedio || k == BuildingKind.Castello;
         }
 

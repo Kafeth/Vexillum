@@ -773,7 +773,7 @@ namespace Vexillum.Desktop
                     float sc = b.Radius * 0.9f;
                     Models.Draw(Models.Scaffold, Place(b.Pos.X, y, b.Pos.Y, 0f, sc, Math.Max(2f, ModelHeight(b.Kind) * g) * 1.2f, sc), tint);
                 }
-                if (b.Id == controls.SelectedBuilding) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
+                if (b.Id == controls.SelectedBuilding || controls.SameBuildings.Contains(b.Id)) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
             }
         }
 

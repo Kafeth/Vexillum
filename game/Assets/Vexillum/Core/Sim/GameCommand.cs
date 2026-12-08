@@ -65,6 +65,8 @@ namespace Vexillum.Core.Sim
         public static GameCommand AutoGroup(int team, bool on) { return new GameCommand { Type = CommandType.AutoGroup, Team = team, Arg = on ? 1 : 0 }; }
         /// <summary>Toglie dalla coda di un edificio le ultime <paramref name="count"/> unità (≤ 0: tutte), poi quella in addestramento, che viene rimborsata.</summary>
         public static GameCommand CancelTrain(int team, ushort building, int count) { return new GameCommand { Type = CommandType.CancelTrain, Team = team, Building = building, Count = count }; }
+        /// <summary>Annulla una sola voce della coda di un edificio: 0 = l'unità in addestramento (rimborsata), k ≥ 1 = la k-esima in coda.</summary>
+        public static GameCommand CancelTrainAt(int team, ushort building, int slot) { return new GameCommand { Type = CommandType.CancelTrain, Team = team, Building = building, Count = 1, Arg = slot + 1 }; }
         /// <summary>Demolisce un proprio edificio (non il Municipio); un cantiere non finito rende il <see cref="GameRules.DemolishRefund"/> del costo.</summary>
         public static GameCommand Demolish(int team, ushort building) { return new GameCommand { Type = CommandType.Demolish, Team = team, Building = building }; }
         /// <summary>Punto di raduno dei reggimenti appena formati; <paramref name="on"/> falso lo toglie.</summary>
@@ -140,7 +142,7 @@ namespace Vexillum.Core.Sim
                     td.AutoGroup = c.Arg != 0;
                     return true;
                 case CommandType.Trade: return TryTrade(c.Team, c.Arg, c.Count);
-                case CommandType.CancelTrain: return TryCancelTrain(c.Team, c.Building, c.Count);
+                case CommandType.CancelTrain: return c.Arg > 0 ? TryCancelTrainAt(c.Team, c.Building, c.Arg - 1) : TryCancelTrain(c.Team, c.Building, c.Count);
                 case CommandType.Demolish: return TryDemolish(c.Team, c.Building);
                 case CommandType.Rally:
                     td.HasRally = c.Arg != 0; td.Rally = c.Pos;
@@ -331,6 +333,25 @@ namespace Vexillum.Core.Sim
                 td.Food += f; td.Wood += w; td.Gold += g; WoodSpent[team, SpentUnits] -= w;
                 b.Training = -1; b.TrainLeft = 0f;
             }
+            return true;
+        }
+
+        /// <summary>Annulla una voce precisa: 0 = l'unità in addestramento (rimborsata), k ≥ 1 = la k-esima in coda (non ancora pagata).</summary>
+        public bool TryCancelTrainAt(int team, ushort building, int slot)
+        {
+            var b = Buildings.Find(x => x.Id == building && x.Team == team && !x.Destroyed);
+            if (b == null) return false;
+            if (slot == 0)
+            {
+                if (b.Training < 0) return false;
+                var td = Teams[team];
+                GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
+                td.Food += f; td.Wood += w; td.Gold += g; WoodSpent[team, SpentUnits] -= w;
+                b.Training = -1; b.TrainLeft = 0f;
+                return true;
+            }
+            if (slot - 1 >= b.TrainQueue.Count) return false;
+            b.TrainQueue.RemoveAt(slot - 1);
             return true;
         }
 

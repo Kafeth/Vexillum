@@ -585,6 +585,14 @@ namespace VexillumTool
             return m;
         }
 
+        /// <summary>Caserma completa della squadra (la crea accanto al Municipio se manca): i fanti non escono più dal Municipio.</summary>
+        static SimBuilding Barracks(SimMatch m, int team = 0)
+        {
+            foreach (var b in m.Buildings) if (b.Team == team && b.Kind == BuildingKind.Caserma && b.Complete && !b.Destroyed) return b;
+            var cp = m.Teams[team].CapitalPos;
+            return m.AddBuildingForTest(team, BuildingKind.Caserma, cp + new Vec2(cp.X < 0f ? -25f : 25f, -45f));
+        }
+
         static void Complete(SimBuilding b) { if (b == null) { Console.WriteLine("FALLITO: edificio non piazzato (Complete)"); return; } b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
 
         static int AliveOf(SimMatch m, int team)
@@ -975,7 +983,8 @@ namespace VexillumTool
                 var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
                 var queue = new Queue<GameCommand>();
                 const int liveN = 6;
-                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, liveN));
+                var home = Barracks(m);
+                queue.Enqueue(GameCommand.Train(0, home.Id, UnitClass.FanteriaLeggera, liveN));
                 var toE = Vec2.NormalizeSafe(m.Teams[1].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
                 // Fuori dal raggio sicuro del Municipio, di lato e un po' indietro rispetto al nemico
                 var outPos = td.CapitalPos + Formation.Right(toE) * 150f - toE * 20f;
@@ -997,7 +1006,7 @@ namespace VexillumTool
                     else if (g == null && m.Regiments.Exists(x => x.Team == 0 && x.Alive >= liveN)) g = m.Regiments.Find(x => x.Team == 0 && x.Alive >= liveN);
                     if (g != null && !moved) { queue.Enqueue(GameCommand.Move(0, new[] { g.Id }, outPos)); moved = true; }
                     if (moved && !arrived && g.Alive > 0 && Vec2.Distance(g.Centroid, outPos) < 20f) arrived = true;
-                    if (site == null) site = m.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma);
+                    if (site == null) site = m.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma && b != home);
                     if (arrived && !built)
                     {
                         for (int k = 0; k < 10 && !built; k++)
@@ -1018,7 +1027,7 @@ namespace VexillumTool
                 var frames = new List<ReplayFrame>(); var events = new List<ReplayEvent>();
                 foreach (var seg in reader.Segments) ReplayReader.DecodeSegment(seg, frames, events);
                 bool hasRaised = events.Exists(e => e.Kind == ReplayEventKind.RegimentRaised && e.Payload[2] == 0);
-                bool hasSite = frames.Count > 0 && frames[frames.Count - 1].Buildings.Exists(b => b.Team == 0 && b.Kind == (byte)BuildingKind.Caserma);
+                bool hasSite = frames.Count > 0 && frames[frames.Count - 1].Buildings.FindAll(b => b.Team == 0 && b.Kind == (byte)BuildingKind.Caserma).Count >= 2;
                 check(!reader.Truncated && reader.ResultJson != null && frames.Count == rec.FramesWritten && frames.Count >= (int)(m.Time / GameRules.ReplaySampleInterval) - 1, "dal vivo: replay completo e rileggibile (" + frames.Count + " istantanee, " + reader.Segments.Count + " segmenti)");
                 check(hasRaised && hasSite, "dal vivo: il replay contiene il reggimento formato e la caserma del giocatore");
             }
@@ -1028,12 +1037,15 @@ namespace VexillumTool
                 var m = Fresh(); var td = m.Teams[0];
                 var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
                 GameRules.UnitCost(st, out float uf, out float uw, out float ug);
-                m.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, 6));
+                var mun = Barracks(m);
+                m.Apply(GameCommand.Train(0, mun.Id, UnitClass.FanteriaLeggera, 6));
                 m.Step();
-                var mun = td.Municipio;
                 float food = td.Food;
                 check(mun.Training >= 0 && mun.TrainQueue.Count == 5, "annulla: un'unità in addestramento e 5 in coda");
                 check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 2)) && mun.TrainQueue.Count == 3 && mun.Training >= 0 && Math.Abs(td.Food - food) < 1e-3f, "annulla: le ultime 2 in coda tolte senza rimborso (non erano pagate)");
+                mun.TrainQueue[0] = UnitClass.FanteriaPesante;
+                check(m.Apply(GameCommand.CancelTrainAt(0, mun.Id, 1)) && mun.TrainQueue.Count == 2 && mun.TrainQueue[0] == UnitClass.FanteriaLeggera && Math.Abs(td.Food - food) < 1e-3f, "annulla: una voce precisa della coda (clic sull'icona)");
+                check(!m.Apply(GameCommand.CancelTrainAt(0, mun.Id, 5)), "annulla: voce inesistente rifiutata");
                 check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)) && mun.TrainQueue.Count == 0 && mun.Training < 0 && Math.Abs(td.Food - food - uf) < 1e-3f, "annulla: tutto, con il rimborso dell'unità in corso (" + (td.Food - food).ToString("F1") + " cibo)");
                 check(!m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)), "annulla: niente da annullare");
                 check(!m.Apply(GameCommand.CancelTrain(1, mun.Id, 0)), "annulla: non si tocca l'edificio avversario");
@@ -1064,7 +1076,7 @@ namespace VexillumTool
                 var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
                 var rally = td.CapitalPos + new Vec2(td.CapitalPos.X < 0f ? 150f : -150f, 60f);
                 check(m.Apply(GameCommand.Rally(0, rally)), "raduno: impostato");
-                m.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, st.RegimentSize));
+                m.Apply(GameCommand.Train(0, Barracks(m).Id, UnitClass.FanteriaLeggera, st.RegimentSize));
                 for (float t0 = 0f; t0 < st.RegimentSize * GameRules.UnitTrainTime(st) + 2f; t0 += 0.1f) m.Step();
                 m.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0));
                 SimRegiment g = null; foreach (var x in m.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && !x.Forming && x.Alive > 0) g = x;
@@ -1192,8 +1204,13 @@ namespace VexillumTool
             // Scala RTS: ogni unità addestrata è un soldato a sé, subito selezionabile; si uniscono col comando Unisci
             int nTrain = 5;
             int singlesBefore = 0; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) singlesBefore++;
-            check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, nTrain)), "addestramento: " + nTrain + " unità in coda al Municipio");
-            check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.FanteriaLeggera, 5)), "addestramento: non si usa l'edificio avversario");
+            check(!a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, 1)), "addestramento: il Municipio non addestra fanti, serve la Caserma");
+            check(GameRules.BuildingDamageMul(false, BuildingKind.Municipio) <= 0.05f && GameRules.BuildingDamageMul(false, BuildingKind.Torre) <= 0.05f && GameRules.BuildingDamageMul(false, BuildingKind.Muro) <= 0.05f
+                && GameRules.BuildingDamageMul(false, BuildingKind.Segheria) >= 0.4f && GameRules.BuildingDamageMul(false, BuildingKind.Fattoria) >= 0.4f && GameRules.BuildingDamageMul(true, BuildingKind.Municipio) == 1f,
+                "incursioni: le unità normali abbattono gli edifici comuni, ma Municipio, torri e mura chiedono l'assedio");
+            Barracks(ctrl);
+            check(a.Apply(GameCommand.Train(0, Barracks(a).Id, UnitClass.FanteriaLeggera, nTrain)), "addestramento: " + nTrain + " unità in coda alla Caserma");
+            check(!a.Apply(GameCommand.Train(1, Barracks(a).Id, UnitClass.FanteriaLeggera, 5)), "addestramento: non si usa l'edificio avversario");
             float need = nTrain * GameRules.UnitTrainTime(st) + 1f;
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
             var singles = new List<SimRegiment>();
@@ -1458,8 +1475,9 @@ namespace VexillumTool
             {
                 Complete(cz);
                 var b2 = Fresh();
+                var first = Barracks(b2);
                 var cz2 = b2.TryPlace(0, BuildingKind.Caserma, new Vec2(b2.Map.StartX[0] + 40f, 40f)); Complete(cz2);
-                b2.Apply(GameCommand.Train(0, b2.Teams[0].Municipio.Id, UnitClass.FanteriaLeggera, 20));
+                b2.Apply(GameCommand.Train(0, first.Id, UnitClass.FanteriaLeggera, 20));
                 b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.FanteriaLeggera, 20));
                 float half = 20f * GameRules.UnitTrainTime(st) + 0.5f;
                 for (float t0 = 0f; t0 < half; t0 += 0.1f) b2.Step();
@@ -1470,13 +1488,14 @@ namespace VexillumTool
             // Autoproduzione per edificio: una unità alla volta, continua, e raggruppamento automatico
             var c = Fresh();
             c.Apply(GameCommand.AutoGroup(0, true));
-            check(c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, (int)UnitClass.FanteriaLeggera)), "autoproduzione: attivata sul Municipio");
+            var cb = Barracks(c);
+            check(c.Apply(GameCommand.AutoProduce(0, cb.Id, (int)UnitClass.FanteriaLeggera)), "autoproduzione: attivata sulla Caserma");
             int regsBefore = c.Regiments.Count;
             int maxQ = 0;
-            for (int i = 0; i < 3000; i++) { c.Step(); maxQ = Math.Max(maxQ, c.Teams[0].Municipio.TrainQueue.Count); }
+            for (int i = 0; i < 3000; i++) { c.Step(); maxQ = Math.Max(maxQ, cb.TrainQueue.Count); }
             int formed = 0; foreach (var x in c.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) formed++;
             check(maxQ == 0 && formed >= 1, "autoproduzione: continua, una alla volta (reggimenti formati " + formed + ")");
-            c.Apply(GameCommand.AutoProduce(0, c.Teams[0].Municipio.Id, -1));
+            c.Apply(GameCommand.AutoProduce(0, cb.Id, -1));
             for (int i = 0; i < 100; i++) c.Step();
             int poolOff = c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera];
             for (int i = 0; i < 600; i++) c.Step();

@@ -487,7 +487,7 @@ namespace Vexillum.Desktop
                 Rectangle r = new Rectangle(x0, top, pw, pass == 0 ? 400 : needed);
                 if (pass == 1) Ui.Panel(r);
                 float y = r.Y + 6;
-                if (b != null) y = BuildingPanel(session, match, b, r, y);
+                if (b != null) { _sameKind = controls.SelectedSameKind(match); y = BuildingPanel(session, match, b, r, y); }
                 else if (own.Length > 0) y = RegimentPanel(session, controls, match, own, r, y);
                 else if (ws.Length > 0) y = WorkerPanel(session, controls, match, ws, r, y);
                 else y = EnemyPanel(match, enemy, r, y);
@@ -641,7 +641,8 @@ namespace Vexillum.Desktop
             string state = !b.Complete ? " · cantiere " + Pct(b.BuildTime > 0 ? 1f - b.BuildLeft / b.BuildTime : 1f) : "";
             bool friendly = Session.Friendly(match, b.Team);
             string whose = own ? "" : friendly ? " (alleato)" : " (nemico)";
-            Lbl(Fit(Ui.Cap(GameRules.BuildingName(b.Kind)) + whose + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : friendly ? Ui.Good : Ui.Bad); y += 23;
+            string many = _sameKind.Count > 1 ? " ×" + _sameKind.Count + " (l'addestramento si distribuisce)" : "";
+            Lbl(Fit(Ui.Cap(GameRules.BuildingName(b.Kind)) + many + whose + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : friendly ? Ui.Good : Ui.Bad); y += 23;
             string hp = "Punti vita " + b.Hp.ToString("0") + " / " + b.MaxHp.ToString("0");
             if (b.Kind == BuildingKind.Fattoria) hp += b.Granary != null ? " · servita" : " · senza granaio";
             if (b.Team == Session.PlayerTeam && (!b.Complete || match.WorkersAssigned(b) > 0)) hp += " · lavoratori " + match.WorkersAt(b) + (match.WorkersAssigned(b) > match.WorkersAt(b) ? " (+" + (match.WorkersAssigned(b) - match.WorkersAt(b)) + " in arrivo)" : "");
@@ -659,18 +660,8 @@ namespace Vexillum.Desktop
                 Lbl(Fit("Nessun lavoratore: il cantiere è fermo. Seleziona lavoratori e clic destro qui.", box.Width - 20, 12), box.X + 10, y, 12, Ui.Bad);
                 y += 18;
             }
-            if (b.Kind == BuildingKind.Municipio && td.WorkerQueue > 0)
-            {
-                Lbl(Fit("Lavoratori in addestramento: " + td.WorkerQueue + " · prossimo tra " + td.WorkerLeft.ToString("0") + " s", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
-                y += 18;
-            }
-
-            if (b.Complete && SimMatch.IsProducer(b))
-            {
-                string cur = b.Training >= 0 ? td.Civ.UnitName((UnitClass)b.Training) + " " + b.TrainLeft.ToString("0") + " s" : "nessuna";
-                Lbl(Fit("Addestra: " + cur + " · in coda " + b.TrainQueue.Count, box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
-                y += 18;
-            }
+            if (b.Kind == BuildingKind.Municipio && td.WorkerQueue > 0) y = WorkerQueueRow(session, td, box, y);
+            if (b.Complete && SimMatch.IsProducer(b)) y = TrainQueueRow(session, match, td, b, box, y);
             if (b.Kind == BuildingKind.Fabbro && b.Complete && td.ResearchLine >= 0)
             {
                 Lbl(Fit("Ricerca: " + Ui.Cap(GameRules.UpgradeName(td.ResearchLine)) + " " + (td.Upgrade[td.ResearchLine] + 1) + " · " + Pct(1f - td.ResearchLeft / Math.Max(1f, td.ResearchTotal)), box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
@@ -735,14 +726,90 @@ namespace Vexillum.Desktop
             return y;
         }
 
+        const float QS = 36f;
+        List<SimBuilding> _sameKind = new List<SimBuilding>();
+
+        /// <summary>Icona della coda: barra di avanzamento sotto (frac ≥ 0), clic sinistro per annullarla.</summary>
+        bool QueueIcon(Rectangle r, string glyph, string tip, float frac, string badge)
+        {
+            if (_dry) return false;
+            bool hit = Ui.Icon(r, glyph, true, tip, null, frac >= 0f, badge);
+            if (frac >= 0f)
+            {
+                Raylib.DrawRectangle((int)r.X + 2, (int)(r.Y + r.Height - 5), (int)(r.Width - 4), 3, new Color(30, 30, 36, 255));
+                Raylib.DrawRectangle((int)r.X + 2, (int)(r.Y + r.Height - 5), (int)((r.Width - 4) * Math.Clamp(frac, 0f, 1f)), 3, Ui.Good);
+            }
+            return hit;
+        }
+
+        /// <summary>Coda di produzione dell'edificio: la prima icona è l'unità in addestramento con l'avanzamento, poi quelle in coda. Clic: annulla quella voce.</summary>
+        float TrainQueueRow(Session session, SimMatch match, SimTeam td, SimBuilding b, Rectangle box, float y)
+        {
+            int total = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
+            if (total == 0)
+            {
+                string idle = b.AutoClass >= 0 ? "Coda vuota · autoproduzione: " + td.Civ.UnitName((UnitClass)b.AutoClass) + " (aspetta le risorse)" : "Coda vuota: scegli un'unità nel pannello comandi";
+                Lbl(Fit(idle, box.Width - 20, 12), box.X + 10, y, 12, Ui.Dim);
+                return y + 18;
+            }
+            string head = "In produzione";
+            if (b.Training >= 0) head += ": " + td.Civ.UnitName((UnitClass)b.Training) + " " + b.TrainLeft.ToString("0") + " s";
+            if (b.TrainQueue.Count > 0) head += " · in coda " + b.TrainQueue.Count;
+            if (b.AutoClass >= 0) head += " · auto";
+            Lbl(Fit(head + " · clic: annulla", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+            y += 16;
+            int fit = Math.Max(2, (int)((box.Width - 16) / (QS + 3f)));
+            int shown = Math.Min(total, fit);
+            for (int k = 0; k < shown; k++)
+            {
+                var r = new Rectangle(box.X + 8 + k * (QS + 3f), y, QS, QS);
+                bool training = b.Training >= 0 && k == 0;
+                int qi = b.Training >= 0 ? k - 1 : k;
+                var cls = training ? (UnitClass)b.Training : b.TrainQueue[qi];
+                bool last = k == shown - 1 && total > shown;
+                string badge = last ? "+" + (total - shown + 1) : null;
+                float frac = -1f;
+                if (training)
+                {
+                    float full = GameRules.UnitTrainTime(td.Civ.Stats(cls)) * match.TrainTimeMul(b.Team, cls);
+                    frac = full > 0f ? 1f - b.TrainLeft / full : 1f;
+                }
+                string tip = td.Civ.UnitName(cls) + (training ? " · in addestramento, " + b.TrainLeft.ToString("0") + " s\nClic: annulla (rimborso completo)" : " · in coda (" + (qi + 1) + "ª)\nClic: toglila dalla coda");
+                if (QueueIcon(r, "@unit:" + cls, tip, frac, badge))
+                    session.Issue(GameCommand.CancelTrainAt(Session.PlayerTeam, b.Id, training ? 0 : qi + 1));
+            }
+            return y + QS + 6f;
+        }
+
+        /// <summary>Coda dei lavoratori al Municipio: il primo con l'avanzamento; clic su un'icona toglie un lavoratore dalla coda.</summary>
+        float WorkerQueueRow(Session session, SimTeam td, Rectangle box, float y)
+        {
+            Lbl(Fit("Lavoratori in addestramento: " + td.WorkerQueue + " · prossimo tra " + td.WorkerLeft.ToString("0") + " s · clic per annullarne uno", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+            y += 16;
+            int fit = Math.Max(2, (int)((box.Width - 16) / (QS + 3f)));
+            int shown = Math.Min(td.WorkerQueue, fit);
+            for (int k = 0; k < shown; k++)
+            {
+                var r = new Rectangle(box.X + 8 + k * (QS + 3f), y, QS, QS);
+                float frac = k == 0 ? 1f - td.WorkerLeft / Math.Max(0.01f, GameRules.WorkerTrainTime) : -1f;
+                string badge = k == shown - 1 && td.WorkerQueue > shown ? "+" + (td.WorkerQueue - shown + 1) : null;
+                if (QueueIcon(r, "@worker", "Lavoratore" + (k == 0 ? " · " + td.WorkerLeft.ToString("0") + " s" : " in coda") + "\nClic: togline uno dalla coda (rimborso del cibo)", frac, badge))
+                    session.Issue(GameCommand.TrainWorker(Session.PlayerTeam, -1));
+            }
+            return y + QS + 6f;
+        }
+
         float TrainSection(Session session, SimMatch match, SimBuilding b, Rectangle box, float y)
         {
             var td = match.Teams[b.Team];
             int shown = 0;
-            for (int c = 0; c < UnitClasses.Count; c++)
+            // Prima le unità del tier più basso: la prima casella (Q) è sempre quella addestrabile da subito (alla Caserma i fanti)
+            var order = new List<int>();
+            for (int c = 0; c < UnitClasses.Count; c++) if (GameRules.CanTrain(b.Kind, (UnitClass)c)) order.Add(c);
+            order.Sort((x, y) => { int t = td.Civ.Stats((UnitClass)x).Tier.CompareTo(td.Civ.Stats((UnitClass)y).Tier); return t != 0 ? t : x.CompareTo(y); });
+            foreach (int c in order)
             {
                 var cls = (UnitClass)c;
-                if (!GameRules.CanTrain(b.Kind, cls)) continue;
                 var st = td.Civ.Stats(cls);
                 GameRules.UnitCost(st, out float f, out float wd, out float g);
                 bool locked = st.Tier > td.Tier;
@@ -751,7 +818,24 @@ namespace Vexillum.Desktop
                 if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c))
                 {
                     int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? 5 : 1;
-                    session.Issue(GameCommand.Train(Session.PlayerTeam, b.Id, cls, n));
+                    if (_sameKind.Count > 1)
+                    {
+                        // Più edifici selezionati: una unità alla volta a quello con la coda più corta (contando quelle appena date)
+                        var extra = new Dictionary<SimBuilding, int>();
+                        for (int u = 0; u < n; u++)
+                        {
+                            SimBuilding best = b; int bl = int.MaxValue;
+                            foreach (var o in _sameKind)
+                            {
+                                if (o.Kind != b.Kind || !o.Complete || o.Destroyed) continue;
+                                int l = o.TrainQueue.Count + (o.Training >= 0 ? 1 : 0) + (extra.TryGetValue(o, out int e) ? e : 0);
+                                if (l < bl) { bl = l; best = o; }
+                            }
+                            extra[best] = (extra.TryGetValue(best, out int e2) ? e2 : 0) + 1;
+                            session.Issue(GameCommand.Train(Session.PlayerTeam, best.Id, cls, 1));
+                        }
+                    }
+                    else session.Issue(GameCommand.Train(Session.PlayerTeam, b.Id, cls, n));
                 }
                 shown++;
             }
@@ -769,7 +853,8 @@ namespace Vexillum.Desktop
                     if (c < 0) { next = -1; break; }
                     if (GameRules.CanTrain(b.Kind, (UnitClass)c) && td.Civ.Stats((UnitClass)c).Tier <= td.Tier) { next = c; break; }
                 }
-                session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, b.Id, next));
+                if (_sameKind.Count > 1) { foreach (var o in _sameKind) if (o.Kind == b.Kind) session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, o.Id, next)); }
+                else session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, b.Id, next));
             }
             return y;
         }
@@ -886,9 +971,35 @@ namespace Vexillum.Desktop
             if (view.FogActive) Raylib.DrawTexturePro(view.FogTexture, new Rectangle(0, 0, view.FogTexture.Width, view.FogTexture.Height), r, Vector2.Zero, 0f, Color.White);
             float half = match.Map.Half, s = size / match.Map.Size;
             Vector2 M(Vec2 p) { return new Vector2(r.X + (p.X + half) * s, r.Y + (p.Y + half) * s); }
+            // Giacimenti: sempre segnati (la loro posizione è nota dall'inizio), legno = triangolo verde, oro = rombo giallo,
+            // bordo scuro perché si vedano su ogni terreno; se c'è sopra un estrattore visibile, anello del colore della squadra
+            var deps = match.Map.Deposits;
+            float ds = Math.Clamp(size / 55f, 3f, 4.5f);
+            for (int i = 0; i < deps.Length; i++)
+            {
+                var d = deps[i];
+                var p = M(new Vec2(d.X, d.Z));
+                var owner = match.DepositOwner[i];
+                if (owner != null && !owner.Destroyed && view.IsBuildingVisible(owner))
+                    Raylib.DrawCircleV(p, ds + 2.6f, Session.ColorOf(owner.Team));
+                if (d.Kind == DepositKind.Legno)
+                {
+                    Raylib.DrawTriangle(new Vector2(p.X, p.Y - ds - 1.5f), new Vector2(p.X - ds - 1.5f, p.Y + ds + 1f), new Vector2(p.X + ds + 1.5f, p.Y + ds + 1f), new Color(10, 20, 10, 255));
+                    Raylib.DrawTriangle(new Vector2(p.X, p.Y - ds), new Vector2(p.X - ds, p.Y + ds * 0.8f), new Vector2(p.X + ds, p.Y + ds * 0.8f), new Color(70, 200, 80, 255));
+                }
+                else
+                {
+                    float o = ds + 1.5f;
+                    Raylib.DrawTriangle(new Vector2(p.X, p.Y - o), new Vector2(p.X - o, p.Y), new Vector2(p.X + o, p.Y), new Color(40, 30, 0, 255));
+                    Raylib.DrawTriangle(new Vector2(p.X - o, p.Y), new Vector2(p.X, p.Y + o), new Vector2(p.X + o, p.Y), new Color(40, 30, 0, 255));
+                    Raylib.DrawTriangle(new Vector2(p.X, p.Y - ds), new Vector2(p.X - ds, p.Y), new Vector2(p.X + ds, p.Y), new Color(255, 210, 40, 255));
+                    Raylib.DrawTriangle(new Vector2(p.X - ds, p.Y), new Vector2(p.X, p.Y + ds), new Vector2(p.X + ds, p.Y), new Color(255, 210, 40, 255));
+                }
+            }
             foreach (var b in match.Buildings)
             {
                 if (b.Destroyed || !view.IsBuildingVisible(b)) continue;
+                if (b.Deposit >= 0) continue; // segheria o miniera: è l'anello attorno al giacimento
                 var p = M(b.Pos);
                 float d = b.Kind == BuildingKind.Municipio ? 5f : b.Kind == BuildingKind.Castello ? 4f : 2.2f;
                 Raylib.DrawRectangleRec(new Rectangle(p.X - d, p.Y - d, d * 2, d * 2), Session.ColorOf(b.Team));
