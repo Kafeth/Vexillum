@@ -206,6 +206,33 @@ def roof(c, w, l, h, cols, over=0.3, rows=6, ridge=TIMBER, along="y"):
     for sy in (1, -1):
         for side in (1, -1):
             box((c[0] + side * hw / 2, c[1] + sy * (l / 2 + over + 0.04), c[2] + h / 2 + 0.05), (sl, 0.07, 0.14), ridge, 0, rot=(0, side * th, 0))
+    roof_wood(c, l, h, hw, th, sl, over, ridge)
+
+
+def roof_wood(c, l, h, hw, th, sl, over, wood):
+    """Dettagli in legno del tetto: listelli coprigiunto lungo le falde, tavola di gronda, teste delle travi
+    sotto la gronda e corna incrociate sopra i timpani."""
+    L = l + 2 * over
+    dark = shade(wood, 0.82)
+    n = max(2, int(round(L / 1.25)))
+    for side in (1, -1):
+        nx, nz = side * math.sin(th), math.cos(th)
+        # listelli che scendono lungo la falda, sopra le tegole
+        for i in range(n):
+            y = c[1] - L / 2 + (i + 0.5) * L / n
+            box((c[0] + side * hw / 2 + nx * 0.25, y, c[2] + h / 2 + nz * 0.25), (sl * 0.98, 0.09, 0.07), dark, 0, rot=(0, side * th, 0))
+        # tavola di gronda
+        box((c[0] + side * (hw + 0.02), c[1], c[2] + 0.06), (0.07, L + 0.04, 0.2), wood, 0, rot=(0, side * th, 0))
+        # teste delle travi che sporgono sotto la gronda
+        m = max(3, int(round(L / 0.6)))
+        for i in range(m):
+            y = c[1] - L / 2 + (i + 0.5) * L / m
+            box((c[0] + side * (hw - 0.12), y, c[2] - 0.08), (0.42, 0.11, 0.11), dark, 0, rot=(0, side * th, 0))
+    # corna incrociate in cima ai due timpani
+    for sy in (1, -1):
+        y = c[1] + sy * (L / 2 + 0.06)
+        for side in (1, -1):
+            box((c[0] - side * 0.16, y, c[2] + h + 0.2), (0.75, 0.08, 0.1), wood, 0, rot=(0, side * th, 0))
 
 
 def chimney(x, y, z0, h, col=STONE, dark=False, w=0.5):

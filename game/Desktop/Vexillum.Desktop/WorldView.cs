@@ -500,6 +500,7 @@ namespace Vexillum.Desktop
             UpdateFog();
             EnsureCamera();
             Raylib.ClearBackground(new Color(22, 26, 36, 255));
+            CollectLights(match);
 
             Rlgl.SetClipPlanes(6.0, 4000.0);
             Raylib.BeginMode3D(_cam);
@@ -767,6 +768,73 @@ namespace Vexillum.Desktop
                 }
                 if (b.Id == controls.SelectedBuilding) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
             }
+        }
+
+        // ───── Luci dinamiche ─────
+
+        readonly List<(float d2, Vector4 pos, Vector4 col)> _lightCand = new List<(float, Vector4, Vector4)>();
+        readonly Vector4[] _lightPosBuf = new Vector4[Models.MaxLights], _lightColBuf = new Vector4[Models.MaxLights];
+
+        /// <summary>
+        /// Raccoglie le luci del fotogramma (torce, fucine, edifici in fiamme) e le passa allo shader dei modelli:
+        /// illuminano terreno, edifici e soldati vicini con un tremolio caldo. Si tengono le più vicine al centro della vista.
+        /// </summary>
+        void CollectLights(SimMatch match)
+        {
+            _lightCand.Clear();
+            if (Settings.BuildingEffects)
+            {
+                float time = (float)Raylib.GetTime();
+                foreach (var b in match.Buildings)
+                {
+                    if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                    if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 30f)) continue;
+                    float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                    if (fog > 0.5f) continue;
+                    bool done = b.Complete || b.BuildTime <= 0f;
+                    float s = b.Radius / NominalRadius(b.Kind);
+                    var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
+                    if (done)
+                    {
+                        var anchors = Models.Anchors(b.Kind);
+                        for (int i = 0; i < anchors.Length; i++)
+                        {
+                            var a = anchors[i];
+                            if (a.Kind != FxKind.Torch && a.Kind != FxKind.Forge) continue;
+                            var wp = Vector3.Transform(a.Pos, place);
+                            float t = time * 1.3f + b.Id * 0.37f + i * 1.7f;
+                            float flick = 0.82f + 0.1f * MathF.Sin(t * 13f) + 0.08f * MathF.Sin(t * 29f + 1.3f);
+                            if (a.Kind == FxKind.Torch)
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.4f, 0), Math.Clamp(a.Size * s * 5f, 4f, 12f), new Vector3(1.0f, 0.56f, 0.22f) * (0.85f * flick));
+                            else
+                            {
+                                float pulse = 0.75f + 0.25f * MathF.Sin(time * 3.1f + b.Id) * MathF.Sin(time * 1.7f + i);
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.5f, 0), Math.Clamp(a.Size * s * 7f, 6f, 16f), new Vector3(1.2f, 0.52f, 0.16f) * (pulse * flick));
+                            }
+                        }
+                    }
+                    float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
+                    if (hpMul < 0.5f)
+                    {
+                        // incendio: una luce forte e tremolante sopra l'edificio
+                        float k = Math.Clamp((0.5f - hpMul) * 2f, 0f, 1f);
+                        float t = time * 1.6f + b.Id;
+                        float flick = 0.8f + 0.12f * MathF.Sin(t * 11f) + 0.08f * MathF.Sin(t * 23f + 0.7f);
+                        var top = Vector3.Transform(new Vector3(0, Models.BuildingTop(b.Kind) * 0.55f, 0), place);
+                        AddLight(top, b.Radius * (1.4f + 0.8f * k), new Vector3(1.3f, 0.5f, 0.15f) * ((0.6f + 0.6f * k) * flick));
+                    }
+                }
+                _lightCand.Sort((x, y) => x.d2.CompareTo(y.d2));
+            }
+            int n = Math.Min(_lightCand.Count, Models.MaxLights);
+            for (int i = 0; i < n; i++) { _lightPosBuf[i] = _lightCand[i].pos; _lightColBuf[i] = _lightCand[i].col; }
+            Models.SetLights(_lightPosBuf, _lightColBuf, n);
+        }
+
+        void AddLight(Vector3 p, float radius, Vector3 col)
+        {
+            float dx = p.X - Center.X, dz = p.Z - Center.Y;
+            _lightCand.Add((dx * dx + dz * dz, new Vector4(p, radius), new Vector4(col, 1f)));
         }
 
         /// <summary>Fiamme, bagliori e fumo degli edifici: dopo tutto l'opaco, senza scrivere la profondità (le parti trasparenti non si tagliano a vicenda).</summary>

@@ -81,6 +81,9 @@ in vec4 fragColor;
 in vec3 fragPos;
 uniform vec4 colDiffuse;
 uniform vec3 sunDir;
+uniform vec4 lightPos[24];
+uniform vec4 lightCol[24];
+uniform int lightCount;
 out vec4 finalColor;
 void main()
 {
@@ -88,9 +91,41 @@ void main()
     float d = max(dot(n, -sunDir), 0.0);
     float sky = 0.5 + 0.5*n.y;
     float light = 0.42 + 0.30*sky + 0.62*d;
-    vec3 c = fragColor.rgb*colDiffuse.rgb*light;
+    vec3 base = fragColor.rgb*colDiffuse.rgb;
+    vec3 c = base*light;
+    // luci dinamiche: torce, fucine e incendi (WorldView.CollectLights)
+    vec3 add = vec3(0.0);
+    for (int i = 0; i < lightCount; i++)
+    {
+        vec3 l = lightPos[i].xyz - fragPos;
+        float dist = length(l);
+        float att = clamp(1.0 - dist/lightPos[i].w, 0.0, 1.0);
+        att *= att;
+        float lam = 0.35 + 0.65*max(dot(n, l/max(dist, 0.001)), 0.0);
+        add += lightCol[i].rgb*att*lam;
+    }
+    c += base*add + add*0.08;
     finalColor = vec4(c, fragColor.a*colDiffuse.a);
 }";
+
+        public const int MaxLights = 24;
+        static int _lightPosLoc = -1, _lightColLoc = -1, _lightCountLoc = -1;
+        static readonly Vector4[] _lightPos = new Vector4[MaxLights], _lightCol = new Vector4[MaxLights];
+
+        /// <summary>Carica le luci dinamiche del fotogramma nello shader (al massimo MaxLights): posizione e raggio, colore per intensità.</summary>
+        public static void SetLights(Vector4[] pos, Vector4[] col, int count)
+        {
+            if (!Lit || _lightCountLoc < 0) return;
+            count = Math.Clamp(count, 0, MaxLights);
+            Array.Copy(pos, _lightPos, count);
+            Array.Copy(col, _lightCol, count);
+            if (count > 0)
+            {
+                Raylib.SetShaderValueV(Material.Shader, _lightPosLoc, _lightPos, ShaderUniformDataType.Vec4, count);
+                Raylib.SetShaderValueV(Material.Shader, _lightColLoc, _lightCol, ShaderUniformDataType.Vec4, count);
+            }
+            Raylib.SetShaderValue(Material.Shader, _lightCountLoc, count, ShaderUniformDataType.Int);
+        }
 
         // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
 
@@ -207,6 +242,10 @@ void main()
                     _sunLoc = Raylib.GetShaderLocation(shader, "sunDir");
                     var sun = Vector3.Normalize(new Vector3(-0.45f, -0.80f, -0.40f));
                     Raylib.SetShaderValue(shader, _sunLoc, sun, ShaderUniformDataType.Vec3);
+                    _lightPosLoc = Raylib.GetShaderLocation(shader, "lightPos");
+                    _lightColLoc = Raylib.GetShaderLocation(shader, "lightCol");
+                    _lightCountLoc = Raylib.GetShaderLocation(shader, "lightCount");
+                    Raylib.SetShaderValue(shader, _lightCountLoc, 0, ShaderUniformDataType.Int);
                     Lit = true;
                 }
             }

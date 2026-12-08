@@ -39,6 +39,10 @@ NOMINAL = {  # raggio nominale degli edifici nel gioco (WorldView.NominalRadius)
 }
 
 
+# Occlusione ambientale a raggi (bake_ao) al posto della vecchia sfumatura per altezza (bake). VXM_AO=0 per il vecchio modo.
+AO = os.environ.get("VXM_AO", "1") != "0"
+
+
 def srgb(c):
     return 12.92 * c if c <= 0.0031308 else 1.055 * (c ** (1 / 2.4)) - 0.055
 
@@ -115,6 +119,66 @@ def bake(verts, ao_height=0.9):
         if n[2] < -0.5:
             k *= 0.8
         out.append((p, n, jit(c, k)))
+    return out
+
+
+def _hemisphere(n_rays, seed=3):
+    """Direzioni fisse con distribuzione coseno sull'emisfero +Z (spirale di Fibonacci, niente rumore)."""
+    out = []
+    ga = math.pi * (3 - math.sqrt(5))
+    for i in range(n_rays):
+        r = math.sqrt((i + 0.5) / n_rays)
+        a = i * ga + seed
+        out.append(Vector((r * math.cos(a), r * math.sin(a), math.sqrt(max(0.0, 1 - r * r)))))
+    return out
+
+
+def bake_ao(verts, rays=28, dist=2.2, strength=0.75, ground=True):
+    """Occlusione ambientale vera, cotta nei colori dei vertici: per ogni vertice di ogni triangolo si lanciano
+    raggi sull'emisfero della normale contro tutta la scena (e contro il terreno sotto il modello).
+    Cornicioni, gronde, rientranze, angoli tra muro e tetto e piedi dei muri si scuriscono; le parti esposte no.
+    Coordinate Blender, prima della scala. dist: lunghezza dei raggi in unità Blender (gli edifici sono larghi ~6)."""
+    from mathutils.bvhtree import BVHTree
+    pts = [Vector(v[0]) for v in verts]
+    tris = [(i, i + 1, i + 2) for i in range(0, len(verts), 3)]
+    tree = BVHTree.FromPolygons(pts, tris, all_triangles=True, epsilon=0.0)
+    z0 = min(p.z for p in pts)
+    dirs = _hemisphere(rays)
+    cache = {}
+    out = []
+    for t in range(0, len(verts), 3):
+        a, b, c = pts[t], pts[t + 1], pts[t + 2]
+        cen = (a + b + c) / 3
+        fn = (b - a).cross(c - a)
+        if fn.length < 1e-12:
+            for k in range(3):
+                out.append(verts[t + k])
+            continue
+        fn.normalize()
+        # base ortonormale attorno alla normale della faccia
+        up = Vector((0, 0, 1)) if abs(fn.z) < 0.9 else Vector((1, 0, 0))
+        tx = up.cross(fn).normalized()
+        ty = fn.cross(tx)
+        for k in range(3):
+            p0 = pts[t + k]
+            key = (round(p0.x, 3), round(p0.y, 3), round(p0.z, 3), round(fn.x, 2), round(fn.y, 2), round(fn.z, 2))
+            occ = cache.get(key)
+            if occ is None:
+                o = p0.lerp(cen, 0.12) + fn * 0.01
+                hit = 0.0
+                for d in dirs:
+                    w = tx * d.x + ty * d.y + fn * d.z
+                    loc, _, _, h = tree.ray_cast(o, w, dist)
+                    if loc is not None:
+                        hit += 1.0 - 0.5 * (h / dist)  # gli ostacoli vicini pesano di più
+                    elif ground and w.z < -0.05 and (o.z - z0) / -w.z < dist:
+                        hit += 0.7  # il terreno attorno all'edificio
+                occ = hit / len(dirs)
+                cache[key] = occ
+            # sulle facce rivolte in alto (lastricati, falde) l'ombra è più leggera: le fughe non diventano nere
+            k_ = 1.0 - strength * occ * (0.55 if fn.z > 0.7 else 1.0)
+            p, n, col = verts[t + k]
+            out.append((p, n, jit(col, k_)))
     return out
 
 
@@ -219,7 +283,11 @@ def main():
         fn()
         isb = mode[0] == "bld"
         v = collect(0.07 if isb else 0.0)
-        if isb:
+        if AO:
+            # raggi lunghi circa un terzo del modello (al massimo 2,2): un soldato non si ombreggia come un castello
+            x0, x1, y0, y1, z0, z1 = bbox(v)
+            v = bake_ao(v, dist=min(2.2, 0.35 * max(x1 - x0, y1 - y0, z1 - z0)))
+        elif isb:
             v = bake(v)
         x0, x1, y0, y1, z0, z1 = bbox(v)
         if mode == "man":
