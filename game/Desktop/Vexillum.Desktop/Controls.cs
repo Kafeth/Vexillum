@@ -217,6 +217,9 @@ namespace Vexillum.Desktop
 
         // ───────────── Aggiornamento ─────────────
 
+        /// <summary>Esc nel pannello comandi: torna dal sottomenu alla pagina principale (vero se c'era un sottomenu).</summary>
+        public Func<bool> CardBack;
+
         public void Update(Session session, WorldView view, float frameSeconds)
         {
             var match = session.Match;
@@ -283,6 +286,7 @@ namespace Vexillum.Desktop
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
                 if (PlaceKind >= 0) PlaceKind = -1;
+                else if (CardBack != null && CardBack()) { }
                 else if (BuildPopup != null) BuildPopup = null;
                 else if (ShowHelp) ShowHelp = false;
                 else if (Selected.Count > 0 || SelectedBuilding != 0 || SelectedWorkers.Count > 0) ClearSelection();
@@ -488,9 +492,9 @@ namespace Vexillum.Desktop
             var at = view.ToWorld(mouse);
             if (ws.Length > 0)
             {
-                // Lavoratori: clic destro su un proprio edificio da finire o da riparare = ci lavorano; altrove = vanno lì
+                // Lavoratori: clic destro su un proprio edificio da finire o da riparare, o su una segheria o miniera (raccolta) = ci lavorano; altrove = vanno lì
                 var tb = PickBuilding(match, view, mouse);
-                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f))
+                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f || SimMatch.IsGatherSite(tb)))
                 {
                     session.Issue(GameCommand.WorkerBuild(team, ws, tb.Id));
                     Mark(tb.Pos, false);

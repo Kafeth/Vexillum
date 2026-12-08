@@ -149,8 +149,8 @@ namespace Vexillum.Desktop
             Ui.LabelCenter("VEXILLUM", w * 0.5f, 28, 54, Ui.Accent);
             Ui.LabelCenter("Strategia in tempo reale nel Medioevo", w * 0.5f, 92, 17, Ui.Dim);
 
-            float pw = 440, x0 = w * 0.5f - pw - 20, y0 = 140;
-            var left = new Rectangle(x0, y0, pw, 470);
+            float pw = 440, x0 = w * 0.5f - pw - 20, y0 = 124;
+            var left = new Rectangle(x0, y0, pw, 432);
             Raylib.DrawRectangleRec(left, Ui.PanelBg); Raylib.DrawRectangleLinesEx(left, 1f, Ui.PanelEdge);
             float cx = left.X + 24, cw = left.Width - 48;
             float y = left.Y + 18;
@@ -181,7 +181,7 @@ namespace Vexillum.Desktop
             Config.RecordReplay = Ui.Toggle(new Rectangle(cx + 230, y + 4, 200, 22), "Registra il replay", Config.RecordReplay);
 
             // Descrizioni
-            var right = new Rectangle(w * 0.5f + 20, y0, pw, 470);
+            var right = new Rectangle(w * 0.5f + 20, y0, pw, 432);
             Raylib.DrawRectangleRec(right, Ui.PanelBg); Raylib.DrawRectangleLinesEx(right, 1f, Ui.PanelEdge);
             if (Config.PerSide > 1) TeamTable(right);
             else
@@ -198,7 +198,7 @@ namespace Vexillum.Desktop
             Wrapped(map.Description, right.X + 20, ry, right.Width - 40, 14, Ui.Text);
             }
 
-            float by = left.Y + left.Height + 16;
+            float by = left.Y + left.Height + 12;
             float bx = w * 0.5f - 460;
             if (OptionsMenu.MenuDefaultsChanged) { Config.EnemyLevel = _levels[Math.Clamp(Settings.LastAi, 0, 2)]; OptionsMenu.MenuDefaultsChanged = false; }
             if (Ui.Button(new Rectangle(bx, by, 150, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; Config.Tutorial = false; SyncSlots(); Remember(); result = MenuResult.Play; }

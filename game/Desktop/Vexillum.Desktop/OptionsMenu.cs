@@ -194,10 +194,11 @@ namespace Vexillum.Desktop
                     var a = actions[_rebinding];
                     if (key != KeyboardKey.Escape)
                     {
-                        // Un tasto per azione: chi lo usava prende il tasto vecchio (scambio)
+                        // Un tasto per azione: chi lo usava prende il tasto vecchio (scambio). Le caselle del pannello comandi
+                        // possono condividere un tasto con un'azione generale: quando la casella è piena vince lei.
                         var old = Settings.Key(a);
                         foreach (var other in actions)
-                            if (other != a && Settings.Key(other) == key) Settings.Keys[other] = old;
+                            if (other != a && Settings.IsGrid(other) == Settings.IsGrid(a) && Settings.Key(other) == key) Settings.Keys[other] = old;
                         Settings.Keys[a] = key;
                         _dirty = true;
                     }
@@ -257,7 +258,7 @@ namespace Vexillum.Desktop
                     Settings.DefaultSpeedIndex = 1; Settings.AttackAlerts = true; Settings.Hints = true; Settings.AutoGroup = false; Settings.ConfirmDemolish = true; Settings.PauseWhenUnfocused = false;
                     break;
                 case Tab.Interfaccia:
-                    Settings.TextScaleIndex = 1; Settings.ShowFps = false; Settings.ShowLog = true; Settings.Tooltips = true; Settings.RegimentTags = 0; Settings.ColorblindTeams = false;
+                    Settings.TextScaleIndex = -1; Settings.ShowFps = false; Settings.ShowLog = true; Settings.Tooltips = true; Settings.RegimentTags = 0; Settings.ColorblindTeams = false;
                     break;
             }
             _dirty = true;

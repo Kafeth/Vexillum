@@ -912,8 +912,9 @@ namespace Vexillum.Desktop
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
                 bool selected = controls.Selected.Contains(r.Id);
                 if (!selected) continue;
-                float rad = RegimentRadius(r);
-                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + 1.4f, Ui.Accent, 64);
+                bool single = r.Alive <= 1;
+                float rad = single ? 2.2f : RegimentRadius(r);
+                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + (single ? 0.6f : 1.4f), Ui.Accent, single ? 24 : 64);
                 if (r.Team == Session.PlayerTeam && r.Order.Active)
                 {
                     var d = r.Order.Destination;
@@ -959,6 +960,8 @@ namespace Vexillum.Desktop
             foreach (var r in match.Regiments)
             {
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                // Soldati singoli: niente etichetta (decine di cartellini coprirebbero la vista); l'anello di selezione basta
+                if (r.Alive <= 1 && r.MaxSoldiers <= 1) continue;
                 var c = ToScreenUp(r.Centroid.X, r.Centroid.Y, 7f);
                 if (c.X < -80 || c.Y < -80 || c.X > Raylib.GetScreenWidth() + 80 || c.Y > Raylib.GetScreenHeight() + 80) continue;
                 var team = Session.ColorOf(r.Team);

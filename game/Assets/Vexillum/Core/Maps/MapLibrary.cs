@@ -155,7 +155,7 @@ namespace Vexillum.Core
         {
             var b = new TerrainBuilder();
             b.Mesa(-386f, 0f, 121f, 10f);                        // terrazza di partenza
-            b.Hill(-178f, 0f, 79f, -7f);                        // la valle si apre verso il centro
+            b.Hill(-178f, 0f, 79f, -0.25f);                     // la valle si apre verso il centro (asciutta: a −7 m era un lago che sbarrava la strada)
             b.Ridge(-236f, -357f, -21f, -186f, 41f, 80f);        // cresta nord (impraticabile al centro)
             b.Ridge(-236f, 357f, -21f, 186f, 41f, 80f);          // cresta sud
             b.Hill(-164f, -86f, 46f, 18f);                      // alture di guardia sul corridoio
@@ -222,7 +222,7 @@ namespace Vexillum.Core
         static TerrainMap BuildAltopiano()
         {
             var b = new TerrainBuilder();
-            b.Hill(-386f, 0f, 136f, -6f);                        // base in conca
+            b.Hill(-386f, 0f, 136f, -0.25f);                     // base in conca, all'asciutto (a −6 m era sott'acqua: ora l'acqua profonda blocca)
             b.Mesa(0f, 0f, 193f, 26f);                           // altopiano centrale
             b.Ridge(-307f, -243f, -93f, -193f, 39f, 78f);       // creste che stringono gli accessi
             b.Ridge(-307f, 243f, -93f, 193f, 39f, 78f);

@@ -8,7 +8,7 @@ using Vexillum.Core.Sim;
 namespace Vexillum.Desktop
 {
     /// <summary>
-    /// Modelli 3D del gioco, costruiti da primitive: una squadra di soldati per ogni unità simulata (ogni unità vale 16 uomini),
+    /// Modelli 3D del gioco, costruiti da primitive: un soldato per ogni unità simulata,
     /// cavalieri, macchine d'assedio, edifici, stendardi, alberi e giacimenti. Più materiale con illuminazione direzionale.
     /// </summary>
     public static class Models
@@ -184,14 +184,11 @@ void main()
             }
             if (scales != null && !specialCav)
             {
-                b.BlobShadow(0, 0, cls == UnitClass.Speciale ? 3.2f : 3.0f, cls == UnitClass.Speciale ? 2.8f : 2.6f);
-                float[] xs = { 0f, -spread, spread }, zs = { 0.9f, -0.8f, -0.8f };
-                for (int i = 0; i < 3; i++)
-                {
-                    b.Push(); b.Translate(xs[i], 0f, zs[i]); b.RotateY(yaws[i]); b.Scale(scales[i]);
-                    Add(b, m, team);
-                    b.Pop();
-                }
+                // Un soldato per unità (dicembre 2026): prima tre figure per unità sembravano gruppi di tre. Un po' più grande, per leggerlo da lontano.
+                b.BlobShadow(0, 0, 1.6f, 1.6f);
+                b.Push(); b.Scale(scales[0] * 1.3f);
+                Add(b, m, team);
+                b.Pop();
                 return b.Build();
             }
             switch (cls)

@@ -30,6 +30,18 @@ namespace VexillumTool
                 case "balance": return SimCommands.Balance(args);
                 case "levels": return SimCommands.Levels(args);
                 case "perf": return SimCommands.Perf(args);
+                case "costs": // costi e tempi per unità di ogni civiltà
+                    foreach (var civ in Civilizations.All)
+                    {
+                        Console.WriteLine(civ.Id);
+                        for (int c = 0; c < Vexillum.Core.UnitClasses.Count; c++)
+                        {
+                            var st = civ.Stats((Vexillum.Core.UnitClass)c);
+                            GameRules.UnitCost(st, out float f, out float w, out float g);
+                            Console.WriteLine($"  {civ.UnitName((Vexillum.Core.UnitClass)c),-28} size {st.RegimentSize,4} cibo {f,4} legno {w,4} oro {g,4} tempo {GameRules.UnitTrainTime(st):F1}s tier {st.Tier}");
+                        }
+                    }
+                    return 0;
                 case "info": return Info(args[1]);
                 case "map": return PrintMap(args.Length > 1 ? args[1] : MapLibrary.ValleDelFalco);
                 case "digest": return Digest(args[1]);
@@ -120,6 +132,9 @@ namespace VexillumTool
             int blocked = 0;
             foreach (var b in map.Blocked) if (b) blocked++;
             Console.WriteLine($"impraticabile: {100.0 * blocked / map.Blocked.Length:F1}%");
+            int under = 0, deep = 0;
+            foreach (var h in map.Height) { if (h < -0.3f) under++; if (h < GameRules.DeepWater) deep++; }
+            Console.WriteLine($"sott'acqua: {100.0 * under / map.Height.Length:F1}% · acqua profonda: {100.0 * deep / map.Height.Length:F1}%");
             var rows = new List<string>();
             for (int iz = map.Grid - step; iz >= 0; iz -= step)
             {
@@ -128,7 +143,9 @@ namespace VexillumTool
                 {
                     float x = map.WorldX(ix), z = map.WorldZ(iz);
                     char c;
-                    if (map.Blocked[iz * map.Grid + ix]) c = '#';
+                    if (map.Height[iz * map.Grid + ix] < GameRules.DeepWater) c = '~';
+                    else if (map.Blocked[iz * map.Grid + ix]) c = '#';
+                    else if (map.Height[iz * map.Grid + ix] < -0.3f) c = ',';
                     else
                     {
                         int lvl = (int)Math.Max(0, Math.Min(9, (map.Height[iz * map.Grid + ix] - minH) / Math.Max(1f, maxH - minH) * 10f));

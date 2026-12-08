@@ -20,6 +20,16 @@ namespace Vexillum.Desktop
         ushort _confirmDemolish;
         bool _dry;
 
+        static readonly BuildingKind[] EcoBuildings =
+        {
+            BuildingKind.Fattoria, BuildingKind.Granaio, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Universita,
+        };
+        static readonly BuildingKind[] MilBuildings =
+        {
+            BuildingKind.Caserma, BuildingKind.TiroConArco, BuildingKind.Scuderia, BuildingKind.Fabbro, BuildingKind.LaboratorioAssedio,
+            BuildingKind.Torre, BuildingKind.Muro, BuildingKind.Castello,
+        };
+
         static readonly BuildingKind[] BuildOrder =
         {
             BuildingKind.Fattoria, BuildingKind.Granaio, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Caserma,
@@ -46,12 +56,16 @@ namespace Vexillum.Desktop
             _dry = false;
             session.Blocked = MenuOpen || _confirmDemolish != 0 || OptionsMenu.Open;
             controls.RequestDemolish = id => _confirmDemolish = id;
+            controls.CardBack = CardBack;
+            Settings.CardKeys.Clear();
+            bool ctrl = Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl);
+            _hotOk = human && !session.Blocked && !match.Over && !ctrl;
 
             TopBar(session, match);
             if (Settings.ShowLog) LogPanel(session, match);
             if (human && !match.Settings.BattleMode)
             {
-                BuildMenu(session, view, controls, match); PoolPanel(session, match);
+                BuildMenu(session, view, controls, match);
                 if (session.Config != null && session.Config.Tutorial) TutorialPanel(session, view, controls, match); else HintsPanel(session, controls, match);
             }
             if (match.TeamGame) PlayersPanel(session, match);
@@ -74,45 +88,52 @@ namespace Vexillum.Desktop
 
         // ───────────── Barra in alto ─────────────
 
+        /// <summary>Altezza della barra in alto (risorse con icona, caratteri grandi).</summary>
+        public const float BarH = 42f;
+
         void TopBar(Session session, SimMatch match)
         {
             var td = match.Teams[Session.PlayerTeam];
             int w = Ui.W;
-            Ui.Panel(new Rectangle(0, 0, w, 30));
-            float x = 10;
+            Ui.Panel(new Rectangle(0, 0, w, BarH));
+            float x = 8;
             string tier = GameRules.TierName(td.Tier) + (td.TierTimeLeft > 0f ? " → " + GameRules.TierName(td.Tier + 1) + " " + Pct(1f - td.TierTimeLeft / Math.Max(1f, td.TierTotalTime)) : "");
-            void Item(string title, string value, string rate, Color rateColor)
+            // Ogni voce: icona, valore grande, ritmo piccolo; il nome della risorsa va nel suggerimento al passaggio del mouse
+            void Item(string icon, string title, string value, string rate, Color rateColor)
             {
-                Ui.Label(title, x, 6, 15, Ui.Dim); x += Ui.Measure(title, 15) + 5;
-                Ui.Label(value, x, 6, 15, Ui.Text); x += Ui.Measure(value, 15) + 4;
-                if (rate != null) { Ui.Label(rate, x, 7, 13, rateColor); x += Ui.Measure(rate, 13) + 4; }
-                x += 18;
+                float x0 = x;
+                if (icon != null) { Raylib.DrawRectangleRec(new Rectangle(x, 6, 30, 30), new Color(40, 44, 56, 255)); Icons.Draw(icon, new Rectangle(x + 2, 8, 26, 26), true); x += 36; }
+                else { Ui.Label(title, x, 12, 15, Ui.Dim); x += Ui.Measure(title, 15) + 6; }
+                Ui.Label(value, x, 9, 21, Ui.Text); x += Ui.Measure(value, 21) + 5;
+                if (rate != null) { Ui.Label(rate, x, 14, 14, rateColor); x += Ui.Measure(rate, 14) + 4; }
+                x += 16;
+                if (Ui.Contains(new Rectangle(x0, 0, x - x0, BarH), Ui.Mouse)) Ui.Tooltip = title;
             }
             var green = new Color(150, 200, 150, 255);
-            Item("Cibo", td.Food.ToString("0"), "(" + Signed(td.FoodRate) + "/s, esercito −" + td.Upkeep.ToString("0.0") + ")", green);
-            Item("Legno", td.Wood.ToString("0"), "(" + Signed(td.WoodRate) + "/s)", green);
-            Item("Oro", td.Gold.ToString("0"), "(" + Signed(td.GoldRate) + "/s)", green);
-            Item("Esercito", td.Soldiers + " unità, " + td.Regiments + " regg.", null, green);
+            Item("res:f", "Cibo (esercito −" + td.Upkeep.ToString("0.0") + "/s)", td.Food.ToString("0"), Signed(td.FoodRate) + "/s", td.FoodRate < 0f ? Ui.Bad : green);
+            Item("res:l", "Legno", td.Wood.ToString("0"), Signed(td.WoodRate) + "/s", green);
+            Item("res:o", "Oro", td.Gold.ToString("0"), Signed(td.GoldRate) + "/s", green);
+            Item("up:0", "Esercito: soldati", td.Soldiers.ToString(), null, green);
             if (!match.Settings.BattleMode)
             {
                 int idle = match.IdleWorkerCount(Session.PlayerTeam);
-                Item("Lavoratori", match.WorkerCount(Session.PlayerTeam).ToString(), idle > 0 ? "(" + idle + " liberi)" : null, Ui.Accent);
+                Item("worker", "Lavoratori", match.WorkerCount(Session.PlayerTeam).ToString(), idle > 0 ? "(" + idle + " liberi)" : null, Ui.Accent);
             }
-            Item(td.Civ.Name + " ·", tier, null, green);
-            float rx = w - 10;
-            if (Ui.Button(new Rectangle(rx - 56, 4, 56, 22), "Menu", true, "Menu (Esc)", 13)) MenuOpen = true;
-            rx -= 62;
+            Item(null, td.Civ.Name + " ·", tier, null, green);
+            float rx = w - 8;
+            if (Ui.Button(new Rectangle(rx - 64, 7, 64, 28), "Menu", true, "Menu (Esc)", 15)) MenuOpen = true;
+            rx -= 70;
             if (session.Online)
             {
-                Ui.LabelRight(Ui.Clock(match.Time) + "  ONLINE", rx, 6, 15, Ui.Good);
+                Ui.LabelRight(Ui.Clock(match.Time) + "  ONLINE", rx, 11, 18, Ui.Good);
                 return;
             }
-            if (Ui.Button(new Rectangle(rx - 28, 4, 28, 22), session.Paused ? ">" : "||", true, "Pausa (P)", 13)) session.Paused = !session.Paused;
-            rx -= 34;
-            if (Ui.Button(new Rectangle(rx - 24, 4, 24, 22), "+", true, "Più veloce (+)", 14)) session.Speed = NextSpeed(session.Speed, +1);
-            if (Ui.Button(new Rectangle(rx - 52, 4, 24, 22), "−", true, "Più lenta (−)", 14)) session.Speed = NextSpeed(session.Speed, -1);
+            if (Ui.Button(new Rectangle(rx - 32, 7, 32, 28), session.Paused ? ">" : "||", true, "Pausa (P)", 15)) session.Paused = !session.Paused;
+            rx -= 38;
+            if (Ui.Button(new Rectangle(rx - 28, 7, 28, 28), "+", true, "Più veloce (+)", 16)) session.Speed = NextSpeed(session.Speed, +1);
+            if (Ui.Button(new Rectangle(rx - 60, 7, 28, 28), "−", true, "Più lenta (−)", 16)) session.Speed = NextSpeed(session.Speed, -1);
             string right = Ui.Clock(match.Time) + "  ×" + session.Speed.ToString("0.#") + (session.Paused ? "  PAUSA" : "");
-            Ui.LabelRight(right, rx - 58, 6, 15, session.Paused ? Ui.Accent : Ui.Text);
+            Ui.LabelRight(right, rx - 66, 11, 18, session.Paused ? Ui.Accent : Ui.Text);
         }
 
         static float NextSpeed(float current, int dir)
@@ -136,7 +157,7 @@ namespace Vexillum.Desktop
             int shown = Math.Min(lines, session.Log.Count);
             if (shown == 0) return;
             float pw = 400, ph = shown * lh + 10;
-            var r = new Rectangle(w - pw - 6, 36, pw, ph);
+            var r = new Rectangle(w - pw - 6, BarH + 6, pw, ph);
             Ui.Register(r);
             Raylib.DrawRectangleRec(r, new Color(18, 20, 26, 150));
             for (int i = 0; i < shown; i++)
@@ -150,7 +171,7 @@ namespace Vexillum.Desktop
         /// <summary>Colonna a destra sotto il registro: elenco dei giocatori (partite a squadre), poi consigli o tutorial.</summary>
         static float TopRightY(SimMatch match, bool belowPlayers)
         {
-            float y = Settings.ShowLog ? 36 + 7 * 17 + 18 : 36;
+            float y = Settings.ShowLog ? BarH + 6 + 7 * 17 + 18 : BarH + 6;
             if (belowPlayers && match.TeamGame) y += 26 + (match.N + 1) * 17 + 6;
             return y;
         }
@@ -167,7 +188,7 @@ namespace Vexillum.Desktop
             double now = Raylib.GetTime();
             session.Notices.RemoveAll(n => n.Until < now);
             int w = Ui.W;
-            float y = 40;
+            float y = BarH + 10;
             foreach (var n in session.Notices)
             {
                 float tw = Ui.Measure(n.Text, 15) + 24;
@@ -183,17 +204,16 @@ namespace Vexillum.Desktop
 
         void BuildMenu(Session session, WorldView view, Controls controls, SimMatch match)
         {
-            var r = Ui.Panel(new Rectangle(6, 36, BuildGridW, BuildGridH));
-            BuildGrid(controls, match, r.X + 4, r.Y + 4);
-            // Lavoratori: libero successivo e addestramento rapido
+            // Si costruisce dal pannello comandi del lavoratore (in basso a sinistra) o col clic destro senza selezione.
+            // Qui restano solo lavoratore libero e addestramento rapido.
             int team = Session.PlayerTeam;
             int idle = match.IdleWorkerCount(team), all = match.WorkerCount(team);
             var td = match.Teams[team];
-            var wr = Ui.Panel(new Rectangle(6, r.Y + r.Height + 4, 2 * (IS + IG) + IG + 6, IS + 10));
+            var wr = Ui.Panel(new Rectangle(6, BarH + 6, 2 * (IS + IG) + IG + 6, IS + 10));
             string itip = "Lavoratore libero (" + Settings.KeyName(Settings.Key(KeyAction.IdleWorker)) + ")\n" + idle + " liberi su " + all + ". Clic: seleziona il prossimo e centra la vista.";
             if (Ui.Icon(new Rectangle(wr.X + 4, wr.Y + 5, IS, IS), "@idle", idle > 0, itip, idle > 0 ? new Color(96, 84, 40, 255) : (Color?)null, false, idle.ToString()))
                 controls.NextIdleWorker(match, view);
-            bool can = td.Food >= GameRules.WorkerCostFood && all + td.WorkerQueue < GameRules.MaxWorkers;
+            bool can = td.Food >= GameRules.WorkerCostFood && td.WorkerQueue < GameRules.MaxWorkerQueue;
             string ttip = "Addestra un lavoratore (" + Settings.KeyName(Settings.Key(KeyAction.TrainWorker)) + ")\n" + Ui.Cost(GameRules.WorkerCostFood, 0, 0) + " · " + GameRules.WorkerTrainTime.ToString("0") + " s al Municipio\nI lavoratori costruiscono e riparano gli edifici. Maiusc+clic: 5.";
             string badge = td.WorkerQueue > 0 ? "+" + td.WorkerQueue : all + "";
             if (Ui.Icon(new Rectangle(wr.X + 4 + IS + IG, wr.Y + 5, IS, IS), "@worker", can, ttip, null, td.WorkerQueue > 0, badge))
@@ -218,7 +238,7 @@ namespace Vexillum.Desktop
                 ("Costruisci una Miniera su un giacimento d'oro", Has(BuildingKind.Miniera)),
                 ("Addestra altri lavoratori al Municipio", match.WorkerCount(team) + td.WorkerQueue > GameRules.StartWorkers),
                 ("Costruisci una Caserma", Has(BuildingKind.Caserma)),
-                ("Addestra un reggimento (Maiusc+clic in Caserma)", td.Regiments > 0),
+                ("Addestra soldati (seleziona la Caserma, tasto " + Settings.KeyName(Settings.Key(Settings.Grid(0))) + ")", td.Soldiers > 0),
                 ("Evolvi il Municipio al tier 2", td.Tier >= 2 || td.TierTimeLeft > 0f),
             };
             int done = 0;
@@ -366,24 +386,103 @@ namespace Vexillum.Desktop
 
         // ───────────── Selezione ─────────────
 
+        // ───────────── Pannello comandi (griglia 3×5 stile AoE) ─────────────
+
+        const int CardCols = 5, CardRows = 3, CardSlots = CardCols * CardRows;
+        const float CS = 46f, CG = 4f, CardHead = 20f;
+        static float CardW { get { return CardCols * (CS + CG) + CG + 8; } }
+        static float CardH { get { return CardRows * (CS + CG) + CG + 8 + CardHead; } }
+        /// <summary>Sottomenu aperto (null = pagina principale): "eco", "mil", "trade".</summary>
+        string _page;
+        /// <summary>Pagina di comandi quando sono più di 15 (si scorre con «Altro»).</summary>
+        int _more;
+        string _cardFor;
+        int _slot, _count;
+        bool _hotOk, _overflow;
+        Rectangle _card;
+        string _cardTitle;
+
+        bool CardBack()
+        {
+            if (_page != null) { _page = null; _more = 0; return true; }
+            if (_more > 0) { _more = 0; return true; }
+            return false;
+        }
+
+        Rectangle SlotRect(int s) { return new Rectangle(_card.X + 4 + CG + (s % CardCols) * (CS + CG), _card.Y + CardHead + 4 + (s / CardCols) * (CS + CG), CS, CS); }
+
+        /// <summary>
+        /// Un comando del pannello: occupa la casella successiva della griglia e risponde al clic o al tasto della casella.
+        /// Al primo passaggio (_dry) conta soltanto.
+        /// </summary>
+        bool Cmd(string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
+        {
+            int idx = _slot++;
+            if (_dry) return false;
+            int s;
+            if (!_overflow) s = idx < CardSlots ? idx : -1;
+            else { int first = _more * (CardSlots - 1); s = idx >= first && idx < first + CardSlots - 1 ? idx - first : -1; }
+            return CmdAt(s, glyph, enabled, tip, tint, active, badge);
+        }
+
+        bool CmdAt(int s, string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
+        {
+            if (_dry || s < 0) return false;
+            var key = Settings.Key(Settings.Grid(s));
+            string kn = key != KeyboardKey.Null ? Settings.KeyName(key) : null;
+            var r = SlotRect(s);
+            bool hit = Ui.Icon(r, glyph, enabled, tip != null && kn != null ? "[" + kn + "] " + tip : tip, tint, active, badge);
+            if (kn != null) Ui.Label(kn, r.X + 3, r.Y + 2, 11, enabled ? Ui.Accent : Ui.Dim);
+            if (key != KeyboardKey.Null)
+            {
+                Settings.CardKeys.Add(key);
+                if (!hit && enabled && _hotOk && Raylib.IsKeyPressed(key)) { hit = true; Audio.Play(Sfx.Click); }
+            }
+            return hit;
+        }
+
+        /// <summary>Ultima casella (B): torna alla pagina principale; anche Esc.</summary>
+        void CmdBack()
+        {
+            if (CmdAt(CardSlots - 1, "←", true, "Indietro (anche Esc)")) { _page = null; _more = 0; }
+        }
+
         void SelectionPanel(Session session, WorldView view, Controls controls, SimMatch match)
         {
             int w = Ui.W, sh = Ui.H;
-            bool human = Session.Human(match);
             var own = controls.OwnSelected(match);
             SimBuilding b = controls.SelectedBuilding != 0 ? Controls.FindBuilding(match, controls.SelectedBuilding) : null;
             SimRegiment enemy = controls.Inspected != 0 ? Controls.FindRegiment(match, controls.Inspected) : null;
             var ws = controls.OwnWorkers(match);
-            if (b == null && own.Length == 0 && enemy == null && ws.Length == 0) return;
-            float x0 = 6;
-            float pw = Math.Min(8 * (IS + IG) + IG + 14, w - x0 - 250);
-            if (pw < 300) return;
+            if (b == null && own.Length == 0 && enemy == null && ws.Length == 0) { _page = null; _more = 0; _cardFor = null; return; }
+            // Una selezione diversa riparte dalla pagina principale
+            string sig = b != null ? "b" + b.Id : own.Length > 0 ? "r" + own[0] : ws.Length > 0 ? "w" : "e";
+            if (sig != _cardFor) { _cardFor = sig; _page = null; _more = 0; }
 
-            // Due passaggi: il primo misura l'altezza necessaria, il secondo disegna
+            _card = new Rectangle(6, sh - CardH - 6, CardW, CardH);
+            float msize = Math.Clamp(Math.Min(w, sh) * 0.27f, 150f, 230f);
+            float x0 = _card.X + _card.Width + 4;
+            float pw = Math.Clamp(w - x0 - msize - 24, 220f, 440f);
+
+            // Due passaggi: il primo conta i comandi e misura l'altezza del riquadro informazioni, il secondo disegna
             float needed = 0;
             for (int pass = 0; pass < 2; pass++)
             {
                 _dry = pass == 0;
+                if (pass == 1)
+                {
+                    _overflow = _count > CardSlots;
+                    int pages = _overflow ? (_count + CardSlots - 2) / (CardSlots - 1) : 1;
+                    if (_more >= pages) _more = 0;
+                    Ui.Panel(_card);
+                    Ui.Label(_cardTitle ?? "Comandi", _card.X + 8, _card.Y + 4, 13, Ui.Dim);
+                    for (int k = 0; k < CardSlots; k++)
+                    {
+                        var sr = SlotRect(k);
+                        Raylib.DrawRectangleLinesEx(sr, 1f, new Color(60, 64, 76, 160));
+                    }
+                }
+                _slot = 0; _cardTitle = null;
                 float top = sh - (pass == 0 ? 400 : needed) - 6;
                 Rectangle r = new Rectangle(x0, top, pw, pass == 0 ? 400 : needed);
                 if (pass == 1) Ui.Panel(r);
@@ -392,7 +491,12 @@ namespace Vexillum.Desktop
                 else if (own.Length > 0) y = RegimentPanel(session, controls, match, own, r, y);
                 else if (ws.Length > 0) y = WorkerPanel(session, controls, match, ws, r, y);
                 else y = EnemyPanel(match, enemy, r, y);
-                if (pass == 0) needed = y - r.Y + 6;
+                if (pass == 0) { needed = Math.Max(y - r.Y + 6, 40f); _count = _slot; }
+                else if (_overflow && _page == null)
+                {
+                    int pages = (_count + CardSlots - 2) / (CardSlots - 1);
+                    if (CmdAt(CardSlots - 1, "…", true, "Altri comandi (" + (_more + 1) + "/" + pages + ")", null, false, (_more + 1) + "/" + pages)) _more = (_more + 1) % pages;
+                }
             }
             _dry = false;
         }
@@ -405,10 +509,10 @@ namespace Vexillum.Desktop
 
         const float IS = 40f, IG = 3f;
 
+        /// <summary>Comando del pannello: il rettangolo è ignorato, conta l'ordine (casella successiva della griglia).</summary>
         bool Icn(Rectangle r, string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
         {
-            if (_dry) return false;
-            return Ui.Icon(r, glyph, enabled, tip, tint, active, badge);
+            return Cmd(glyph, enabled, tip, tint, active, badge);
         }
 
         float _fy; int _fn;
@@ -433,21 +537,28 @@ namespace Vexillum.Desktop
             string st = ws.Length == 1 ? (idle > 0 ? "libero" : building > 0 ? "al lavoro" : "in cammino") + " · vita " + hp.ToString("0") + " / " + GameRules.WorkerHp.ToString("0")
                                        : idle + " liberi · " + building + " al lavoro · " + moving + " in cammino";
             Lbl(Fit(st, box.Width - 20, 13), box.X + 10, y, 13, Ui.Text); y += 18;
-            Lbl(Fit("Scegli un edificio e clic sul terreno · clic destro su un cantiere o un edificio danneggiato: ci lavorano", box.Width - 20, 11), box.X + 10, y, 11, Ui.Dim); y += 16;
+            Lbl(Fit("Clic destro su un cantiere, un edificio danneggiato o una segheria/miniera: ci lavorano", box.Width - 20, 11), box.X + 10, y, 11, Ui.Dim); y += 16;
             var td = match.Teams[Session.PlayerTeam];
-            int i = 0;
-            foreach (var k in BuildOrder)
+            if (_page == "eco" || _page == "mil")
             {
-                GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs);
-                int tier = GameRules.BuildingTier(k);
-                bool locked = tier > td.Tier;
-                bool afford = td.Wood >= wood && td.Gold >= gold;
-                bool selected = controls.PlaceKind == (int)k;
-                string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro (meno con più lavoratori)\n" + BuildingBlurb(k) + "\n" + (locked ? "Richiede il tier " + tier : !afford ? "Risorse insufficienti" : "Clic, poi clic sul terreno");
-                if (Icn(Sq(box, i++, 8, y), "@bld:" + k, !locked && afford || selected, tip, null, selected)) { controls.PlaceKind = selected ? -1 : (int)k; controls.BuildPopup = null; }
+                _cardTitle = _page == "eco" ? "Edifici economici" : "Edifici militari";
+                foreach (var k in _page == "eco" ? EcoBuildings : MilBuildings)
+                {
+                    GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs);
+                    int tier = GameRules.BuildingTier(k);
+                    bool locked = tier > td.Tier;
+                    bool afford = td.Wood >= wood && td.Gold >= gold;
+                    bool selected = controls.PlaceKind == (int)k;
+                    string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro (meno con più lavoratori)\n" + BuildingBlurb(k) + "\n" + (locked ? "Richiede il tier " + tier : !afford ? "Risorse insufficienti" : "Poi clic sul terreno (Maiusc: continua a posare)");
+                    if (Icn(default, "@bld:" + k, !locked && afford || selected, tip, null, selected)) { controls.PlaceKind = selected ? -1 : (int)k; controls.BuildPopup = null; }
+                }
+                CmdBack();
+                return y;
             }
-            if (Icn(Sq(box, i++, 8, y), "@stop", true, "Fermati (" + Settings.KeyName(Settings.Key(KeyAction.Stop)) + ")\nI lavoratori smettono di lavorare.")) session.Issue(GameCommand.WorkerStop(Session.PlayerTeam, ws));
-            y += ((i + 7) / 8) * (IS + IG) + 4;
+            _cardTitle = ws.Length == 1 ? "Lavoratore" : "Lavoratori";
+            if (Icn(default, "@bld:Segheria", true, "Costruisci: edifici economici\nFattoria, granaio, segheria, miniera, università.", null, false, "Eco")) _page = "eco";
+            if (Icn(default, "@bld:Caserma", true, "Costruisci: edifici militari\nCaserma, tiro con l'arco, scuderia, fabbro, assedio, torre, muro, castello.", null, false, "Mil")) _page = "mil";
+            if (Icn(default, "@stop", true, "Fermati\nI lavoratori smettono di lavorare.")) session.Issue(GameCommand.WorkerStop(Session.PlayerTeam, ws));
             return y;
         }
 
@@ -474,7 +585,11 @@ namespace Vexillum.Desktop
             if (own.Length == 1 && first != null)
             {
                 Lbl(td.Civ.UnitName(first.Class), box.X + 10, y, 17, Ui.Accent);
-                Lbl(Fit(first.Alive + " / " + first.MaxSoldiers + " unità · " + GameRules.ModeName(first.Mode) + " · " + GameRules.FormationName(first.Kind) + (first.Hold ? " · tiene" : "") + (first.Patrol ? " · pattuglia" : ""), tw, 13), box.X + 10, y + 22, 13, Ui.Text);
+                string count = first.Alive + " / " + first.MaxSoldiers + " unità";
+                if (first.Alive == 1)
+                    for (int si = 0; si < match.SoldierCount; si++)
+                        if (match.SoldierRegiment(si) == first) { count = "vita " + (match.SoldierHealth(si) * first.St.Health).ToString("0") + " / " + first.St.Health.ToString("0"); break; }
+                Lbl(Fit(count + " · " + GameRules.ModeName(first.Mode) + " · " + GameRules.FormationName(first.Kind) + (first.Hold ? " · tiene" : "") + (first.Patrol ? " · pattuglia" : ""), tw, 13), box.X + 10, y + 22, 13, Ui.Text);
                 y += 42;
                 DescribeStats(first.St, box, ref y);
             }
@@ -482,14 +597,15 @@ namespace Vexillum.Desktop
             {
                 int soldiers = 0;
                 foreach (var id in own) { var rr = Controls.FindRegiment(match, id); if (rr != null) soldiers += rr.Alive; }
-                Lbl(own.Length + " reggimenti · " + soldiers + " unità", box.X + 10, y, 17, Ui.Accent);
+                Lbl(soldiers + " soldati" + (soldiers != own.Length ? " in " + own.Length + " gruppi" : ""), box.X + 10, y, 17, Ui.Accent);
                 y += 28;
             }
             y += 2;
             int i = 0;
-            if (Icn(Sq(box, i++, 8, y), "@hold", true, "Tieni la posizione (H)\nIl reggimento tiene la posizione e vi torna dopo un combattimento.", null, first != null && first.Hold)) session.Issue(GameCommand.Hold(Session.PlayerTeam, own));
-            if (Icn(Sq(box, i++, 8, y), "@stop", true, "Fermati (X)\nAnnulla l'ordine di movimento.")) session.Issue(GameCommand.Stop(Session.PlayerTeam, own));
-            if (own.Length > 1 && Icn(Sq(box, i, 8, y), "@merge", true, "Unisci (M)\nUnisce reggimenti vicini della stessa classe.")) session.Issue(GameCommand.Merge(Session.PlayerTeam, own));
+            _cardTitle = own.Length == 1 ? (first != null && first.Alive > 1 ? "Blocco" : "Soldato") : "Soldati";
+            if (Icn(Sq(box, i++, 8, y), "@hold", true, "Tieni la posizione (anche " + Settings.KeyName(Settings.Key(KeyAction.Hold)) + ")\nIl reggimento tiene la posizione e vi torna dopo un combattimento.", null, first != null && first.Hold)) session.Issue(GameCommand.Hold(Session.PlayerTeam, own));
+            if (Icn(Sq(box, i++, 8, y), "@stop", true, "Fermati\nAnnulla l'ordine di movimento.")) session.Issue(GameCommand.Stop(Session.PlayerTeam, own));
+            if (Icn(Sq(box, i, 8, y), "@merge", own.Length > 1, "Unisci (anche " + Settings.KeyName(Settings.Key(KeyAction.Merge)) + ")\nUnisce reggimenti vicini della stessa classe.")) session.Issue(GameCommand.Merge(Session.PlayerTeam, own));
             i++;
             string[] fg = { "@fmt:linea", "@fmt:colonna", "@fmt:quadrato", "@fmt:cuneo", "@fmt:sparso" };
             for (int k = 0; k <= (int)FormationKind.Sparso; k++)
@@ -500,7 +616,6 @@ namespace Vexillum.Desktop
                 bool cur = first != null && first.Kind == kind;
                 if (Icn(Sq(box, i++, 8, y), fg[k], ok, "Formazione: " + Ui.Cap(GameRules.FormationName(kind)) + "\n" + FormationTip(kind) + (ok ? "" : "\nNon disponibile per questa unità."), null, cur)) session.Issue(GameCommand.Formation(Session.PlayerTeam, own, kind));
             }
-            y += IS + IG + 4;
             return y;
         }
 
@@ -532,6 +647,12 @@ namespace Vexillum.Desktop
             if (b.Team == Session.PlayerTeam && (!b.Complete || match.WorkersAssigned(b) > 0)) hp += " · lavoratori " + match.WorkersAt(b) + (match.WorkersAssigned(b) > match.WorkersAt(b) ? " (+" + (match.WorkersAssigned(b) - match.WorkersAt(b)) + " in arrivo)" : "");
             Lbl(Fit(hp, box.Width - 20, 13), box.X + 10, y, 13, b.Kind == BuildingKind.Fattoria && b.Granary == null ? Ui.Bad : Ui.Dim);
             y += 20;
+            if (SimMatch.IsGatherSite(b) && b.Team == Session.PlayerTeam)
+            {
+                int wn = match.WorkersAt(b);
+                Lbl(Fit("Resa ×" + SimMatch.GatherMul(wn).ToString("0.00") + " con " + wn + " lavoratori (il prossimo: ×" + SimMatch.GatherMul(wn + 1).ToString("0.00") + ") · clic destro coi lavoratori per assegnarli", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+                y += 18;
+            }
             if (!own) return y;
             if (!b.Complete && match.WorkersAssigned(b) == 0)
             {
@@ -556,6 +677,8 @@ namespace Vexillum.Desktop
                 y += 18;
             }
             _fy = y; _fn = 0;
+            _cardTitle = Ui.Cap(GameRules.BuildingName(b.Kind));
+            if (_page == "trade") { _cardTitle = "Commercio"; TradeCmds(session, match, td); CmdBack(); return y; }
             if (b.Complete && SimMatch.IsProducer(b)) y = TrainSection(session, match, b, box, y);
             if (b.Kind == BuildingKind.Municipio) y = TownSection(session, match, td, box, y);
             if (b.Kind == BuildingKind.Fabbro && b.Complete) y = SmithSection(session, match, td, box, y);
@@ -571,8 +694,8 @@ namespace Vexillum.Desktop
             if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxExtractorLevel) i++;
             if (b.Kind == BuildingKind.Muro && b.Complete && b.UpgradeTo > 0)
             {
-                Lbl(Fit("Miglioramento a " + GameRules.WallLevelName(b.UpgradeTo) + " · " + Pct(1f - b.UpgradeLeft / Math.Max(1f, b.UpgradeTotal)), box.Width - 20, 12), box.X + 10, _fy, 12, Ui.Text);
-                _fy += 18;
+                Lbl(Fit("Miglioramento a " + GameRules.WallLevelName(b.UpgradeTo) + " · " + Pct(1f - b.UpgradeLeft / Math.Max(1f, b.UpgradeTotal)), box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+                y += 18;
             }
             if (b.Kind == BuildingKind.Muro && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxWallLevel)
             {
@@ -607,7 +730,6 @@ namespace Vexillum.Desktop
                 }
                 i++;
             }
-            if (_fn > 0) y += ((_fn + 7) / 8) * (IS + IG) + 2;
             Lbl("Clic destro sul terreno: punto di raduno" + (td.HasRally ? " (attivo)" : ""), box.X + 10, y, 11, Ui.Dim);
             y += 16;
             return y;
@@ -625,10 +747,10 @@ namespace Vexillum.Desktop
                 GameRules.UnitCost(st, out float f, out float wd, out float g);
                 bool locked = st.Tier > td.Tier;
                 string time = (GameRules.UnitTrainTime(st) * match.TrainTimeMul(b.Team, cls)).ToString("0") + " s";
-                string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nClic: 1 unità · Maiusc+clic: un reggimento (" + st.RegimentSize + " unità)";
+                string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nClic: 1 unità · Maiusc+clic: 5";
                 if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c))
                 {
-                    int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? st.RegimentSize : 1;
+                    int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? 5 : 1;
                     session.Issue(GameCommand.Train(Session.PlayerTeam, b.Id, cls, n));
                 }
                 shown++;
@@ -665,8 +787,8 @@ namespace Vexillum.Desktop
             if (!match.Settings.BattleMode)
             {
                 int all = match.WorkerCount(Session.PlayerTeam);
-                bool can = td.Food >= GameRules.WorkerCostFood && all + td.WorkerQueue < GameRules.MaxWorkers;
-                string tip = "Lavoratore (" + Settings.KeyName(Settings.Key(KeyAction.TrainWorker)) + ")\n" + Ui.Cost(GameRules.WorkerCostFood, 0, 0) + " · " + GameRules.WorkerTrainTime.ToString("0") + " s · ne hai " + all + " (max " + GameRules.MaxWorkers + ")\nCostruisce e ripara. Clic: 1 · Maiusc+clic: 5";
+                bool can = td.Food >= GameRules.WorkerCostFood && td.WorkerQueue < GameRules.MaxWorkerQueue;
+                string tip = "Lavoratore (" + Settings.KeyName(Settings.Key(KeyAction.TrainWorker)) + ")\n" + Ui.Cost(GameRules.WorkerCostFood, 0, 0) + " · " + GameRules.WorkerTrainTime.ToString("0") + " s · ne hai " + all + "\nCostruisce, ripara e lavora a segherie e miniere. Clic: 1 · Maiusc+clic: 5";
                 if (Icn(Nx(box), "@worker", can, tip, null, td.WorkerQueue > 0, td.WorkerQueue > 0 ? "+" + td.WorkerQueue : null))
                 {
                     bool sh = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
@@ -682,22 +804,23 @@ namespace Vexillum.Desktop
                 if (Icn(Nx(box), "@tier", ok, tip, null, false, "T" + (td.Tier + 1))) session.Issue(GameCommand.UpgradeTier(Session.PlayerTeam));
                 i++;
             }
-            if (td.Tier >= GameRules.TradeTier)
-            {
-                string[] res = { "cibo", "legno", "oro" };
-                string[] code = { "f", "l", "o" };
-                for (int from = 0; from < 3; from++)
-                    for (int to = 0; to < 3; to++)
-                    {
-                        if (from == to) continue;
-                        bool ok = td.GetRes(from) >= GameRules.TradeLot;
-                        float q = match.TradeQuote(Session.PlayerTeam, from, to);
-                        string tip = "Commercio: " + res[from] + " → " + res[to] + "\nScambia un lotto di " + GameRules.TradeLot.ToString("0") + " " + res[from] + " e ottieni " + q.ToString("0") + " " + res[to] + ".\nIl prezzo si muove con gli scambi e poi si riassesta.";
-                        if (Icn(Nx(box), "@trade:" + code[from] + ":" + code[to], ok, tip)) session.Issue(GameCommand.Trade(Session.PlayerTeam, from, to));
-                        i++;
-                    }
-            }
+            if (td.Tier >= GameRules.TradeTier && Icn(default, "@trade:f:o", true, "Commercio\nScambia cibo, legno e oro al mercato del Municipio.")) _page = "trade";
             return y;
+        }
+
+        void TradeCmds(Session session, SimMatch match, SimTeam td)
+        {
+            string[] res = { "cibo", "legno", "oro" };
+            string[] code = { "f", "l", "o" };
+            for (int from = 0; from < 3; from++)
+                for (int to = 0; to < 3; to++)
+                {
+                    if (from == to) continue;
+                    bool ok = td.GetRes(from) >= GameRules.TradeLot;
+                    float q = match.TradeQuote(Session.PlayerTeam, from, to);
+                    string tip = "Commercio: " + res[from] + " → " + res[to] + "\nScambia un lotto di " + GameRules.TradeLot.ToString("0") + " " + res[from] + " e ottieni " + q.ToString("0") + " " + res[to] + ".\nIl prezzo si muove con gli scambi e poi si riassesta.";
+                    if (Icn(default, "@trade:" + code[from] + ":" + code[to], ok, tip)) session.Issue(GameCommand.Trade(Session.PlayerTeam, from, to));
+                }
         }
 
         float SmithSection(Session session, SimMatch match, SimTeam td, Rectangle box, float y)
@@ -944,27 +1067,28 @@ namespace Vexillum.Desktop
             if (_tutFor != match) { _tutFor = match; _tutStep = 0; _tutCam = view.Center; _tutZoom = view.Zoom; _tutAttack = false; }
             bool Has(BuildingKind k, bool complete = false) { foreach (var b in match.Buildings) if (b.Team == team && b.Kind == k && !b.Destroyed && (!complete || b.Complete)) return true; return false; }
             string K(KeyAction a) { return Settings.KeyName(Settings.Key(a)); }
+            string G(int slot) { return Settings.KeyName(Settings.Key(Settings.Grid(slot))); }
             foreach (var rg in match.Regiments)
                 if (rg.Team == team && rg.Alive > 0 && (rg.Order.TargetBuilding != null || rg.Order.Target != null || rg.Mode == RegimentMode.Combattimento)) _tutAttack = true;
             var steps = new (string title, string text, bool done)[]
             {
-                ("Muovi la visuale", "Sposta la telecamera con " + K(KeyAction.CamForward) + K(KeyAction.CamLeft) + K(KeyAction.CamBack) + K(KeyAction.CamRight) + " o portando il mouse al bordo; la rotella cambia lo zoom.",
+                ("Muovi la visuale", "Sposta la telecamera con le frecce, portando il mouse al bordo o trascinando col tasto centrale; la rotella cambia lo zoom.",
                     System.Numerics.Vector2.Distance(view.Center, _tutCam) > 40f || Math.Abs(view.Zoom - _tutZoom) > 0.4f),
                 ("Seleziona un lavoratore", "I lavoratori costruiscono e riparano. Clic su uno di loro, oppure tasto " + K(KeyAction.IdleWorker) + " per il primo libero.",
                     controls.SelectedWorkers.Count > 0),
-                ("Legno: costruisci una Segheria", "Con il lavoratore selezionato apri il menu di costruzione (" + K(KeyAction.BuildMenu) + " o clic destro) e posa la Segheria su un giacimento di legno.",
+                ("Legno: costruisci una Segheria", "Con il lavoratore selezionato, nel pannello comandi in basso a sinistra premi " + G(0) + " (edifici economici), poi il tasto della Segheria, e posala su un giacimento di legno.",
                     Has(BuildingKind.Segheria)),
-                ("Oro: costruisci una Miniera", "Allo stesso modo posa una Miniera su un giacimento d'oro. Cibo viene da Municipio e fattorie.",
+                ("Oro: costruisci una Miniera", "Allo stesso modo posa una Miniera su un giacimento d'oro. Clic destro coi lavoratori su segheria o miniera: ci lavorano e la resa sale. Il cibo viene da Municipio e fattorie.",
                     Has(BuildingKind.Miniera)),
-                ("Più lavoratori", "Seleziona il Municipio e addestra due lavoratori (tasto " + K(KeyAction.TrainWorker) + "). Più lavoratori costruiscono più in fretta.",
+                ("Più lavoratori", "Seleziona il Municipio e addestra due lavoratori (" + G(0) + " nel pannello comandi, o " + K(KeyAction.TrainWorker) + " da ovunque). Più lavoratori costruiscono più in fretta.",
                     match.WorkerCount(team) + td.WorkerQueue >= GameRules.StartWorkers + 2),
-                ("Costruisci una Caserma", "La Caserma addestra fanteria e picchieri. Posala vicino al Municipio.",
+                ("Costruisci una Caserma", "Lavoratore selezionato: " + G(1) + " (edifici militari), poi " + G(0) + " per la Caserma. Addestra fanteria e picchieri.",
                     Has(BuildingKind.Caserma, true)),
                 ("Punto di raduno", "Seleziona la Caserma e fai clic destro sul terreno: le nuove truppe andranno lì da sole.",
                     td.HasRally),
-                ("Addestra un reggimento", "Nella Caserma scegli un'unità (Maiusc+clic per 5). Le unità si raccolgono in un reggimento; «Raggruppa» lo forma subito.",
-                    td.Regiments > 0),
-                ("Gruppo di controllo", "Seleziona il reggimento e premi Ctrl+1: poi il tasto 1 lo riseleziona, due volte lo centra.",
+                ("Addestra soldati", "Seleziona la Caserma e premi " + G(0) + ": ogni pressione addestra un soldato (Maiusc: 5), che esce e va al punto di raduno.",
+                    ArmyUnits(match, team) > 0),
+                ("Gruppo di controllo", "Seleziona i soldati (clic o riquadro) e premi Ctrl+1: poi il tasto 1 li riseleziona, due volte li centra.",
                     controls.AnyGroup),
                 ("Evolvi il Municipio", "Dal Municipio avvia l'evoluzione al tier 2: sblocca muri, fabbro e assedio.",
                     td.Tier >= 2 || td.TierTimeLeft > 0f),
@@ -993,6 +1117,13 @@ namespace Vexillum.Desktop
             if (Ui.Button(new Rectangle(r.X + r.Width - 70, r.Y + r.Height - 26, 62, 20), "Salta", true, "Passa al passo successivo", 12)) _tutStep++;
             // barra di avanzamento
             Raylib.DrawRectangle((int)r.X + 10, (int)(r.Y + r.Height - 16), (int)((r.Width - 90) * _tutStep / (float)steps.Length), 4, Ui.Good);
+        }
+
+        static int ArmyUnits(SimMatch match, int team)
+        {
+            int n = 0;
+            foreach (var r in match.Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) n += r.Alive;
+            return n;
         }
 
         static List<string> WrapLines(string text, float width, float size)
@@ -1077,20 +1208,22 @@ namespace Vexillum.Desktop
         void HelpPanel(int w, int h)
         {
             string K(KeyAction a) { return Settings.KeyName(Settings.Key(a)); }
+            string G(int slot) { return Settings.KeyName(Settings.Key(Settings.Grid(slot))); }
             string[] lines =
             {
                 "COMANDI (i tasti si cambiano in Opzioni → Controlli)", "",
-                "Clic sinistro: seleziona reggimento, lavoratore o edificio · trascina: riquadro · doppio clic: tutti dello stesso tipo",
-                "Clic destro: muovi, attacca un reggimento o un edificio nemico · Ctrl+clic destro: pattuglia · trascina col destro: linea",
-                "LAVORATORI: si addestrano al Municipio (" + K(KeyAction.TrainWorker) + "); sono gli unici che costruiscono e riparano",
-                "  Selezionali, scegli un edificio dal loro pannello e clic sul terreno · clic destro su un cantiere: ci lavorano · " + K(KeyAction.IdleWorker) + ": lavoratore libero",
-                "Clic destro senza nulla selezionato o " + K(KeyAction.BuildMenu) + ": menu di costruzione accanto al puntatore",
-                "Edificio selezionato + clic destro sul terreno: punto di raduno",
-                K(KeyAction.Hold) + " tieni · " + K(KeyAction.Stop) + " fermati · " + K(KeyAction.Merge) + " unisci · " + K(KeyAction.SelectArmy) + " tutto l'esercito · Ctrl+0…9: gruppo · 0…9: richiama",
+                "Clic sinistro: seleziona soldato, lavoratore o edificio · trascina: riquadro · doppio clic: tutti dello stesso tipo",
+                "Clic destro: muovi, attacca un soldato o un edificio nemico · Ctrl+clic destro: pattuglia · trascina col destro: linea",
+                "PANNELLO COMANDI (in basso a sinistra): griglia 3×5, un tasto per casella: " + G(0) + G(1) + G(2) + G(3) + G(4) + " / " + G(5) + G(6) + G(7) + G(8) + G(9) + " / " + G(10) + G(11) + G(12) + G(13) + G(14),
+                "  Lavoratore: " + G(0) + " edifici economici, " + G(1) + " edifici militari, poi il tasto dell'edificio · Esc o " + G(14) + ": indietro",
+                "LAVORATORI: si addestrano al Municipio (" + K(KeyAction.TrainWorker) + " da ovunque); costruiscono, riparano e lavorano a segherie e miniere",
+                "  Clic destro su un cantiere o su una segheria/miniera: ci lavorano (ognuno aggiunge resa, sempre un po' meno) · " + K(KeyAction.IdleWorker) + ": lavoratore libero",
+                "Clic destro senza nulla selezionato: menu di costruzione accanto al puntatore · edificio + clic destro sul terreno: punto di raduno",
+                K(KeyAction.Hold) + " tieni · " + K(KeyAction.Merge) + " unisci in un blocco · " + K(KeyAction.SelectArmy) + " tutto l'esercito · Ctrl+0…9: gruppo · 0…9: richiama",
                 K(KeyAction.JumpToAlert) + ": vai all'ultimo attacco · " + K(KeyAction.CenterSelection) + ": centra la selezione",
-                K(KeyAction.CamForward) + K(KeyAction.CamLeft) + K(KeyAction.CamBack) + K(KeyAction.CamRight) + ", frecce o bordi dello schermo: sposta la vista · " + K(KeyAction.RotateLeft) + "/" + K(KeyAction.RotateRight) + ": ruota · rotellina: zoom · tasto centrale: trascina",
+                "Frecce o bordi dello schermo: sposta la vista · " + K(KeyAction.RotateLeft) + "/" + K(KeyAction.RotateRight) + ": ruota · rotellina: zoom · tasto centrale: trascina",
                 K(KeyAction.Pause) + " pausa · " + K(KeyAction.SpeedUp) + " / " + K(KeyAction.SpeedDown) + ": velocità · " + K(KeyAction.Fog) + ": nebbia · " + K(KeyAction.Help) + ": aiuto · Esc: annulla / menu",
-                "Addestramento: seleziona un edificio; clic = 1 unità, Maiusc+clic = un reggimento intero · " + K(KeyAction.Demolish) + ": demolisci",
+                "Addestramento: ogni clic o tasto = 1 soldato (Maiusc: 5) · " + K(KeyAction.Demolish) + ": demolisci",
             };
             float pw = 900, ph = lines.Length * 22 + 30;
             var r = new Rectangle(w * 0.5f - pw * 0.5f, h * 0.5f - ph * 0.5f, pw, ph);

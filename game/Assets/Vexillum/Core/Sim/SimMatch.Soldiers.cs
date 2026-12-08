@@ -103,7 +103,7 @@ namespace Vexillum.Core.Sim
 
                 float sepX = 0f, sepY = 0f;
                 int enemy = -1;
-                if (reg.EnemyDistance < 40f || reg.Mode == RegimentMode.Combattimento)
+                if (reg.EnemyDistance < 40f || reg.Mode == RegimentMode.Combattimento || reg.FormationSize <= 1) // i soldati singoli si scostano sempre: non si sovrappongono
                 {
                     float best = CellSize * CellSize;
                     float personal = reg.Spacing * 0.55f;

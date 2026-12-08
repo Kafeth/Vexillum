@@ -397,11 +397,12 @@ namespace Vexillum.Desktop
                         else if (p[2] < Match.N && p[2] != PlayerTeam && (BuildingKind)p[3] == BuildingKind.Municipio) AddLog("L'alleato " + PlayerName(Match, p[2]) + " ha perso il Municipio!", new Color(255, 140, 115, 255));
                         break;
                     case ReplayEventKind.RegimentRaised:
-                        if (p[2] == PlayerTeam) { AddLog("Nuovo reggimento: " + Match.Teams[PlayerTeam].Civ.UnitName((UnitClass)p[3]) + ".", new Color(190, 215, 255, 255)); Audio.Play(Sfx.Regiment, 0.7f, 1f, 0.5f, 1.0); }
+                        // Ogni soldato addestrato è un'unità a sé: niente riga nel registro per ciascuno, solo il suono (limitato)
+                        if (p[2] == PlayerTeam) Audio.Play(Sfx.Regiment, 0.5f, 1f, 0.5f, 1.0);
                         break;
                     case ReplayEventKind.RegimentDestroyed:
-                        if (p[2] == PlayerTeam) AddLog("Un reggimento è stato annientato.", new Color(255, 140, 115, 255));
-                        else if (p[2] < Match.N && !Friendly(Match, p[2]) && !Match.Teams[p[2]].Eliminated) AddLog("Reggimento nemico annientato.", new Color(255, 230, 128, 255));
+                        // Con i soldati singoli (e le fusioni dell'IA, che svuotano i reggimenti uniti) una riga per ogni caduto riempiva il
+                        // registro di «reggimento annientato» anche senza combattimenti: le perdite si vedono nei conteggi e nelle statistiche.
                         break;
                     case ReplayEventKind.TierReached:
                         if (p[0] == PlayerTeam) { AddLog("Municipio evoluto: " + GameRules.TierName(p[1]) + ".", new Color(255, 230, 128, 255)); Audio.Play(Sfx.Victory, 0.6f); }
@@ -430,7 +431,7 @@ namespace Vexillum.Desktop
             switch (c.Type)
             {
                 case CommandType.Build: return "Impossibile costruire qui (terreno, distanza, risorse, tier o nessun lavoratore).";
-                case CommandType.TrainWorker: return "Lavoratore non addestrabile (cibo o limite di " + GameRules.MaxWorkers + ").";
+                case CommandType.TrainWorker: return "Lavoratore non addestrabile (cibo insufficiente o coda piena).";
                 case CommandType.Train: return "Addestramento non possibile (risorse o tier).";
                 case CommandType.UpgradeTier: return "Evoluzione del Municipio non possibile.";
                 case CommandType.Research:

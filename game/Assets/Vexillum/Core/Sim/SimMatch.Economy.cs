@@ -198,7 +198,7 @@ namespace Vexillum.Core.Sim
             if (uf > 0f) afford = Math.Min(afford, td.Food / uf);
             if (uw > 0f) afford = Math.Min(afford, td.Wood / uw);
             if (ug > 0f) afford = Math.Min(afford, td.Gold / ug);
-            int n = units > 0 ? units : (int)Math.Min(st.RegimentSize, Math.Floor(afford));
+            int n = units > 0 ? units : (int)Math.Min(GameRules.AiLotFor(st), Math.Floor(afford));
             if (n < GameRules.MinGroupFor(st) || (!payAsTrained && n > afford + 0.001f)) return false;
             if (!ignoreBacklog && RegimentBacklog(team) >= 8f) return false;
             // Non esistono reggimenti pronti: si addestrano unità singole, una alla volta, che poi si raggruppano
@@ -221,8 +221,8 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings)
             {
                 if (b.Team != team || b.Destroyed) continue;
-                foreach (var c in b.TrainQueue) n += 1f / Math.Max(1, civ.Stats(c).RegimentSize);
-                if (b.Training >= 0) n += 1f / Math.Max(1, civ.Stats((UnitClass)b.Training).RegimentSize);
+                foreach (var c in b.TrainQueue) n += 1f / GameRules.AiLotFor(civ.Stats(c));
+                if (b.Training >= 0) n += 1f / GameRules.AiLotFor(civ.Stats((UnitClass)b.Training));
             }
             return n;
         }
@@ -237,7 +237,7 @@ namespace Vexillum.Core.Sim
                 foreach (var c in b.TrainQueue) if (c == cls) units++;
                 if (b.Training == (int)cls) units++;
             }
-            return units / Math.Max(1, Teams[team].Civ.Stats(cls).RegimentSize);
+            return units / GameRules.AiLotFor(Teams[team].Civ.Stats(cls));
         }
 
         /// <summary>Avvia il miglioramento di un estrattore al livello successivo (costo pagato subito). Richiede Municipio di tier pari al livello di arrivo.</summary>
@@ -581,8 +581,8 @@ namespace Vexillum.Core.Sim
                     switch (b.Kind)
                     {
                         case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood * (1f + (td.Techs[GameRules.TechRotazione] ? GameRules.FarmTechBonus : 0f) + (td.Techs[GameRules.TechAratro] ? GameRules.FarmTechBonus : 0f)); break;
-                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level); break;
-                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level); break;
+                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
+                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
                     }
                 }
                 pf *= civ.FoodProduction; pw *= civ.WoodProduction; pg *= civ.GoldProduction;
@@ -810,42 +810,22 @@ namespace Vexillum.Core.Sim
             return td.CapitalPos + toEnemy * (55f + (c / 4) * 45f) + right * (((c % 4) - 1.5f) * 70f);
         }
 
-        /// <summary>Una unità appena addestrata compare nell'edificio e raggiunge il reggimento in formazione della sua classe.</summary>
-        void AddRecruit(int team, UnitClass cls, Vec2 from)
+        /// <summary>
+        /// Una unità appena addestrata compare accanto all'edificio come unità a sé (reggimento di un soldato), subito selezionabile,
+        /// e va al punto di raduno se c'è. Si possono unire in blocchi col comando Unisci.
+        /// </summary>
+        void AddRecruit(int team, UnitClass cls, Vec2 from, float radius = 6f)
         {
             var td = Teams[team];
-            int c = (int)cls;
-            SyncForming(td, c);
-            var st = td.Civ.Stats(cls);
-            var reg = td.Forming[c];
-            if (reg == null)
-            {
-                var toEnemy = ToEnemy(team);
-                reg = SpawnRegiment(team, cls, FormingPoint(team, c), toEnemy, 1);
-                reg.Forming = true;
-                td.Forming[c] = reg;
-                _px[_n - 1] = from.X; _py[_n - 1] = from.Y;
-            }
-            else
-            {
-                EnsureSoldierCapacity(_n + 1);
-                int k = _n++;
-                _px[k] = from.X; _py[k] = from.Y;
-                _hp[k] = st.Health;
-                _cd[k] = Hash.Range(_salt ^ _nextSoldierId, 2u, 0f, st.MeleeInterval);
-                _run[k] = 0f;
-                _slot[k] = reg.FormationSize;
-                _lastVolley[k] = 0;
-                _id[k] = _nextSoldierId++;
-                _reg[k] = reg;
-                reg.Alive++; reg.MaxSoldiers++; reg.FormationSize++;
-                // Gli accumulatori del passo valgono già per la recluta: il conteggio non torna indietro di uno al passo dopo
-                if (reg.AccValid) { reg.AccCount++; reg.AccSum += from; }
-                reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype, reg.Kind);
-            }
-            td.Pool[c] = reg.Alive;
-            // Reggimento completo: si scioglie dalla formazione e diventa utilizzabile (con raggruppamento automatico)
-            if (td.AutoGroup && reg.Alive >= st.RegimentSize) { reg.Forming = false; td.Forming[c] = null; td.Pool[c] = 0; SendToRally(td, reg); }
+            var toEnemy = ToEnemy(team);
+            var right = SideOf(team, toEnemy);
+            // Uscita davanti all'edificio, sparse a ventaglio perché non si sovrappongano
+            int k = (int)(_nextRegimentId % 9);
+            var pos = from + toEnemy * (radius + 4f + (k / 3) * 2.5f) + right * ((k % 3 - 1) * 3f);
+            if (Map.IsBlockedAt(pos.X, pos.Y)) pos = from + toEnemy * (radius + 2f);
+            var reg = SpawnRegiment(team, cls, pos, toEnemy, 1);
+            _px[_n - 1] = from.X + toEnemy.X * radius; _py[_n - 1] = from.Y + toEnemy.Y * radius;
+            SendToRally(td, reg);
         }
 
         /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
@@ -866,7 +846,7 @@ namespace Vexillum.Core.Sim
                         if (b.Training >= 0)
                         {
                             if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
-                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos); b.Training = -1;
+                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos, b.Radius); b.Training = -1;
                         }
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;

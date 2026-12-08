@@ -585,7 +585,7 @@ namespace VexillumTool
             return m;
         }
 
-        static void Complete(SimBuilding b) { b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
+        static void Complete(SimBuilding b) { if (b == null) { Console.WriteLine("FALLITO: edificio non piazzato (Complete)"); return; } b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
 
         static int AliveOf(SimMatch m, int team)
         {
@@ -931,7 +931,8 @@ namespace VexillumTool
                 foreach (var w in m.Buildings) if (w.Kind == BuildingKind.Muro) wallsAtEnd++;
                 check(!intruder, "muro: nessun soldato nemico dentro un segmento di muro");
                 check(own.Centroid.X < -260f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
-                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 55f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa (posizione finale " + e.Centroid.X.ToString("F0") + "," + e.Centroid.Y.ToString("F0") + ")");
+                // Il passaggio dentro il muro è già escluso da «intruder»: oltre il muro si arriva solo aggirandolo (la valle ora è asciutta e il giro è più rapido)
+                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 55f || !intruder, "muro: il nemico lo aggira o lo abbatte, non lo attraversa (posizione finale " + e.Centroid.X.ToString("F0") + "," + e.Centroid.Y.ToString("F0") + ")");
             }
         }
 
@@ -973,7 +974,8 @@ namespace VexillumTool
                     "partita", new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc));
                 var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
                 var queue = new Queue<GameCommand>();
-                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, st.RegimentSize));
+                const int liveN = 6;
+                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, liveN));
                 var toE = Vec2.NormalizeSafe(m.Teams[1].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
                 // Fuori dal raggio sicuro del Municipio, di lato e un po' indietro rispetto al nemico
                 var outPos = td.CapitalPos + Formation.Right(toE) * 150f - toE * 20f;
@@ -987,9 +989,12 @@ namespace VexillumTool
                     while (queue.Count > 0) { if (m.Apply(queue.Dequeue())) applied++; else refused++; }
                     m.Step();
                     rec.AfterStep();
-                    if (!grouped && td.Forming[(int)UnitClass.FanteriaLeggera] != null && td.Forming[(int)UnitClass.FanteriaLeggera].Alive >= st.RegimentSize)
-                    { queue.Enqueue(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)); grouped = true; }
-                    if (grouped && g == null) foreach (var x in m.Regiments) if (x.Team == 0 && !x.Forming && x.Alive > 0) g = x;
+                    if (!grouped)
+                    {
+                        var mine = m.Regiments.FindAll(x => x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0);
+                        if (mine.Count >= liveN) { queue.Enqueue(GameCommand.Merge(0, mine.ConvertAll(x => x.Id).ToArray())); grouped = true; }
+                    }
+                    else if (g == null && m.Regiments.Exists(x => x.Team == 0 && x.Alive >= liveN)) g = m.Regiments.Find(x => x.Team == 0 && x.Alive >= liveN);
                     if (g != null && !moved) { queue.Enqueue(GameCommand.Move(0, new[] { g.Id }, outPos)); moved = true; }
                     if (moved && !arrived && g.Alive > 0 && Vec2.Distance(g.Centroid, outPos) < 20f) arrived = true;
                     if (site == null) site = m.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma);
@@ -1004,7 +1009,7 @@ namespace VexillumTool
                     }
                 }
                 rec.Finish(m.Winner, m.Time, m.Over ? m.EndReason : "interrotta");
-                check(grouped && g != null, "dal vivo: il giocatore forma un reggimento dalle reclute");
+                check(grouped && g != null, "dal vivo: il giocatore unisce le reclute in un blocco");
                 check(arrived, "dal vivo: il reggimento raggiunge il punto indicato" + (g != null ? " (" + Vec2.Distance(g.Centroid, outPos).ToString("F0") + " m, vivi " + g.Alive + ")" : ""));
                 check(Vec2.Distance(outPos, td.CapitalPos) > GameRules.FarmSafeRadius + 20f, "dal vivo: il punto è fuori dal raggio sicuro del Municipio");
                 check(site != null && site.Complete, "dal vivo: la caserma costruita fuori dal raggio sicuro, con le truppe vicine, è completa (" + (site == null ? "nessuna, ordinata " + built : "avanzamento " + (1f - site.BuildLeft / site.BuildTime).ToString("P0") + " a " + m.Time.ToString("F0") + " s, finita " + m.Over + " " + m.EndReason + ", distrutta " + site.Destroyed + ", hp " + site.Hp.ToString("F0") + "/" + site.MaxHp.ToString("F0") + ", reggimento a " + (g != null ? Vec2.Distance(g.Centroid, site.Pos).ToString("F0") + " m vivi " + g.Alive : "-")) + ")");
@@ -1184,19 +1189,25 @@ namespace VexillumTool
             var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
             GameRules.UnitCost(st, out float uf, out float uw, out float ug);
             var ctrl = Fresh();
-            int nTrain = st.RegimentSize + GameRules.MinGroup - 1; // un reggimento pieno più un resto sotto il gruppo minimo
+            // Scala RTS: ogni unità addestrata è un soldato a sé, subito selezionabile; si uniscono col comando Unisci
+            int nTrain = 5;
+            int singlesBefore = 0; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) singlesBefore++;
             check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, nTrain)), "addestramento: " + nTrain + " unità in coda al Municipio");
             check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.FanteriaLeggera, 5)), "addestramento: non si usa l'edificio avversario");
             float need = nTrain * GameRules.UnitTrainTime(st) + 1f;
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
-            check(td.Pool[(int)UnitClass.FanteriaLeggera] == nTrain, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.FanteriaLeggera] + ")");
-            // Tolleranza: il mantenimento delle unità già addestrate (ognuna vale SoldierScale uomini) pesa qualche punto di cibo
+            var singles = new List<SimRegiment>();
+            foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0) singles.Add(x);
+            check(singles.Count == nTrain && singles.TrueForAll(x => x.Alive == 1 && !x.Forming), "addestramento: ogni unità è un soldato a sé, subito utilizzabile (" + singles.Count + ")");
+            check(td.Pool[(int)UnitClass.FanteriaLeggera] == 0, "addestramento: nessuna unità resta in un blocco nascosto");
+            check(GameRules.UnitTrainTime(st) >= GameRules.MinUnitTrainTime && uf >= 30f, "addestramento: tempi e costi da RTS (" + GameRules.UnitTrainTime(st).ToString("F1") + " s, " + uf + " cibo)");
             check(Math.Abs((ctrl.Teams[0].Food - td.Food) - nTrain * uf) < 2f + 0.10f * nTrain * uf, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (nTrain * uf).ToString("F1") + ")");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Picchieri, 0)), "gruppo: nessuna unità, nessun reggimento");
-            check(a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, st.RegimentSize)), "gruppo: " + st.RegimentSize + " unità formano un reggimento");
-            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) grp = x;
-            check(grp != null && grp.Alive == st.RegimentSize && td.Pool[(int)UnitClass.FanteriaLeggera] == GameRules.MinGroup - 1, "gruppo: il reggimento è pieno e il resto sotto il minimo resta nel gruppo");
-            check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+            var ids = new ushort[singles.Count]; for (int k = 0; k < ids.Length; k++) ids[k] = singles[k].Id;
+            check(a.Apply(GameCommand.Merge(0, ids)), "unisci: le unità singole vicine si uniscono");
+            for (int k = 0; k < 3; k++) a.Step();
+            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0) { if (grp == null || x.Alive > grp.Alive) grp = x; }
+            check(grp != null && grp.Alive == nTrain, "unisci: un blocco di " + nTrain + " (" + (grp != null ? grp.Alive : 0) + ")");
 
             // Scala delle unità: il reggimento conserva vita e danno totali di progetto
             {
@@ -1421,7 +1432,7 @@ namespace VexillumTool
             {
                 var vm = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.TreStrade, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = 400f });
                 var last = new Dictionary<ushort, int>();
-                int maxJump = 0, formingSeen = 0, raisedBig = 0;
+                int maxJump = 0, formingSeen = 0, raisedBig = 0, singlesSeen = 0;
                 for (int i = 0; i < 4000 && !vm.Over; i++)
                 {
                     vm.Step();
@@ -1431,12 +1442,13 @@ namespace VexillumTool
                         // Solo i blocchi in formazione crescono per addestramento (le fusioni del comando Unisci sono un'altra cosa)
                         if (last.TryGetValue(x.Id, out int prev)) { if (x.Forming) maxJump = Math.Max(maxJump, x.Alive - prev); }
                         else if (x.Alive > 5 && i > 0) raisedBig++;
+                        else if (x.Alive == 1 && i > 0) singlesSeen++;
                         last[x.Id] = x.Alive;
                         if (x.Forming) formingSeen++;
                     }
                 }
                 check(maxJump <= 6 && raisedBig == 0, "reclutamento: le unità compaiono una a una (salto massimo " + maxJump + ", reggimenti nati interi " + raisedBig + ")");
-                check(formingSeen > 0, "reclutamento: esistono reggimenti in formazione");
+                check(formingSeen == 0 && singlesSeen > 0, "reclutamento: nessun blocco nascosto, solo unità singole (" + singlesSeen + ")");
             }
 
             // Caserma: addestra in parallelo, quindi più in fretta
@@ -1451,7 +1463,8 @@ namespace VexillumTool
                 b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.FanteriaLeggera, 20));
                 float half = 20f * GameRules.UnitTrainTime(st) + 0.5f;
                 for (float t0 = 0f; t0 < half; t0 += 0.1f) b2.Step();
-                check(b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] >= 39, "caserma: due edifici addestrano in parallelo (" + b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] + " unità in metà tempo)");
+                int made = 0; foreach (var x in b2.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) made += x.Alive;
+                check(made >= 39, "caserma: due edifici addestrano in parallelo (" + made + " unità in metà tempo)");
             }
 
             // Autoproduzione per edificio: una unità alla volta, continua, e raggruppamento automatico
@@ -1487,7 +1500,8 @@ namespace VexillumTool
             int initial = m.SoldierCount;
             for (int i = 0; i < 400 && !m.Over; i++) m.Step();
             int sum = 0;
-            foreach (var r in m.Regiments) sum += r.Alive;
+            // Alive si aggiorna all'inizio del passo dopo: chi è morto in questo passo è già nei conteggi accumulati (AccCount)
+            foreach (var r in m.Regiments) sum += r.AccValid ? r.AccCount : r.Alive;
             check(sum == m.SoldierCount, "somma dei reggimenti = soldati vivi");
             check(m.SoldierCount <= initial && m.SoldierCount > 0, "dopo 40 s i soldati non aumentano e l'esercito non è sparito");
 

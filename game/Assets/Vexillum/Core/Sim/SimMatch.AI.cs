@@ -1260,8 +1260,9 @@ namespace Vexillum.Core.Sim
         /// </summary>
         void AIRecruit(int team, SimTeam td)
         {
-            int army = (int)Math.Ceiling(RegimentBacklog(team));
-            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army++;
+            // Esercito in lotti equivalenti (GameRules.AiLot unità): con le unità singole un reggimento non è più un'unità di misura
+            float army = (float)Math.Ceiling(RegimentBacklog(team));
+            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army += r.Alive / (float)GameRules.AiLotFor(r.St);
 
             _aiSaving[team] = false;
             bool bo = AIBuildOrder(team, td);
@@ -1283,6 +1284,7 @@ namespace Vexillum.Core.Sim
             { td.ReserveFood = rf; td.ReserveWood = rw; td.ReserveGold = rg; }
             else td.ReserveFood = td.ReserveWood = td.ReserveGold = 0f;
             td.ReserveWood += _aiBoResW[team]; td.ReserveGold += _aiBoResG[team];
+            AISiegeMinimum(team, td);
             if (bo) return;
 
             // Un reggimento in addestramento per ogni edificio di produzione (almeno la coda del livello): caserme ferme = risorse sprecate
@@ -1303,7 +1305,7 @@ namespace Vexillum.Core.Sim
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
             foreach (var r in Regiments)
-                if (r.Team == team && !r.Forming) { counts[(int)r.Class] += 1f; total += 1f; }
+                if (r.Team == team && !r.Forming) { float q = r.Alive / (float)GameRules.AiLotFor(r.St); counts[(int)r.Class] += q; total += q; }
             for (int qc = 0; qc < UnitClasses.Count; qc++) { float pipe = ClassPipeline(team, (UnitClass)qc); counts[qc] += pipe; total += pipe; }
             for (int c = 0; c < UnitClasses.Count; c++)
                 if (civ.Stats((UnitClass)c).Tier <= td.Tier) weightSum += civ.AiComposition[c];
@@ -1362,8 +1364,9 @@ namespace Vexillum.Core.Sim
                 if (r.Team == team && r.Alive > 0) { allUnits += r.Alive; if (GameRules.IsSiegeClass(r.Class)) siegeUnits += r.Alive; }
             // Conta le macchine, non i reggimenti: l'IA le forma a gruppi di 1–3 e un reggimento di una macchina fa 1/12 di un ariete pieno
             for (int c = 0; c < UnitClasses.Count; c++)
-                if (GameRules.IsSiegeClass((UnitClass)c)) siegeUnits += ClassPipeline(team, (UnitClass)c) * Math.Max(1, civ.Stats((UnitClass)c).RegimentSize);
-            if (!Settings.BattleMode && siegeUnits < Math.Max(24f, 0.30f * allUnits))
+                if (GameRules.IsSiegeClass((UnitClass)c)) siegeUnits += ClassPipeline(team, (UnitClass)c) * GameRules.AiLotFor(civ.Stats((UnitClass)c));
+            // Scala RTS: bastano 2 macchine, o il 12% delle unità
+            if (!Settings.BattleMode && siegeUnits < Math.Max(2f, 0.12f * allUnits))
             {
                 int sbest = -1;
                 foreach (var sc in new[] { UnitClass.Ariete, UnitClass.Mangano })
@@ -1384,6 +1387,41 @@ namespace Vexillum.Core.Sim
             if (pick >= 0) AIQueueLot(team, td, (UnitClass)pick, siegePicked);
         }
 
+        /// <summary>
+        /// Scala RTS: un Municipio cade solo sotto l'assedio, quindi appena sbloccati gli arieti l'IA ne tiene almeno 2 (o il 12% delle unità),
+        /// uno alla volta e senza aspettare che la coda generale si svuoti (con le code piene non ne addestrava mai: partite tutte patte).
+        /// </summary>
+        void AISiegeMinimum(int team, SimTeam td)
+        {
+            if (Settings.BattleMode) return;
+            var civ = td.Civ;
+            var ram = civ.Stats(UnitClass.Ariete);
+            if (ram.Tier > td.Tier) return;
+            float siege = 0f, all = 0f;
+            foreach (var r in Regiments)
+                if (r.Team == team && r.Alive > 0) { all += r.Alive; if (GameRules.IsSiegeClass(r.Class)) siege += r.Alive; }
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed) continue;
+                if (b.Training >= 0 && GameRules.IsSiegeClass((UnitClass)b.Training)) siege++;
+                foreach (var q in b.TrainQueue) if (GameRules.IsSiegeClass(q)) siege++;
+            }
+            if (siege >= Math.Max(2f, 0.12f * all)) return;
+            if (!HasProducer(team, UnitClass.Ariete)) { EnsureProducer(team, td, UnitClass.Ariete); return; }
+            GameRules.UnitCost(ram, out float f, out float w, out float g);
+            if (td.Food < f || td.Wood < w || td.Gold < g) return;
+            SimBuilding best = null; int load = int.MaxValue;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || !IsProducer(b) || !GameRules.CanTrain(b.Kind, UnitClass.Ariete)) continue;
+                int l = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
+                if (l < load) { load = l; best = b; }
+            }
+            if (best == null) return;
+            // L'ariete passa davanti alla coda dell'edificio
+            best.TrainQueue.Insert(0, UnitClass.Ariete);
+        }
+
         /// <summary>Lotto grande quanto le scorte libere permettono, almeno il gruppo minimo e al più un reggimento pieno; la parte non coperta si paga man mano.</summary>
         void AIQueueLot(int team, SimTeam td, UnitClass cls, bool ignoreBacklog = false)
         {
@@ -1393,7 +1431,7 @@ namespace Vexillum.Core.Sim
             if (uf > 0f) afford = Math.Min(afford, Math.Max(0f, td.Food - td.ReserveFood) / uf);
             if (uw > 0f) afford = Math.Min(afford, Math.Max(0f, td.Wood - td.ReserveWood) / uw);
             if (ug > 0f) afford = Math.Min(afford, Math.Max(0f, td.Gold - td.ReserveGold) / ug);
-            int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(st.RegimentSize, Math.Floor(afford)));
+            int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(GameRules.AiLotFor(st), Math.Floor(afford)));
             TryRecruit(team, cls, n, true, ignoreBacklog);
         }
 

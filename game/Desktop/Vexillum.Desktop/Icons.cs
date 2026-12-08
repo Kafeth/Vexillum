@@ -193,6 +193,7 @@ namespace Vexillum.Desktop
                     if (p[0] == "idle") { Line(r, 0.66f, 0.5f, 0.86f, 0.5f, 0.04f, Col(255, 214, 102)); Line(r, 0.86f, 0.5f, 0.66f, 0.68f, 0.04f, Col(255, 214, 102)); Line(r, 0.66f, 0.68f, 0.86f, 0.68f, 0.04f, Col(255, 214, 102)); }
                     break;
                 }
+                case "res": Res(r, p[1]); break;
                 case "trade": Res(Sub(r, 0.0f, 0.15f, 0.5f, 0.5f), p[1]); Res(Sub(r, 0.5f, 0.35f, 0.5f, 0.5f), p[2]); Arrow(r, 0.2f, 0.78f, 0.8f, 0.78f, Col(240, 240, 240)); Line(r, 0.5f, 0.12f, 0.5f, 0.12f, 0.01f, Col(0, 0, 0, 0)); break;
                 case "up":
                     switch (p[1])
