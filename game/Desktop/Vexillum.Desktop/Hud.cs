@@ -765,7 +765,7 @@ namespace Vexillum.Desktop
                 int next = -1;
                 for (int k = 1; k <= UnitClasses.Count; k++)
                 {
-                    int c = (b.AutoClass + k + UnitClasses.Count + 1) % (UnitClasses.Count + 1) - 1;
+                    int c = (b.AutoClass + 1 + k) % (UnitClasses.Count + 1) - 1; // posizione 0 = spenta, poi le classi (prima mancava il +1: dallo spento si tornava subito a spento)
                     if (c < 0) { next = -1; break; }
                     if (GameRules.CanTrain(b.Kind, (UnitClass)c) && td.Civ.Stats((UnitClass)c).Tier <= td.Tier) { next = c; break; }
                 }
