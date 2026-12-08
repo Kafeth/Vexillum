@@ -21,6 +21,8 @@ namespace Vexillum.Desktop.Net
         readonly NetPeer _peer;
         readonly SimMatch _m;
         public readonly int LocalTeam;
+        /// <summary>Squadra dell'altro giocatore umano (1 nel 1 contro 1; nelle partite a squadre può essere un alleato o un avversario).</summary>
+        public readonly int RemoteTeam;
         readonly List<GameCommand> _outgoing = new List<GameCommand>();
         readonly Dictionary<long, List<GameCommand>> _local = new Dictionary<long, List<GameCommand>>();
         readonly Dictionary<long, List<GameCommand>> _remote = new Dictionary<long, List<GameCommand>>();
@@ -32,9 +34,9 @@ namespace Vexillum.Desktop.Net
         public long LastCheckedStep { get; private set; }
         public long TurnsReceived { get; private set; }
 
-        public Lockstep(NetPeer peer, int localTeam, SimMatch match)
+        public Lockstep(NetPeer peer, int localTeam, int remoteTeam, SimMatch match)
         {
-            _peer = peer; LocalTeam = localTeam; _m = match;
+            _peer = peer; LocalTeam = localTeam; RemoteTeam = remoteTeam; _m = match;
         }
 
         /// <summary>Ordine del giocatore locale: sarà eseguito (da entrambi) tra <see cref="Delay"/> passi.</summary>
@@ -96,7 +98,7 @@ namespace Vexillum.Desktop.Net
                     {
                         int len = r.ReadUInt16();
                         var c = GameCommand.FromBytes(r.ReadBytes(len));
-                        c.Team = 1 - LocalTeam; // l'altro giocatore può comandare solo la propria squadra
+                        c.Team = RemoteTeam; // l'altro giocatore può comandare solo la propria squadra
                         list.Add(c);
                     }
                     _remote[step] = list;

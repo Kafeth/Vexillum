@@ -34,6 +34,119 @@ namespace Vexillum.Core
             throw new ArgumentException("Mappa sconosciuta: " + id);
         }
 
+        static readonly Dictionary<string, TerrainMap> _teamMaps = new Dictionary<string, TerrainMap>();
+
+        /// <summary>
+        /// Mappa per <paramref name="perSide"/> giocatori per lato (1 = la mappa 1 contro 1). Stesso terreno; le basi di un lato si
+        /// distribuiscono da nord a sud nella metà ovest, specchiate a est, e ogni base riceve vicino un giacimento di legno e uno d'oro.
+        /// Le posizioni di partenza vanno a coppie: indice 2k ovest e 2k+1 est (k = posto nel lato).
+        /// </summary>
+        public static TerrainMap Get(string id, int perSide)
+        {
+            var baseMap = Get(id);
+            perSide = Math.Max(1, Math.Min(4, perSide));
+            if (perSide == 1) return baseMap;
+            string key = id + "#" + perSide;
+            lock (_teamMaps)
+            {
+                if (_teamMaps.TryGetValue(key, out var cached)) return cached;
+                var m = BuildTeamVariant(baseMap, perSide);
+                _teamMaps[key] = m;
+                return m;
+            }
+        }
+
+        static TerrainMap BuildTeamVariant(TerrainMap b, int perSide)
+        {
+            var m = new TerrainMap
+            {
+                Id = b.Id, Name = b.Name, Description = b.Description, Size = b.Size, Grid = b.Grid,
+                Height = b.Height, Blocked = b.Blocked,
+                StartX = new float[perSide * 2], StartZ = new float[perSide * 2],
+            };
+            float span = perSide == 2 ? 210f : Math.Min(b.Half - 140f, perSide == 3 ? 300f : 360f); // distanza nord-sud delle basi esterne dall'asse
+            float baseX = -Math.Abs(b.StartX[0]);
+            var starts = new List<Vec2>();
+            for (int k = 0; k < perSide; k++)
+            {
+                float z = perSide == 1 ? 0f : -span + 2f * span * k / (perSide - 1);
+                // Posto edificabile più vicino a quello ideale (piano intorno al Municipio, lontano dalle altre basi), con x < -150
+                Vec2 best = new Vec2(baseX, z); float bestD = float.MaxValue;
+                for (float r = 0f; r <= 160f; r += 8f)
+                {
+                    int nAng = r == 0f ? 1 : 24;
+                    for (int a = 0; a < nAng; a++)
+                    {
+                        float ang = a * 6.2831853f / nAng;
+                        float x = baseX + (float)Math.Cos(ang) * r, zz = z + (float)Math.Sin(ang) * r;
+                        if (x > -150f || x < -b.Half + 70f || Math.Abs(zz) > b.Half - 70f) continue;
+                        if (!BaseFits(b, x, zz)) continue;
+                        bool farOk = true;
+                        foreach (var o in starts) if (Vec2.DistanceSq(o, new Vec2(x, zz)) < 170f * 170f) { farOk = false; break; }
+                        if (!farOk) continue;
+                        float d = r;
+                        if (d < bestD) { bestD = d; best = new Vec2(x, zz); }
+                    }
+                    if (bestD < float.MaxValue) break;
+                }
+                starts.Add(best);
+                m.StartX[k * 2] = best.X; m.StartZ[k * 2] = best.Y;
+                m.StartX[k * 2 + 1] = -best.X; m.StartZ[k * 2 + 1] = best.Y;
+            }
+            // Giacimenti: quelli della mappa, meno quelli troppo vicini a una base (sotto il Municipio o le fattorie), più due per base
+            var deps = new List<MapDeposit>();
+            foreach (var d in b.Deposits)
+            {
+                bool clash = false;
+                foreach (var st in starts)
+                    if (Vec2.DistanceSq(new Vec2(-Math.Abs(d.X), d.Z), st) < 55f * 55f) { clash = true; break; }
+                if (!clash) deps.Add(d);
+            }
+            foreach (var st in starts)
+            {
+                for (int kind = 0; kind < 2; kind++)
+                {
+                    var dk = kind == 0 ? DepositKind.Legno : DepositKind.Oro;
+                    int already = 0;
+                    foreach (var d in deps)
+                        if (d.Kind == dk && d.X < 0f && Vec2.DistanceSq(new Vec2(d.X, d.Z), st) < 120f * 120f) already++;
+                    if (already >= 1) continue;
+                    bool placed = false;
+                    for (float r = 65f; r <= 115f && !placed; r += 10f)
+                        for (int a = 0; a < 16 && !placed; a++)
+                        {
+                            float ang = (a * 6.2831853f / 16f) + kind * 0.2f;
+                            float x = st.X + (float)Math.Cos(ang) * r, z = st.Y + (float)Math.Sin(ang) * r;
+                            if (x > -40f || !TerrainBuilder.Buildable(b, x, z)) continue;
+                            bool free = true;
+                            foreach (var d in deps) if (Vec2.DistanceSq(new Vec2(d.X, d.Z), new Vec2(x, z)) < 40f * 40f) { free = false; break; }
+                            foreach (var s2 in starts) if (Vec2.DistanceSq(s2, new Vec2(x, z)) < 55f * 55f) free = false;
+                            if (!free) continue;
+                            deps.Add(new MapDeposit { Kind = dk, X = x, Z = z });
+                            deps.Add(new MapDeposit { Kind = dk, X = -x, Z = z });
+                            placed = true;
+                        }
+                }
+            }
+            m.Deposits = deps.ToArray();
+            return m;
+        }
+
+        /// <summary>C'è posto per una base: Municipio, fattorie e lavoratori su terreno piano e praticabile in un cerchio di 45 m.</summary>
+        static bool BaseFits(TerrainMap map, float x, float z)
+        {
+            for (float r = 0f; r <= 45f; r += 15f)
+                for (int a = 0; a < (r == 0f ? 1 : 12); a++)
+                {
+                    float ang = a * 6.2831853f / 12f;
+                    float px = x + (float)Math.Cos(ang) * r, pz = z + (float)Math.Sin(ang) * r;
+                    if (map.IsBlockedAt(px, pz)) return false;
+                    map.GradientAt(px, pz, out float gx, out float gz);
+                    if (gx * gx + gz * gz > 0.25f * 0.25f) return false;
+                }
+            return true;
+        }
+
         /// <summary>
         /// Valle del Falco: due basi su terrazze alte, una valle centrale ampia attraversata dalla linea di mezzeria,
         /// due creste montuose a V che la chiudono a nord e a sud lasciando un corridoio. Una collina sull'asse domina il centro.
@@ -42,7 +155,7 @@ namespace Vexillum.Core
         {
             var b = new TerrainBuilder();
             b.Mesa(-386f, 0f, 121f, 10f);                        // terrazza di partenza
-            b.Hill(-178f, 0f, 79f, -7f);                        // la valle si apre verso il centro
+            b.Hill(-178f, 0f, 79f, -0.25f);                     // la valle si apre verso il centro (asciutta: a −7 m era un lago che sbarrava la strada)
             b.Ridge(-236f, -357f, -21f, -186f, 41f, 80f);        // cresta nord (impraticabile al centro)
             b.Ridge(-236f, 357f, -21f, 186f, 41f, 80f);          // cresta sud
             b.Hill(-164f, -86f, 46f, 18f);                      // alture di guardia sul corridoio
@@ -109,7 +222,7 @@ namespace Vexillum.Core
         static TerrainMap BuildAltopiano()
         {
             var b = new TerrainBuilder();
-            b.Hill(-386f, 0f, 136f, -6f);                        // base in conca
+            b.Hill(-386f, 0f, 136f, -0.25f);                     // base in conca, all'asciutto (a −6 m era sott'acqua: ora l'acqua profonda blocca)
             b.Mesa(0f, 0f, 193f, 26f);                           // altopiano centrale
             b.Ridge(-307f, -243f, -93f, -193f, 39f, 78f);       // creste che stringono gli accessi
             b.Ridge(-307f, 243f, -93f, 193f, 39f, 78f);

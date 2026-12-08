@@ -52,7 +52,7 @@ namespace Vexillum.Desktop
                 if (regs.Count > 0)
                 {
                     _c.Selected.Clear(); _c.Selected.AddRange(regs); _c.SelectedBuilding = 0;
-                    var e = m.Teams[1 - t].CapitalPos;
+                    var e = m.Teams[m.PrimaryFoe(t)].CapitalPos;
                     var c = td.CapitalPos;
                     _s.Issue(GameCommand.Move(t, regs.ToArray(), new Vec2((c.X + e.X) * 0.5f, (c.Y + e.Y) * 0.5f)));
                     _stage = 3;

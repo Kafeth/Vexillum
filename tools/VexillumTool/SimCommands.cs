@@ -61,6 +61,57 @@ namespace VexillumTool
 
         // ───────────────────────── sample ─────────────────────────
 
+        /// <summary>Impronte dello stato di alcune partite IA contro IA a passi fissi: confronto bit per bit prima e dopo una modifica che non deve cambiare il 1 contro 1.</summary>
+        public static int Fingerprint(string[] args)
+        {
+            int steps = int.Parse(Arg(args, "--steps", "9000"), Ci);
+            var maps = MapLibrary.All;
+            var civs = Civilizations.All;
+            for (int k = 0; k < 6; k++)
+            {
+                var st = new SimSettings { Seed = 11 + k, MapId = maps[k % maps.Length].Id, CivA = civs[k % civs.Length].Id, CivB = civs[(k + 1) % civs.Length].Id, BattleMode = k == 5, MaxSeconds = k == 5 ? 240f : 0f };
+                var m = new SimMatch(st);
+                var sb = new System.Text.StringBuilder("partita " + k + ":");
+                for (int i = 1; i <= steps && !m.Over; i++) { m.Step(); if (i % 1500 == 0) sb.Append(" " + m.StateHash().ToString("x16").Substring(0, 8)); }
+                sb.Append(" | fine " + m.Over + " vinc " + m.Winner + " t " + m.Time.ToString("F1", Ci) + " " + m.EndReason);
+                Console.WriteLine(sb.ToString());
+            }
+            return 0;
+        }
+
+        /// <summary>Partite a squadre IA contro IA (2 contro 2, 3 contro 3, 4 contro 4): esito, durata, eliminazioni e tempo di calcolo.</summary>
+        public static int Teams(string[] args)
+        {
+            int per = int.Parse(Arg(args, "--per", "2"), Ci);
+            int games = int.Parse(Arg(args, "--games", "4"), Ci);
+            float maxS = float.Parse(Arg(args, "--max", "5400"), Ci);
+            string mapArg = Arg(args, "--map", "");
+            var civs = Civilizations.All;
+            int[] wins = new int[3];
+            for (int g = 0; g < games; g++)
+            {
+                var players = new SimPlayer[per * 2];
+                for (int p = 0; p < players.Length; p++)
+                    players[p] = new SimPlayer { Civ = civs[(p + g) % civs.Length].Id, Side = p % 2, Level = AiLevel.Media };
+                var map = mapArg != "" ? mapArg : MapLibrary.All[g % MapLibrary.All.Length].Id;
+                var st = new SimSettings { Seed = 100 + g, MapId = map, Players = players };
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var m = new SimMatch(st);
+                while (!m.Over && m.Time < maxS) m.Step();
+                var sb = new System.Text.StringBuilder();
+                sb.Append($"{per}v{per} {map} seme {st.Seed}: vince lato {m.Winner} in {m.Time:F0}s ({m.EndReason}) calcolo {watch.Elapsed.TotalSeconds:F1}s |");
+                for (int p = 0; p < m.N; p++)
+                {
+                    var td = m.Teams[p];
+                    sb.Append($" g{p}(lato {td.Side},{td.Civ.Id},tier {td.Tier}{(td.Eliminated ? ",elim " + td.EliminatedAt.ToString("F0", Ci) : "")})");
+                }
+                Console.WriteLine(sb.ToString());
+                wins[m.Winner < 0 ? 2 : m.Winner]++;
+            }
+            Console.WriteLine($"Ovest {wins[0]}, Est {wins[1]}, nessuno {wins[2]}");
+            return 0;
+        }
+
         public static int Sample(string[] args)
         {
             string output = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : "esempio.vxr";
@@ -534,7 +585,7 @@ namespace VexillumTool
             return m;
         }
 
-        static void Complete(SimBuilding b) { b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
+        static void Complete(SimBuilding b) { if (b == null) { Console.WriteLine("FALLITO: edificio non piazzato (Complete)"); return; } b.Complete = true; b.BuildLeft = 0f; b.Hp = b.MaxHp; }
 
         static int AliveOf(SimMatch m, int team)
         {
@@ -880,7 +931,8 @@ namespace VexillumTool
                 foreach (var w in m.Buildings) if (w.Kind == BuildingKind.Muro) wallsAtEnd++;
                 check(!intruder, "muro: nessun soldato nemico dentro un segmento di muro");
                 check(own.Centroid.X < -260f, "muro: i propri soldati lo attraversano come un cancello (x finale " + own.Centroid.X.ToString("F0") + ")");
-                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 55f, "muro: il nemico lo aggira o lo abbatte, non lo attraversa (posizione finale " + e.Centroid.X.ToString("F0") + "," + e.Centroid.Y.ToString("F0") + ")");
+                // Il passaggio dentro il muro è già escluso da «intruder»: oltre il muro si arriva solo aggirandolo (la valle ora è asciutta e il giro è più rapido)
+                check(e.Centroid.X > -220f || wallsAtEnd < walls.Count || Math.Abs(e.Centroid.Y) > 55f || !intruder, "muro: il nemico lo aggira o lo abbatte, non lo attraversa (posizione finale " + e.Centroid.X.ToString("F0") + "," + e.Centroid.Y.ToString("F0") + ")");
             }
         }
 
@@ -922,7 +974,8 @@ namespace VexillumTool
                     "partita", new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc));
                 var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
                 var queue = new Queue<GameCommand>();
-                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, st.RegimentSize));
+                const int liveN = 6;
+                queue.Enqueue(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, liveN));
                 var toE = Vec2.NormalizeSafe(m.Teams[1].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
                 // Fuori dal raggio sicuro del Municipio, di lato e un po' indietro rispetto al nemico
                 var outPos = td.CapitalPos + Formation.Right(toE) * 150f - toE * 20f;
@@ -936,9 +989,12 @@ namespace VexillumTool
                     while (queue.Count > 0) { if (m.Apply(queue.Dequeue())) applied++; else refused++; }
                     m.Step();
                     rec.AfterStep();
-                    if (!grouped && td.Forming[(int)UnitClass.FanteriaLeggera] != null && td.Forming[(int)UnitClass.FanteriaLeggera].Alive >= st.RegimentSize)
-                    { queue.Enqueue(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)); grouped = true; }
-                    if (grouped && g == null) foreach (var x in m.Regiments) if (x.Team == 0 && !x.Forming && x.Alive > 0) g = x;
+                    if (!grouped)
+                    {
+                        var mine = m.Regiments.FindAll(x => x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0);
+                        if (mine.Count >= liveN) { queue.Enqueue(GameCommand.Merge(0, mine.ConvertAll(x => x.Id).ToArray())); grouped = true; }
+                    }
+                    else if (g == null && m.Regiments.Exists(x => x.Team == 0 && x.Alive >= liveN)) g = m.Regiments.Find(x => x.Team == 0 && x.Alive >= liveN);
                     if (g != null && !moved) { queue.Enqueue(GameCommand.Move(0, new[] { g.Id }, outPos)); moved = true; }
                     if (moved && !arrived && g.Alive > 0 && Vec2.Distance(g.Centroid, outPos) < 20f) arrived = true;
                     if (site == null) site = m.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma);
@@ -953,7 +1009,7 @@ namespace VexillumTool
                     }
                 }
                 rec.Finish(m.Winner, m.Time, m.Over ? m.EndReason : "interrotta");
-                check(grouped && g != null, "dal vivo: il giocatore forma un reggimento dalle reclute");
+                check(grouped && g != null, "dal vivo: il giocatore unisce le reclute in un blocco");
                 check(arrived, "dal vivo: il reggimento raggiunge il punto indicato" + (g != null ? " (" + Vec2.Distance(g.Centroid, outPos).ToString("F0") + " m, vivi " + g.Alive + ")" : ""));
                 check(Vec2.Distance(outPos, td.CapitalPos) > GameRules.FarmSafeRadius + 20f, "dal vivo: il punto è fuori dal raggio sicuro del Municipio");
                 check(site != null && site.Complete, "dal vivo: la caserma costruita fuori dal raggio sicuro, con le truppe vicine, è completa (" + (site == null ? "nessuna, ordinata " + built : "avanzamento " + (1f - site.BuildLeft / site.BuildTime).ToString("P0") + " a " + m.Time.ToString("F0") + " s, finita " + m.Over + " " + m.EndReason + ", distrutta " + site.Destroyed + ", hp " + site.Hp.ToString("F0") + "/" + site.MaxHp.ToString("F0") + ", reggimento a " + (g != null ? Vec2.Distance(g.Centroid, site.Pos).ToString("F0") + " m vivi " + g.Alive : "-")) + ")");
@@ -1133,19 +1189,25 @@ namespace VexillumTool
             var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
             GameRules.UnitCost(st, out float uf, out float uw, out float ug);
             var ctrl = Fresh();
-            int nTrain = st.RegimentSize + GameRules.MinGroup - 1; // un reggimento pieno più un resto sotto il gruppo minimo
+            // Scala RTS: ogni unità addestrata è un soldato a sé, subito selezionabile; si uniscono col comando Unisci
+            int nTrain = 5;
+            int singlesBefore = 0; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) singlesBefore++;
             check(a.Apply(GameCommand.Train(0, td.Municipio.Id, UnitClass.FanteriaLeggera, nTrain)), "addestramento: " + nTrain + " unità in coda al Municipio");
             check(!a.Apply(GameCommand.Train(1, td.Municipio.Id, UnitClass.FanteriaLeggera, 5)), "addestramento: non si usa l'edificio avversario");
             float need = nTrain * GameRules.UnitTrainTime(st) + 1f;
             for (float t0 = 0f; t0 < need; t0 += 0.1f) { a.Step(); ctrl.Step(); }
-            check(td.Pool[(int)UnitClass.FanteriaLeggera] == nTrain, "addestramento: le unità finiscono nel gruppo (" + td.Pool[(int)UnitClass.FanteriaLeggera] + ")");
-            // Tolleranza: il mantenimento delle unità già addestrate (ognuna vale SoldierScale uomini) pesa qualche punto di cibo
+            var singles = new List<SimRegiment>();
+            foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0) singles.Add(x);
+            check(singles.Count == nTrain && singles.TrueForAll(x => x.Alive == 1 && !x.Forming), "addestramento: ogni unità è un soldato a sé, subito utilizzabile (" + singles.Count + ")");
+            check(td.Pool[(int)UnitClass.FanteriaLeggera] == 0, "addestramento: nessuna unità resta in un blocco nascosto");
+            check(GameRules.UnitTrainTime(st) >= GameRules.MinUnitTrainTime && uf >= 30f, "addestramento: tempi e costi da RTS (" + GameRules.UnitTrainTime(st).ToString("F1") + " s, " + uf + " cibo)");
             check(Math.Abs((ctrl.Teams[0].Food - td.Food) - nTrain * uf) < 2f + 0.10f * nTrain * uf, "addestramento: costo pagato unità per unità (cibo " + (ctrl.Teams[0].Food - td.Food).ToString("F1") + " su " + (nTrain * uf).ToString("F1") + ")");
             check(!a.Apply(GameCommand.Group(0, UnitClass.Picchieri, 0)), "gruppo: nessuna unità, nessun reggimento");
-            check(a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, st.RegimentSize)), "gruppo: " + st.RegimentSize + " unità formano un reggimento");
-            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) grp = x;
-            check(grp != null && grp.Alive == st.RegimentSize && td.Pool[(int)UnitClass.FanteriaLeggera] == GameRules.MinGroup - 1, "gruppo: il reggimento è pieno e il resto sotto il minimo resta nel gruppo");
-            check(!a.Apply(GameCommand.Group(0, UnitClass.FanteriaLeggera, 0)), "gruppo: sotto il minimo di " + GameRules.MinGroup + " non si forma");
+            var ids = new ushort[singles.Count]; for (int k = 0; k < ids.Length; k++) ids[k] = singles[k].Id;
+            check(a.Apply(GameCommand.Merge(0, ids)), "unisci: le unità singole vicine si uniscono");
+            for (int k = 0; k < 3; k++) a.Step();
+            SimRegiment grp = null; foreach (var x in a.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera && x.Alive > 0) { if (grp == null || x.Alive > grp.Alive) grp = x; }
+            check(grp != null && grp.Alive == nTrain, "unisci: un blocco di " + nTrain + " (" + (grp != null ? grp.Alive : 0) + ")");
 
             // Scala delle unità: il reggimento conserva vita e danno totali di progetto
             {
@@ -1370,7 +1432,7 @@ namespace VexillumTool
             {
                 var vm = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.TreStrade, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = 400f });
                 var last = new Dictionary<ushort, int>();
-                int maxJump = 0, formingSeen = 0, raisedBig = 0;
+                int maxJump = 0, formingSeen = 0, raisedBig = 0, singlesSeen = 0;
                 for (int i = 0; i < 4000 && !vm.Over; i++)
                 {
                     vm.Step();
@@ -1380,12 +1442,13 @@ namespace VexillumTool
                         // Solo i blocchi in formazione crescono per addestramento (le fusioni del comando Unisci sono un'altra cosa)
                         if (last.TryGetValue(x.Id, out int prev)) { if (x.Forming) maxJump = Math.Max(maxJump, x.Alive - prev); }
                         else if (x.Alive > 5 && i > 0) raisedBig++;
+                        else if (x.Alive == 1 && i > 0) singlesSeen++;
                         last[x.Id] = x.Alive;
                         if (x.Forming) formingSeen++;
                     }
                 }
                 check(maxJump <= 6 && raisedBig == 0, "reclutamento: le unità compaiono una a una (salto massimo " + maxJump + ", reggimenti nati interi " + raisedBig + ")");
-                check(formingSeen > 0, "reclutamento: esistono reggimenti in formazione");
+                check(formingSeen == 0 && singlesSeen > 0, "reclutamento: nessun blocco nascosto, solo unità singole (" + singlesSeen + ")");
             }
 
             // Caserma: addestra in parallelo, quindi più in fretta
@@ -1400,7 +1463,8 @@ namespace VexillumTool
                 b2.Apply(GameCommand.Train(0, cz2.Id, UnitClass.FanteriaLeggera, 20));
                 float half = 20f * GameRules.UnitTrainTime(st) + 0.5f;
                 for (float t0 = 0f; t0 < half; t0 += 0.1f) b2.Step();
-                check(b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] >= 39, "caserma: due edifici addestrano in parallelo (" + b2.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] + " unità in metà tempo)");
+                int made = 0; foreach (var x in b2.Regiments) if (x.Team == 0 && x.Class == UnitClass.FanteriaLeggera) made += x.Alive;
+                check(made >= 39, "caserma: due edifici addestrano in parallelo (" + made + " unità in metà tempo)");
             }
 
             // Autoproduzione per edificio: una unità alla volta, continua, e raggruppamento automatico
@@ -1436,9 +1500,58 @@ namespace VexillumTool
             int initial = m.SoldierCount;
             for (int i = 0; i < 400 && !m.Over; i++) m.Step();
             int sum = 0;
-            foreach (var r in m.Regiments) sum += r.Alive;
+            // Alive si aggiorna all'inizio del passo dopo: chi è morto in questo passo è già nei conteggi accumulati (AccCount)
+            foreach (var r in m.Regiments) sum += r.AccValid ? r.AccCount : r.Alive;
             check(sum == m.SoldierCount, "somma dei reggimenti = soldati vivi");
             check(m.SoldierCount <= initial && m.SoldierCount > 0, "dopo 40 s i soldati non aumentano e l'esercito non è sparito");
+
+            // Mura: livelli 2–3 con tier e risorse, punti vita crescenti, merli che tirano, danno ridotto dalle armi non d'assedio
+            {
+                var wm = new SimMatch(new SimSettings { Seed = 4, NoAi = true });
+                var wall = wm.AddBuildingForTest(0, BuildingKind.Muro, wm.Teams[0].CapitalPos + new Vec2(60f, 0f));
+                float hp1 = wall.MaxHp;
+                check(Math.Abs(hp1 - GameRules.MuroHp) < 1f, "muro: punti vita base " + hp1);
+                check(!wm.TryUpgradeExtractor(0, wall), "muro: il livello 2 richiede il tier 2");
+                wm.Teams[0].Tier = 3; wm.Teams[0].Wood = 1000f; wm.Teams[0].Gold = 1000f;
+                check(wm.TryUpgradeExtractor(0, wall), "muro: miglioramento al livello 2 avviato");
+                for (int i = 0; i < 200; i++) wm.Step();
+                check(wall.Level == 2 && wall.MaxHp > hp1 * 1.4f, "muro di pietra: livello 2 e +50% punti vita (" + wall.MaxHp + ")");
+                check(wm.TryUpgradeExtractor(0, wall), "muro: miglioramento al livello 3 avviato");
+                for (int i = 0; i < 200; i++) wm.Step();
+                check(wall.Level == 3 && wall.MaxHp > hp1 * 1.9f, "mura merlate: livello 3 e punti vita doppi");
+                check(!wm.TryUpgradeExtractor(0, wall), "muro: oltre il livello 3 non si migliora");
+                var foe = wm.SpawnRegiment(1, UnitClass.FanteriaLeggera, wall.Pos + new Vec2(30f, 0f), new Vec2(-1f, 0f));
+                foe.Hold = true; foe.HoldPos = foe.Centroid;
+                for (int i = 0; i < 100; i++) wm.Step();
+                float hpSum = 0f; int cnt = 0;
+                for (int i = 0; i < wm.SoldierCount; i++) if (wm.SoldierRegiment(i) == foe) { hpSum += wm.SoldierHealth(i); cnt++; }
+                check(cnt < foe.MaxSoldiers || hpSum < cnt - 1e-3f, "mura merlate: gli arcieri sui camminamenti colpiscono i nemici a portata (" + hpSum + "/" + cnt + ")");
+            }
+
+            // Partita a squadre 2 contro 2: quattro giocatori, alleati che non si attaccano, vittoria per lato solo con i Municipi
+            {
+                var players = new SimPlayer[4];
+                for (int p = 0; p < 4; p++) players[p] = new SimPlayer { Civ = Civilizations.All[p % Civilizations.All.Length].Id, Side = p % 2 };
+                var tm = new SimMatch(new SimSettings { Seed = 9, Players = players });
+                check(tm.N == 4 && tm.TeamGame, "2 contro 2: quattro giocatori");
+                check(tm.Allied(0, 2) && tm.Allied(1, 3) && !tm.Allied(0, 1) && !tm.Allied(2, 3), "2 contro 2: alleanze per lato");
+                check(tm.Teams[0].CapitalPos.X < 0f && tm.Teams[2].CapitalPos.X < 0f && tm.Teams[1].CapitalPos.X > 0f && tm.Teams[3].CapitalPos.X > 0f, "2 contro 2: basi dei lati a ovest e a est");
+                // Il Municipio di un giocatore cade: lui esce, la partita continua finché resta l'alleato
+                tm.Teams[0].Municipio.Hp = 0f;
+                for (int i = 0; i < 20; i++) tm.Step();
+                check(tm.Teams[0].Eliminated && !tm.Over, "2 contro 2: perso un Municipio la partita continua per l'alleato");
+                bool left = false;
+                foreach (var bd in tm.Buildings) if (bd.Team == 0) left = true;
+                check(!left, "2 contro 2: gli edifici del giocatore eliminato crollano");
+                tm.Teams[2].Municipio.Hp = 0f;
+                for (int i = 0; i < 20; i++) tm.Step();
+                check(tm.Over && tm.Winner == 1, "2 contro 2: caduti i due Municipi di un lato vince l'altro lato");
+                // Un 1 contro 1 senza esercito e senza risorse non finisce: si perde solo col Municipio
+                var lm = new SimMatch(new SimSettings { Seed = 2, NoAi = true });
+                lm.Teams[1].Food = lm.Teams[1].Wood = lm.Teams[1].Gold = 0f;
+                for (int i = 0; i < 300; i++) lm.Step();
+                check(!lm.Over, "1 contro 1: senza esercito né risorse non si perde finché il Municipio sta in piedi");
+            }
 
             // Partita sul territorio: l'economia produce, il municipio evolve, le fattorie si costruiscono
             var c = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.Altopiano, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 1800f });

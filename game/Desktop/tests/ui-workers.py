@@ -3,12 +3,12 @@
 import sys; sys.argv = [sys.argv[0], "--no-replay", "--mute", "--no-settings"]
 exec(open(__file__.replace("ui-workers.py", "drive.py")).read())
 
-click(320, 603)              # Gioca
+click(232, 626)              # Gioca
 time.sleep(1.5)
 key("period")                # lavoratore libero: selezione e vista centrata
 time.sleep(0.5)
 shot()                       # 1: pannello del lavoratore
-click(30, 60)                # Fattoria dal pannello di costruzione
+key("q"); key("q")           # pannello comandi: edifici economici, poi Fattoria (Q)
 move(600, 470); time.sleep(0.3)
 shot()                       # 2: fantasma con eventuale motivo del rifiuto
 click(600, 470)              # posa: ci va il lavoratore selezionato

@@ -223,8 +223,8 @@ namespace Vexillum.Desktop
             Raylib.SetTextureFilter(_fog, TextureFilter.Bilinear);
             Raylib.SetTextureWrap(_fog, TextureWrap.Clamp);
             BuildTerrainMesh(match.Map);
-            var s = match.Map.StartX; var z = match.Map.StartZ;
-            Center = new Vector2(s[Session.PlayerTeam], z[Session.PlayerTeam]);
+            var cap = match.Teams[Math.Clamp(Session.PlayerTeam, 0, match.N - 1)].CapitalPos;
+            Center = new Vector2(cap.X, cap.Y);
             Yaw = 0f;
             Zoom = 3.2f;
             // La base sta nella parte alta dello schermo: sotto restano libere le truppe, il pannello e il punto di raduno
@@ -334,12 +334,12 @@ namespace Vexillum.Desktop
 
         public bool IsRegimentVisible(SimRegiment r)
         {
-            return r.Team == Session.PlayerTeam || !FogActive || _visibleEnemies.Contains(r.Id);
+            return Session.Friendly(_match, r.Team) || !FogActive || _visibleEnemies.Contains(r.Id);
         }
 
         public bool IsWorkerVisible(SimWorker w)
         {
-            return w.Team == Session.PlayerTeam || !FogActive || _visibleWorkers.Contains(w.Id);
+            return Session.Friendly(_match, w.Team) || !FogActive || _visibleWorkers.Contains(w.Id);
         }
 
         /// <summary>Il punto è nell'area visibile della finestra.</summary>
@@ -352,7 +352,7 @@ namespace Vexillum.Desktop
 
         public bool IsBuildingVisible(SimBuilding b)
         {
-            return b.Team == Session.PlayerTeam || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
+            return Session.Friendly(_match, b.Team) || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
         }
 
         /// <summary>Raggio approssimato dell'area occupata dal reggimento (m).</summary>
@@ -394,9 +394,9 @@ namespace Vexillum.Desktop
                             if (wx * wx + wz * wz <= rad * rad) visible[iy * _fogN + ix] = true;
                         }
                 }
-                foreach (var r in match.Regiments) if (r.Team == Session.PlayerTeam && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
-                foreach (var b in match.Buildings) if (b.Team == Session.PlayerTeam && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
-                foreach (var w in match.Workers) if (w.Team == Session.PlayerTeam && !w.Dead) Reveal(w.Pos, GameRules.WorkerVision);
+                foreach (var r in match.Regiments) if (Session.Friendly(match, r.Team) && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
+                foreach (var b in match.Buildings) if (Session.Friendly(match, b.Team) && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
+                foreach (var w in match.Workers) if (Session.Friendly(match, w.Team) && !w.Dead) Reveal(w.Pos, GameRules.WorkerVision);
             }
             // Bordo sfumato: media 3×3 della visibilità
             for (int iy = 0; iy < _fogN; iy++)
@@ -419,12 +419,12 @@ namespace Vexillum.Desktop
             _visibleEnemies.Clear();
             foreach (var r in match.Regiments)
             {
-                if (r.Team == Session.PlayerTeam || r.Alive <= 0) continue;
+                if (Session.Friendly(match, r.Team) || r.Alive <= 0) continue;
                 if (!FogActive || match.IsVisibleTo(Session.PlayerTeam, r.Centroid, RegimentRadius(r))) _visibleEnemies.Add(r.Id);
             }
             _visibleWorkers.Clear();
             foreach (var w in match.Workers)
-                if (w.Team != Session.PlayerTeam && !w.Dead && (!FogActive || match.IsVisibleTo(Session.PlayerTeam, w.Pos, 2f))) _visibleWorkers.Add(w.Id);
+                if (!Session.Friendly(match, w.Team) && !w.Dead && (!FogActive || match.IsVisibleTo(Session.PlayerTeam, w.Pos, 2f))) _visibleWorkers.Add(w.Id);
         }
 
         /// <summary>Scurisce i vertici del rilievo dove la nebbia copre, e li ricarica sulla GPU.</summary>
@@ -709,7 +709,7 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Rotazione di un edificio: la facciata guarda verso il nemico (+Z del modello → est per la squadra ovest).</summary>
-        static float BuildingYaw(SimBuilding b) { return b.Team == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f; }
+        static float BuildingYaw(SimBuilding b) { return b.Team % 2 == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f; }
 
         void DrawBuildings(SimMatch match, Controls controls)
         {
@@ -719,7 +719,7 @@ namespace Vexillum.Desktop
                 if (b.Destroyed || !IsBuildingVisible(b)) continue;
                 if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 25f)) continue;
                 float y = GroundY(b.Pos.X, b.Pos.Y);
-                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
                 var tint = Dim(fog);
                 float s = b.Radius / NominalRadius(b.Kind);
                 float progress = b.Complete || b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
@@ -748,11 +748,19 @@ namespace Vexillum.Desktop
                         if (len > GameRules.WallSpacing * 1.8f) continue;
                         float mx = (b.Pos.X + o.Pos.X) * 0.5f, mz = (b.Pos.Y + o.Pos.Y) * 0.5f;
                         float phi = MathF.Atan2(-dz, dx);
-                        Models.Draw(Models.Building(BuildingKind.Muro, b.Team), Place(mx, GroundY(mx, mz), mz, phi, len / 5.6f, 1f, 1.1f), tint);
+                        float wy = WallHeightMul(Math.Min(b.Level, o.Level));
+                        Models.Draw(Models.Building(BuildingKind.Muro, b.Team), Place(mx, GroundY(mx, mz), mz, phi, len / 5.6f, wy, 1.1f * (0.9f + 0.1f * wy)), WallTint(tint, Math.Min(b.Level, o.Level)));
                     }
                 }
                 var mesh = Models.Building(b.Kind, b.Team);
-                if (b.Complete || b.BuildTime <= 0f)
+                if (b.Kind == BuildingKind.Muro && b.Complete)
+                {
+                    // Livelli del muro: la pietra è più alta e grigia, le mura merlate hanno uno stendardo ogni tre segmenti
+                    float wy = WallHeightMul(b.Level);
+                    Models.Draw(mesh, Place(b.Pos.X, y, b.Pos.Y, yaw, s, s * wy, s), WallTint(tint, b.Level));
+                    if (b.Level >= 3 && b.Id % 3 == 0) Models.Draw(Models.Banner(b.Team), Place(b.Pos.X, y + ModelHeight(b.Kind) * s * wy, b.Pos.Y, yaw, 0.7f), tint);
+                }
+                else if (b.Complete || b.BuildTime <= 0f)
                 {
                     var place = Place(b.Pos.X, y, b.Pos.Y, yaw, s);
                     Models.Draw(mesh, place, tint);
@@ -789,7 +797,7 @@ namespace Vexillum.Desktop
                 {
                     if (b.Destroyed || !IsBuildingVisible(b)) continue;
                     if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 30f)) continue;
-                    float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                    float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
                     if (fog > 0.5f) continue;
                     bool done = b.Complete || b.BuildTime <= 0f;
                     float s = b.Radius / NominalRadius(b.Kind);
@@ -837,6 +845,15 @@ namespace Vexillum.Desktop
             _lightCand.Add((dx * dx + dz * dz, new Vector4(p, radius), new Vector4(col, 1f)));
         }
 
+        static float WallHeightMul(int level) { return level >= 3 ? 1.45f : level == 2 ? 1.22f : 1f; }
+
+        /// <summary>Tinta del muro per livello: la palizzata è bruna (legno), pietra e mura merlate hanno il colore del modello.</summary>
+        static Color WallTint(Color tint, int level)
+        {
+            if (level >= 2) return tint; // pietra: il colore del modello
+            return new Color((int)(tint.R * 0.95f), (int)(tint.G * 0.80f), (int)(tint.B * 0.62f), 255); // palizzata: legno
+        }
+
         /// <summary>Fiamme, bagliori e fumo degli edifici: dopo tutto l'opaco, senza scrivere la profondità (le parti trasparenti non si tagliano a vicenda).</summary>
         void DrawBuildingGlow(SimMatch match)
         {
@@ -851,7 +868,7 @@ namespace Vexillum.Desktop
                 bool done = b.Complete || b.BuildTime <= 0f;
                 float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
                 if (!done && hpMul >= 0.5f) continue;
-                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
                 float s = b.Radius / NominalRadius(b.Kind);
                 var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
                 // nella nebbia di guerra si vede l'edificio ricordato, non quello che succede adesso: niente fumo né fiamme
@@ -1006,8 +1023,9 @@ namespace Vexillum.Desktop
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
                 bool selected = controls.Selected.Contains(r.Id);
                 if (!selected) continue;
-                float rad = RegimentRadius(r);
-                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + 1.4f, Ui.Accent, 64);
+                bool single = r.Alive <= 1;
+                float rad = single ? 2.2f : RegimentRadius(r);
+                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + (single ? 0.6f : 1.4f), Ui.Accent, single ? 24 : 64);
                 if (r.Team == Session.PlayerTeam && r.Order.Active)
                 {
                     var d = r.Order.Destination;
@@ -1053,9 +1071,11 @@ namespace Vexillum.Desktop
             foreach (var r in match.Regiments)
             {
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                // Soldati singoli: niente etichetta (decine di cartellini coprirebbero la vista); l'anello di selezione basta
+                if (r.Alive <= 1 && r.MaxSoldiers <= 1) continue;
                 var c = ToScreenUp(r.Centroid.X, r.Centroid.Y, 7f);
                 if (c.X < -80 || c.Y < -80 || c.X > Raylib.GetScreenWidth() + 80 || c.Y > Raylib.GetScreenHeight() + 80) continue;
-                var team = Session.TeamColors[Math.Clamp(r.Team, 0, 1)];
+                var team = Session.ColorOf(r.Team);
                 bool selected = controls.Selected.Contains(r.Id);
                 string tag = ClassTag(r.Class);
                 string num = r.Alive.ToString();
@@ -1117,7 +1137,7 @@ namespace Vexillum.Desktop
             GroundRing(GhostPos.X, GhostPos.Y, r - 1.0f, r, col, 48);
             GroundRect(GhostPos.X - r, GhostPos.Y - r, GhostPos.X + r, GhostPos.Y + r, new Color((int)col.R, (int)col.G, (int)col.B, 60), 3, 0.5f);
             var tint = GhostValid ? new Color(190, 255, 190, 170) : new Color(255, 170, 160, 170);
-            float yaw = Session.PlayerTeam == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
+            float yaw = Session.PlayerTeam % 2 == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
             Models.Draw(Models.Building(kind, Session.PlayerTeam), Place(GhostPos.X, y, GhostPos.Y, yaw, r / NominalRadius(kind)), tint);
             if (kind == BuildingKind.Granaio)
                 GroundRing(GhostPos.X, GhostPos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 170), 96);

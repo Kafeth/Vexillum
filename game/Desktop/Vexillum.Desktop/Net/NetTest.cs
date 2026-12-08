@@ -14,9 +14,9 @@ namespace Vexillum.Desktop.Net
     /// </summary>
     public static class NetTest
     {
-        public static int Run(int steps, bool desync, bool throughHttp = false)
+        public static int Run(int steps, bool desync, bool throughHttp = false, int perSide = 1, bool ally = false)
         {
-            var host = new HostLobby(MapLibrary.ValleDelFalco, Civilizations.Grifone, false, 7);
+            var host = new HostLobby(MapLibrary.ValleDelFalco, Civilizations.Grifone, false, 7, perSide, ally);
             if (!host.Open(false)) { Console.WriteLine("FALLITO: porta non apribile " + host.Error); return 1; }
             var guest = new GuestLobby("ws://127.0.0.1:" + host.Listener.Port, Civilizations.All[1].Id);
             NetSetup hs = null, gs = null;
@@ -40,18 +40,19 @@ namespace Vexillum.Desktop.Net
                 var t = new Thread(() =>
                 {
                     int me = s.LocalTeam;
-                    var settings = new SimSettings { Seed = s.Seed, MapId = s.MapId, CivA = s.CivA, CivB = s.CivB, HumanA = true, HumanB = true, BattleMode = s.Battle };
+                    int role = me == 0 ? 0 : 1;
+                    var settings = new SimSettings { Seed = s.Seed, MapId = s.MapId, CivA = s.CivA, CivB = s.CivB, HumanA = true, HumanB = true, BattleMode = s.Battle, Players = s.Players };
                     var m = new SimMatch(settings);
-                    var ls = new Lockstep(s.Peer, me, m);
-                    var enemyCap = m.Teams[1 - me].CapitalPos;
+                    var ls = new Lockstep(s.Peer, me, s.RemoteTeam, m);
+                    var enemyCap = m.Teams[m.PrimaryFoe(me)].CapitalPos;
                     var cap = m.Teams[me].CapitalPos;
                     while (m.StepCount < steps && !m.Over && ls.Status == NetStatus.Running)
                     {
                         ls.Pump();
                         if (!ls.CanStep) { Thread.Sleep(0); continue; }
                         long k = m.StepCount;
-                        if (k == 3 + me) ls.Issue(GameCommand.Build(me, BuildingKind.Fattoria, new Vec2(cap.X + 14f, cap.Y + (me == 0 ? 14f : -14f))));
-                        if (k > 8 && k < 200 && k % 7 == me) ls.Issue(GameCommand.Recruit(me, UnitClass.FanteriaLeggera));
+                        if (k == 3 + role) ls.Issue(GameCommand.Build(me, BuildingKind.Fattoria, new Vec2(cap.X + 14f, cap.Y + (role == 0 ? 14f : -14f))));
+                        if (k > 8 && k < 200 && k % 7 == role) ls.Issue(GameCommand.Recruit(me, UnitClass.FanteriaLeggera));
                         if (k == 120) ls.Issue(GameCommand.UpgradeTier(me));
                         if (k > 150 && k % 40 == 0)
                         {
@@ -60,12 +61,12 @@ namespace Vexillum.Desktop.Net
                             if (regs.Count > 0) ls.Issue(GameCommand.Move(me, regs.ToArray(), enemyCap));
                         }
                         foreach (var c in ls.TakeCommands()) m.Apply(c);
-                        if (desync && me == 1 && k == 205) m.Teams[1].Food += 500f; // alterazione locale nascosta
+                        if (desync && role == 1 && k == 205) m.Teams[me].Food += 500f; // alterazione locale nascosta
                         m.Step();
                         ls.AfterStep();
                         if (k % 300 == 0) Thread.Sleep(0);
                     }
-                    hashes[me] = m.StateHash(); info[me] = m.SoldierCount + " soldati, " + m.Regiments.Count + " reggimenti, " + m.Buildings.Count + " edifici"; status[me] = ls.Status; done[me] = m.StepCount; res[me] = ls.Message;
+                    hashes[role] = m.StateHash(); info[role] = m.N + " giocatori, " + m.SoldierCount + " soldati, " + m.Regiments.Count + " reggimenti, " + m.Buildings.Count + " edifici"; status[role] = ls.Status; done[role] = m.StepCount; res[role] = ls.Message;
                 }) { IsBackground = true };
                 threads.Add(t); t.Start();
             }

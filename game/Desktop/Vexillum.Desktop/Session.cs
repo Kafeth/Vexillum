@@ -23,6 +23,26 @@ namespace Vexillum.Desktop
         public bool RecordReplay = true;
         /// <summary>Partita online (due giocatori umani in lockstep); null = partita locale.</summary>
         public NetSetup Net;
+        /// <summary>Tutorial guidato: avversario facile e pannello con i passi da seguire.</summary>
+        public bool Tutorial;
+        /// <summary>Giocatori per lato: 1 = 1 contro 1, 2–4 = partita a squadre.</summary>
+        public int PerSide = 1;
+        /// <summary>Partita a squadre: civiltà e livello dell'IA per giocatore (indice pari = tuo lato, ovest; dispari = avversari). Il giocatore 0 sei tu.</summary>
+        public string[] Civs = new string[SimSettings.MaxPlayers];
+        public AiLevel[] Levels = { AiLevel.Media, AiLevel.Media, AiLevel.Media, AiLevel.Media, AiLevel.Media, AiLevel.Media, AiLevel.Media, AiLevel.Media };
+
+        /// <summary>Giocatori della partita a squadre (null nel 1 contro 1).</summary>
+        public SimPlayer[] BuildPlayers(bool humanPlays)
+        {
+            if (PerSide <= 1) return null;
+            var players = new SimPlayer[PerSide * 2];
+            for (int p = 0; p < players.Length; p++)
+            {
+                string civ = p == 0 ? PlayerCiv : (Civs[p] ?? (p % 2 == 1 ? EnemyCiv : PlayerCiv));
+                players[p] = new SimPlayer { Civ = civ, Side = p % 2, Level = p == 0 ? AiLevel.Media : Levels[p], Human = p == 0 && humanPlays };
+            }
+            return players;
+        }
     }
 
     /// <summary>
@@ -34,7 +54,22 @@ namespace Vexillum.Desktop
     {
         /// <summary>Squadra comandata da questo computer (0 in locale; nella partita online 0 per l'host e 1 per l'ospite).</summary>
         public static int PlayerTeam = 0;
-        public static bool Human(SimMatch m) { return PlayerTeam == 0 ? m.Settings.HumanA : m.Settings.HumanB; }
+        public static bool Human(SimMatch m) { return m.Settings.HumanOf(PlayerTeam); }
+        /// <summary>Lato del giocatore locale (nel 1 contro 1 coincide con la squadra).</summary>
+        public static int PlayerSide(SimMatch m) { return m.SideOf(PlayerTeam); }
+        /// <summary>La squadra è alleata del giocatore locale (o è la sua)?</summary>
+        public static bool Friendly(SimMatch m, int team) { return m.Allied(team, PlayerTeam); }
+        /// <summary>Colore di un giocatore.</summary>
+        public static Color ColorOf(int team) { return TeamColors[Math.Clamp(team, 0, TeamColors.Length - 1)]; }
+        static readonly string[] ColorNames = { "blu", "rosso", "verde acqua", "arancio", "verde", "porpora", "viola", "giallo" };
+        public static string ColorName(int team) { return ColorNames[Math.Clamp(team, 0, ColorNames.Length - 1)]; }
+        /// <summary>Nome breve di un giocatore per registro e pannelli.</summary>
+        public static string PlayerName(SimMatch m, int team)
+        {
+            if (team == PlayerTeam && Human(m)) return "Tu";
+            string who = m.Settings.HumanOf(team) ? "Giocatore" : "IA " + m.Settings.LevelOf(team);
+            return who + " (" + ColorName(team) + ", " + m.Teams[team].Civ.Name + ")";
+        }
         public static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f, 8f };
         /// <summary>Colori delle squadre: fissati all'avvio dalle impostazioni (opzione per daltonici).</summary>
         public static Color[] TeamColors = { new Color(64, 122, 224, 255), new Color(217, 71, 59, 255) };
@@ -111,9 +146,11 @@ namespace Vexillum.Desktop
                 HumanA = net != null || config.HumanPlays,
                 HumanB = net != null,
                 RecordEvents = true,
+                Players = net != null ? net.Players : config.BuildPlayers(config.HumanPlays),
             };
             Match = new SimMatch(settings);
-            if (net != null) { _net = net; Lock = new Lockstep(net.Peer, net.LocalTeam, Match); }
+            Models.EnsureColors(Match.N);
+            if (net != null) { _net = net; Lock = new Lockstep(net.Peer, net.LocalTeam, net.RemoteTeam, Match); }
             _pending.Clear();
             _accumulator = 0f;
             _eventCursor = 0;
@@ -125,8 +162,18 @@ namespace Vexillum.Desktop
             Alerts.Clear(); _bHp.Clear(); _rAlive.Clear(); _wHp.Clear(); _wPos.Clear(); _workersLostSeen = 0;
             Version++;
             if (Settings.AutoGroup && Human(Match) && !settings.BattleMode) Issue(GameCommand.AutoGroup(PlayerTeam, true));
-            if (net != null) AddLog("Partita online su " + Match.Map.Name + ": " + Match.Teams[0].Civ.Name + " contro " + Match.Teams[1].Civ.Name + ". Sei la squadra " + (PlayerTeam == 0 ? "blu" : "rossa") + ".", Color.White);
+            if (Match.TeamGame)
+            {
+                int per = Match.N / 2;
+                AddLog((net != null ? "Partita online " : "Partita ") + per + " contro " + per + " su " + Match.Map.Name + ". Sei il " + ColorName(PlayerTeam) + ". Vince il lato che distrugge tutti i Municipi avversari.", Color.White);
+                var allies = new List<string>(); var foes = new List<string>();
+                for (int t = 0; t < Match.N; t++) { if (t == PlayerTeam) continue; (Friendly(Match, t) ? allies : foes).Add(PlayerName(Match, t)); }
+                AddLog("Alleati: " + string.Join(", ", allies) + ".", new Color(170, 210, 255, 255));
+                AddLog("Avversari: " + string.Join(", ", foes) + ".", new Color(255, 180, 160, 255));
+            }
+            else if (net != null) AddLog("Partita online su " + Match.Map.Name + ": " + Match.Teams[0].Civ.Name + " contro " + Match.Teams[1].Civ.Name + ". Sei la squadra " + (PlayerTeam == 0 ? "blu" : "rossa") + ".", Color.White);
             else AddLog("Partita su " + Match.Map.Name + ": " + Match.Teams[0].Civ.Name + " contro " + Match.Teams[1].Civ.Name + " (IA " + config.EnemyLevel + ")", Color.White);
+            if (!settings.BattleMode) AddLog("Obiettivo: distruggi il Municipio nemico e difendi il tuo.", new Color(255, 230, 128, 255));
             if (config.RecordReplay) OpenReplay(settings);
         }
 
@@ -166,9 +213,10 @@ namespace Vexillum.Desktop
                 if (!_endLogged)
                 {
                     _endLogged = true;
-                    string who = match.Winner < 0 ? "Pareggio" : match.Winner == PlayerTeam ? "Vittoria" : "Sconfitta";
-                    AddLog(who + ": " + match.EndReason, match.Winner == PlayerTeam ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
-                    if (Human(match)) Audio.Play(match.Winner == PlayerTeam ? Sfx.Victory : Sfx.Defeat);
+                    bool won = match.Winner == PlayerSide(match);
+                    string who = match.Winner < 0 ? "Pareggio" : won ? "Vittoria" : "Sconfitta";
+                    AddLog(who + ": " + match.EndReason, won ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
+                    if (Human(match)) Audio.Play(won ? Sfx.Victory : Sfx.Defeat);
                     CloseReplay();
                 }
                 return;
@@ -273,9 +321,10 @@ namespace Vexillum.Desktop
                 if (!_endLogged)
                 {
                     _endLogged = true;
-                    string who = match.Winner < 0 ? "Pareggio" : match.Winner == PlayerTeam ? "Vittoria" : "Sconfitta";
-                    AddLog(who + ": " + match.EndReason, match.Winner == PlayerTeam ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
-                    Audio.Play(match.Winner == PlayerTeam ? Sfx.Victory : Sfx.Defeat);
+                    bool won = match.Winner == PlayerSide(match);
+                    string who = match.Winner < 0 ? "Pareggio" : won ? "Vittoria" : "Sconfitta";
+                    AddLog(who + ": " + match.EndReason, won ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
+                    Audio.Play(won ? Sfx.Victory : Sfx.Defeat);
                     CloseReplay();
                 }
                 return;
@@ -340,21 +389,32 @@ namespace Vexillum.Desktop
                         break;
                     case ReplayEventKind.BuildingDestroyed:
                         if (p[2] == PlayerTeam && p[4] != PlayerTeam) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " distrutto dal nemico!", new Color(255, 140, 115, 255));
-                        else if (p[2] != PlayerTeam) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " nemico distrutto.", new Color(255, 230, 128, 255));
+                        else if (p[2] < Match.N && !Friendly(Match, p[2]))
+                        {
+                            if ((BuildingKind)p[3] == BuildingKind.Municipio) AddLog("Municipio di " + PlayerName(Match, p[2]) + " distrutto: è fuori dalla partita!", new Color(255, 230, 128, 255));
+                            else if (!Match.TeamGame || !Match.Teams[p[2]].Eliminated) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " nemico distrutto.", new Color(255, 230, 128, 255));
+                        }
+                        else if (p[2] < Match.N && p[2] != PlayerTeam && (BuildingKind)p[3] == BuildingKind.Municipio) AddLog("L'alleato " + PlayerName(Match, p[2]) + " ha perso il Municipio!", new Color(255, 140, 115, 255));
                         break;
                     case ReplayEventKind.RegimentRaised:
-                        if (p[2] == PlayerTeam) { AddLog("Nuovo reggimento: " + Match.Teams[PlayerTeam].Civ.UnitName((UnitClass)p[3]) + ".", new Color(190, 215, 255, 255)); Audio.Play(Sfx.Regiment, 0.7f, 1f, 0.5f, 1.0); }
+                        // Ogni soldato addestrato è un'unità a sé: niente riga nel registro per ciascuno, solo il suono (limitato)
+                        if (p[2] == PlayerTeam) Audio.Play(Sfx.Regiment, 0.5f, 1f, 0.5f, 1.0);
                         break;
                     case ReplayEventKind.RegimentDestroyed:
-                        if (p[2] == PlayerTeam) AddLog("Un reggimento è stato annientato.", new Color(255, 140, 115, 255));
-                        else AddLog("Reggimento nemico annientato.", new Color(255, 230, 128, 255));
+                        // Con i soldati singoli (e le fusioni dell'IA, che svuotano i reggimenti uniti) una riga per ogni caduto riempiva il
+                        // registro di «reggimento annientato» anche senza combattimenti: le perdite si vedono nei conteggi e nelle statistiche.
                         break;
                     case ReplayEventKind.TierReached:
                         if (p[0] == PlayerTeam) { AddLog("Municipio evoluto: " + GameRules.TierName(p[1]) + ".", new Color(255, 230, 128, 255)); Audio.Play(Sfx.Victory, 0.6f); }
-                        else AddLog("Il nemico ha raggiunto " + GameRules.TierName(p[1]) + ".", new Color(255, 190, 128, 255));
+                        else if (p[0] < Match.N && !Friendly(Match, p[0])) AddLog((Match.TeamGame ? PlayerName(Match, p[0]) + " ha raggiunto " : "Il nemico ha raggiunto ") + GameRules.TierName(p[1]) + ".", new Color(255, 190, 128, 255));
                         break;
                     case ReplayEventKind.ExtractorUpgraded:
-                        if (p[2] == PlayerTeam) AddLog("Estrattore migliorato al livello " + p[3] + ".", new Color(190, 230, 190, 255));
+                        if (p[2] == PlayerTeam)
+                        {
+                            var ub = Match.Buildings.Find(x => x.Id == (p[0] | (p[1] << 8)));
+                            if (ub != null && ub.Kind == BuildingKind.Muro) AddLog("Muro migliorato: " + GameRules.WallLevelName(p[3]) + ".", new Color(190, 230, 190, 255));
+                            else AddLog("Estrattore migliorato al livello " + p[3] + ".", new Color(190, 230, 190, 255));
+                        }
                         break;
                     case ReplayEventKind.UpgradeResearched:
                         if (p[0] == PlayerTeam) AddLog(Cap(GameRules.UpgradeName(p[1])) + " " + p[2] + " completato.", new Color(190, 230, 190, 255));
@@ -371,7 +431,7 @@ namespace Vexillum.Desktop
             switch (c.Type)
             {
                 case CommandType.Build: return "Impossibile costruire qui (terreno, distanza, risorse, tier o nessun lavoratore).";
-                case CommandType.TrainWorker: return "Lavoratore non addestrabile (cibo o limite di " + GameRules.MaxWorkers + ").";
+                case CommandType.TrainWorker: return "Lavoratore non addestrabile (cibo insufficiente o coda piena).";
                 case CommandType.Train: return "Addestramento non possibile (risorse o tier).";
                 case CommandType.UpgradeTier: return "Evoluzione del Municipio non possibile.";
                 case CommandType.Research:
@@ -404,12 +464,13 @@ namespace Vexillum.Desktop
                 string name = DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + settings.MapId + ReplayFormat.FileExtension;
                 ReplayPath = Path.Combine(dir, name);
                 _replayStream = File.Create(ReplayPath);
-                var teams = new[]
+                var teams = new ReplayTeamInfo[Match.N];
+                for (int t = 0; t < Match.N; t++)
                 {
-                    new ReplayTeamInfo { Name = settings.HumanA ? "Giocatore" : "IA " + settings.LevelA, CivId = settings.CivA, Color = Hex(TeamColors[0]), IsAI = !settings.HumanA },
-                    new ReplayTeamInfo { Name = settings.HumanB ? "Giocatore 2" : "IA " + settings.LevelB, CivId = settings.CivB, Color = Hex(TeamColors[1]), IsAI = !settings.HumanB },
-                };
-                _recorder = new MatchRecorder(Match, _replayStream, teams, settings.BattleMode ? "battaglia" : "partita", DateTime.UtcNow);
+                    bool hu = settings.HumanOf(t);
+                    teams[t] = new ReplayTeamInfo { Name = hu ? (t == 0 ? "Giocatore" : "Giocatore " + (t + 1)) : "IA " + settings.LevelOf(t), CivId = settings.CivOf(t), Color = Hex(ColorOf(t)), IsAI = !hu };
+                }
+                _recorder = new MatchRecorder(Match, _replayStream, teams, settings.BattleMode ? "battaglia" : (Match.TeamGame ? (Match.N / 2) + "v" + (Match.N / 2) : "partita"), DateTime.UtcNow);
             }
             catch (Exception e)
             {

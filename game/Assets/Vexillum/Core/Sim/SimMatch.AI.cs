@@ -20,11 +20,11 @@ namespace Vexillum.Core.Sim
         AiParams[] _ai;
         /// <summary>Durata (s) di ciascuna delle due rampe di pressione dopo PressureStart: superiorità richiesta da Assault a 0,9×, poi fino a 0,4×.</summary>
         const float AiPressureRamp = 300f;
-        readonly float[] _aiTimers = new float[2];
+        readonly float[] _aiTimers = new float[SimSettings.MaxPlayers];
         const float AiStrategyTick = 10f;
-        readonly float[] _aiStrategyTimer = new float[2];
+        readonly float[] _aiStrategyTimer = new float[SimSettings.MaxPlayers];
         // Obiettivo strategico: giacimento (>= 0), Municipio nemico (-2), nessuno (-1)
-        readonly int[] _aiTarget = { -1, -1 };
+        readonly int[] _aiTarget = PerPlayer(-1);
         /// <summary>Diagnostica: obiettivo strategico corrente (giacimento ≥ 0, Municipio nemico -2, nessuno -1) e ondata in corso.</summary>
         public int AiTargetOf(int t) { return _aiTarget[t]; }
         public bool AiWaveOf(int t) { return _aiWave[t]; }
@@ -35,41 +35,41 @@ namespace Vexillum.Core.Sim
         // Giacimenti in ordine di interesse: i reggimenti si ripartiscono su più punti (gruppi da 3), non marciano in blocco
         // Ondata d'assalto: i reggimenti si radunano in un punto di raccolta e partono insieme, invece di arrivare a rivoli
         // Risparmio per l'evoluzione del Municipio: niente miniere, fortificazioni né ricerche finché non è pagata
-        readonly bool[] _aiSaving = new bool[2];
-        readonly bool[] _aiWave = new bool[2];
-        readonly float[] _aiWaveStart = new float[2], _aiWaveHp = new float[2];
+        readonly bool[] _aiSaving = new bool[SimSettings.MaxPlayers];
+        readonly bool[] _aiWave = new bool[SimSettings.MaxPlayers];
+        readonly float[] _aiWaveStart = new float[SimSettings.MaxPlayers], _aiWaveHp = new float[SimSettings.MaxPlayers];
         // Reggimenti impegnati nell'ondata in corso (gli altri aspettano al punto di raccolta) e velocità di marcia comune
-        readonly HashSet<ushort>[] _aiWaveSet = { new HashSet<ushort>(), new HashSet<ushort>() };
-        readonly float[] _aiWaveSpeed = new float[2];
-        readonly float[] _aiWaveSize = new float[2];
-        readonly float[] _aiWaitSince = { -1f, -1f };
-        readonly float[] _aiReinfSince = { -1f, -1f };
+        readonly HashSet<ushort>[] _aiWaveSet = PerPlayerNew<HashSet<ushort>>();
+        readonly float[] _aiWaveSpeed = new float[SimSettings.MaxPlayers];
+        readonly float[] _aiWaveSize = new float[SimSettings.MaxPlayers];
+        readonly float[] _aiWaitSince = PerPlayer(-1f);
+        readonly float[] _aiReinfSince = PerPlayer(-1f);
         // Esploratore: reggimento più veloce, gira tra la zona del Municipio nemico e i suoi giacimenti
-        readonly int[] _aiScout = { -1, -1 };
-        readonly int[] _aiScoutIdx = new int[2];
-        readonly float[] _aiScoutLost = { -1e9f, -1e9f };
-        readonly List<Vec2>[] _aiScoutPts = new List<Vec2>[2];
+        readonly int[] _aiScout = PerPlayer(-1);
+        readonly int[] _aiScoutIdx = new int[SimSettings.MaxPlayers];
+        readonly float[] _aiScoutLost = PerPlayer(-1e9f);
+        readonly List<Vec2>[] _aiScoutPts = new List<Vec2>[SimSettings.MaxPlayers];
         // Build order: passo corrente, unità già reclutate nel passo, inizio del passo
-        readonly int[] _aiBo = new int[2];
-        readonly int[] _aiBoDone = new int[2];
-        readonly float[] _aiBoSince = { -1f, -1f };
-        readonly bool[] _aiBoActive = new bool[2];
+        readonly int[] _aiBo = new int[SimSettings.MaxPlayers];
+        readonly int[] _aiBoDone = new int[SimSettings.MaxPlayers];
+        readonly float[] _aiBoSince = PerPlayer(-1f);
+        readonly bool[] _aiBoActive = new bool[SimSettings.MaxPlayers];
         // Legno e oro tenuti da parte per l'edificio che il passo del build order aspetta (il resto dell'economia continua)
-        readonly float[] _aiBoResW = new float[2], _aiBoResG = new float[2];
+        readonly float[] _aiBoResW = new float[SimSettings.MaxPlayers], _aiBoResG = new float[SimSettings.MaxPlayers];
         // Da quando l'IA vorrebbe evolvere senza ancora risparmiare (il risparmio parte vicino al costo o dopo un'attesa)
-        readonly float[] _aiTierWant = { -1f, -1f };
-        readonly int[] _aiStyle = new int[2];
+        readonly float[] _aiTierWant = PerPlayer(-1f);
+        readonly int[] _aiStyle = new int[SimSettings.MaxPlayers];
         // Strategia per squadra: ordine di apertura (null = quello di stile/civiltà), moltiplicatore d'assalto, torri di avvistamento in più
-        readonly BoStep[][] _aiOrder = new BoStep[2][];
-        readonly float[] _aiAssaultMul = { 1f, 1f };
-        readonly int[] _aiVisionExtra = new int[2];
+        readonly BoStep[][] _aiOrder = new BoStep[SimSettings.MaxPlayers][];
+        readonly float[] _aiAssaultMul = PerPlayer(1f);
+        readonly int[] _aiVisionExtra = new int[SimSettings.MaxPlayers];
 
         /// <summary>Strategia di ogni squadra: genoma esplicito, poi stile esplicito, poi la migliore dell'archivio per la civiltà, altrimenti l'apertura di civiltà.</summary>
         void InitStrategies()
         {
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
-                string g = t == 0 ? Settings.GenomeA : Settings.GenomeB;
+                string g = Settings.GenomeOf(t);
                 StrategyLibrary.Entry e = null;
                 if (!string.IsNullOrEmpty(g)) e = StrategyLibrary.Entry.Parse(g);
                 else if (_aiStyle[t] < 0) e = StrategyLibrary.Best(Teams[t].Civ.Id);
@@ -121,12 +121,12 @@ namespace Vexillum.Core.Sim
             return list.ToArray();
         }
         // Corsia dell'ondata: punto intermedio scelto al lancio (può aggirare), con il tentativo precedente per variare
-        readonly bool[] _aiLaneOn = new bool[2];
-        readonly Vec2[] _aiLane = new Vec2[2];
-        readonly int[] _aiLastLane = { -1, -1 };
-        readonly float[] _aiLaneSince = new float[2];
-        readonly int[] _aiLaneCount = new int[2];
-        readonly List<int>[] _aiRanked = { new List<int>(), new List<int>() };
+        readonly bool[] _aiLaneOn = new bool[SimSettings.MaxPlayers];
+        readonly Vec2[] _aiLane = new Vec2[SimSettings.MaxPlayers];
+        readonly int[] _aiLastLane = PerPlayer(-1);
+        readonly float[] _aiLaneSince = new float[SimSettings.MaxPlayers];
+        readonly int[] _aiLaneCount = new int[SimSettings.MaxPlayers];
+        readonly List<int>[] _aiRanked = PerPlayerNew<List<int>>();
 
         /// <summary>
         /// IA a regole: economia (fattorie dietro al Municipio, estrattori sui giacimenti vicini all'esercito),
@@ -136,15 +136,20 @@ namespace Vexillum.Core.Sim
         void AIUpdate(float dt)
         {
             if (Settings.NoAi) return;
-            if (_ai == null) { _ai = new[] { ParamsFor(Settings.LevelA), ParamsFor(Settings.LevelB) }; _aiStyle[0] = Settings.StyleA; _aiStyle[1] = Settings.StyleB; InitStrategies(); }
-            for (int i = 0; i < 2; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
+            if (_ai == null)
+            {
+                _ai = new AiParams[N];
+                for (int p = 0; p < N; p++) { _ai[p] = ParamsFor(Settings.LevelOf(p)); _aiStyle[p] = Settings.StyleOf(p); }
+                InitStrategies();
+            }
+            for (int i = 0; i < N; i++) { _aiStrategyTimer[i] -= dt; _aiTimers[i] += dt; }
             if (Over) return;
 
             // Ordine alternato tra le squadre: chi decide per primo nello stesso passo vince le contese (giacimenti, posti)
-            int firstTeam = (int)(StepCount & 1);
-            for (int turn = 0; turn < 2; turn++)
+            int firstTeam = (int)(StepCount % N);
+            for (int turn = 0; turn < N; turn++)
             {
-                int t = firstTeam ^ turn;
+                int t = (firstTeam + turn) % N;
                 var td = Teams[t];
                 if (td.Eliminated || !Settings.AiControls(t)) continue;
                 if (_aiTimers[t] < _ai[t].Tick) continue;
@@ -203,7 +208,7 @@ namespace Vexillum.Core.Sim
                 armyCenter = armyCenter / own.Count;
                 int tg = _aiTarget[t];
                 Vec2 targetPos = tg >= 0 ? new Vec2(Map.Deposits[tg].X, Map.Deposits[tg].Z)
-                               : (tg == -2 ? Teams[1 - t].CapitalPos : armyCenter);
+                               : (tg == -2 ? Teams[PrimaryFoe(t)].CapitalPos : armyCenter);
                 var approach = Vec2.NormalizeSafe(targetPos - armyCenter, new Vec2(1f, 0f));
                 var right = SideOf(t, approach);
                 // Difese statiche: nell'assalto al Municipio si abbattono prima torri e castelli che lo proteggono (entro 200 m), con
@@ -211,7 +216,7 @@ namespace Vexillum.Core.Sim
                 SimBuilding defTarget = null;
                 if (tg == -2 && !Settings.BattleMode)
                 {
-                    var etown = Teams[1 - t].Municipio;
+                    var etown = Teams[PrimaryFoe(t)].Municipio;
                     bool haveSiege = false;
                     foreach (var o in own) if (GameRules.IsSiegeClass(o.Class) && o.Class != UnitClass.Balista && (!_aiWave[t] || _aiWaveSet[t].Contains(o.Id))) { haveSiege = true; break; }
                     if (haveSiege && !etown.Destroyed)
@@ -219,7 +224,7 @@ namespace Vexillum.Core.Sim
                         float dbest = float.MaxValue;
                         foreach (var eb in Buildings)
                         {
-                            if (eb.Team == t || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
+                            if (Allied(eb.Team, t) || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
                             if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
                             if (Vec2.Distance(eb.Pos, etown.Pos) > 200f) continue;
                             float d = Vec2.Distance(eb.Pos, armyCenter);
@@ -228,14 +233,14 @@ namespace Vexillum.Core.Sim
                     }
                 }
                 SimBuilding enemyOnTarget0 = tg >= 0 ? KnownOwner(t, tg) : null;
-                if (enemyOnTarget0 != null && enemyOnTarget0.Team == t) enemyOnTarget0 = null;
+                if (enemyOnTarget0 != null && Allied(enemyOnTarget0.Team, t)) enemyOnTarget0 = null;
 
                 // Ondata: finché la forza non è radunata al punto di raccolta, l'assalto non parte
                 bool launch = true;
                 var stage = td.CapitalPos;
                 if (tg == -2 && !Settings.BattleMode)
                 {
-                    var toE = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                    var toE = ToEnemy(t);
                     stage = td.CapitalPos + toE * 200f;
                     if (Map.IsBlockedAt(stage.X, stage.Y)) stage = td.CapitalPos + toE * 120f;
                     if (Map.IsBlockedAt(stage.X, stage.Y)) stage = td.CapitalPos;
@@ -249,7 +254,7 @@ namespace Vexillum.Core.Sim
                         if (atStage >= (finish ? 0.4f : 0.7f) * total || Time - _aiWaitSince[t] > (finish ? 60f : 150f))
                         {
                             _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f;
-                            _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[1 - t].Municipio.Hp;
+                            _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[PrimaryFoe(t)].Municipio.Hp;
                             _aiWaveSet[t].Clear();
                             float slow = float.MaxValue;
                             foreach (var r in own) { _aiWaveSet[t].Add(r.Id); if (r.St.Speed < slow) slow = r.St.Speed; }
@@ -282,7 +287,7 @@ namespace Vexillum.Core.Sim
                             _aiReinfSince[t] = -1f;
                         }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
-                        bool stale = Time - _aiWaveStart[t] > 600f && Teams[1 - t].Municipio.Hp >= _aiWaveHp[t] - 1f;
+                        bool stale = Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
                         if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
@@ -317,7 +322,7 @@ namespace Vexillum.Core.Sim
                         freeIdx++;
                         depPos = new Vec2(Map.Deposits[dep].X, Map.Deposits[dep].Z);
                         eot = KnownOwner(t, dep);
-                        if (eot != null && eot.Team == t) eot = null;
+                        if (eot != null && Allied(eot.Team, t)) eot = null;
                     }
                     else eot = enemyOnTarget0;
                     if (tg == -2 && !Settings.BattleMode && (!launch || !_aiWaveSet[t].Contains(r.Id)))
@@ -350,7 +355,7 @@ namespace Vexillum.Core.Sim
                             SimBuilding tb = eot;
                             // Assalto al Municipio: gli arieti vanno dritti al Municipio, non all'edificio più vicino. Prima si fermavano su
                             // segherie, miniere e torri lungo la strada, uno alla volta, e il Municipio non cadeva (in 84% delle partite di prova).
-                            var enemyTown = Teams[1 - t].Municipio;
+                            var enemyTown = Teams[PrimaryFoe(t)].Municipio;
                             if (tg == -2 && !enemyTown.Destroyed && IsBuildingKnown(t, enemyTown))
                             {
                                 tb = enemyTown;
@@ -361,7 +366,7 @@ namespace Vexillum.Core.Sim
                                 float bd = float.MaxValue;
                                 foreach (var eb in Buildings)
                                 {
-                                    if (eb.Team == t || eb.Destroyed || !IsBuildingKnown(t, eb)) continue;
+                                    if (Allied(eb.Team, t) || eb.Destroyed || !IsBuildingKnown(t, eb)) continue;
                                     float d = Vec2.Distance(eb.Pos, r.Centroid);
                                     if (d < bd) { bd = d; tb = eb; }
                                 }
@@ -408,7 +413,7 @@ namespace Vexillum.Core.Sim
                     if (tg == -2)
                     {
                         // Assedio del Municipio
-                        var m = Teams[1 - t].Municipio;
+                        var m = Teams[PrimaryFoe(t)].Municipio;
                         if (defTarget != null && !GameRules.IsSiegeClass(r.Class))
                         {
                             // Si aspetta fuori dalla portata della difesa (torre 75 m, castello 95 m, più i potenziamenti) mentre l'assedio la abbatte
@@ -458,14 +463,14 @@ namespace Vexillum.Core.Sim
         /// <summary>Il Municipio nemico è noto e sotto il 30% dei punti vita: è il momento di chiudere la partita.</summary>
         bool EnemyTownFinishing(int team)
         {
-            var enemyTown = Teams[1 - team].Municipio;
+            var enemyTown = Teams[PrimaryFoe(team)].Municipio;
             return enemyTown != null && !enemyTown.Destroyed && IsBuildingKnown(team, enemyTown) && enemyTown.Hp < 0.3f * enemyTown.MaxHp;
         }
 
         void ChooseLane(int t, Vec2 stage, float ownTotal)
         {
             _aiLaneOn[t] = false;
-            var enemyCap = Teams[1 - t].CapitalPos;
+            var enemyCap = Teams[PrimaryFoe(t)].CapitalPos;
             var nav = NavFor[t];
             var direct = nav.FindPath(stage, enemyCap);
             float directLen = Math.Max(50f, PathLength(direct, stage));
@@ -527,13 +532,13 @@ namespace Vexillum.Core.Sim
             if (_aiScoutPts[t] == null)
             {
                 var pts = new List<Vec2>();
-                var ec = Teams[1 - t].CapitalPos;
+                var ec = Teams[PrimaryFoe(t)].CapitalPos;
                 var toUs = Vec2.NormalizeSafe(Teams[t].CapitalPos - ec, new Vec2(-1f, 0f));
                 var p0 = ec + toUs * 110f;
                 if (Map.IsBlockedAt(p0.X, p0.Y)) p0 = ec + toUs * 150f;
                 pts.Add(p0);
                 var near = new List<KeyValuePair<float, Vec2>>();
-                float side = Math.Sign(Map.StartX[1 - t]);
+                float side = Math.Sign(Teams[PrimaryFoe(t)].CapitalPos.X);
                 foreach (var d in Map.Deposits)
                 {
                     if (Math.Sign(d.X) != side) continue;
@@ -559,7 +564,7 @@ namespace Vexillum.Core.Sim
             if (tg == -2) return true;
             var owner = DepositOwner[tg];
             // Giacimento già nostro (completato o in costruzione): da cambiare
-            return owner == null || owner.Team != t;
+            return owner == null || !Allied(owner.Team, t);
         }
 
         static SimRegiment Nearest(List<SimRegiment> list, Vec2 p)
@@ -582,7 +587,7 @@ namespace Vexillum.Core.Sim
             return f;
         }
 
-        readonly HashSet<ushort>[] _aiRaiders = { new HashSet<ushort>(), new HashSet<ushort>() };
+        readonly HashSet<ushort>[] _aiRaiders = PerPlayerNew<HashSet<ushort>>();
 
         /// <summary>Squadre d'incursione: Media 1, Difficile 2 reggimenti veloci (fanteria leggera, cavalleria) contro granai e fattorie nemici noti.</summary>
         void AIRaid(int team, List<SimRegiment> own, bool underThreat)
@@ -611,7 +616,7 @@ namespace Vexillum.Core.Sim
                 SimBuilding best = null; float bestScore = float.MinValue;
                 foreach (var b in Buildings)
                 {
-                    if (b.Team == team || b.Destroyed || !IsBuildingKnown(team, b)) continue;
+                    if (Allied(b.Team, team) || b.Destroyed || !IsBuildingKnown(team, b)) continue;
                     if (b.Kind != BuildingKind.Granaio && b.Kind != BuildingKind.Fattoria) continue;
                     float guard = IntelForce(team, b.Pos, 150f);
                     if (guard > r.Alive * 1.2f) continue;
@@ -630,7 +635,7 @@ namespace Vexillum.Core.Sim
             float bd = float.MaxValue;
             foreach (var e in Regiments)
             {
-                if (e.Team == team || e.Alive <= 0) continue;
+                if (Allied(e.Team, team) || e.Alive <= 0) continue;
                 float d = Vec2.Distance(e.Centroid, p);
                 if (d < bd) { bd = d; best = e; }
             }
@@ -666,7 +671,7 @@ namespace Vexillum.Core.Sim
             // Un Municipio fortificato (torri e castello visti) chiede una superiorità maggiore: attaccarlo alla pari logora l'attaccante
             float fort = 0f;
             foreach (var kb in Buildings)
-                if (kb.Team != team && !kb.Destroyed && kb.Complete && IsBuildingKnown(team, kb) && Vec2.Distance(kb.Pos, Teams[1 - team].CapitalPos) < 150f)
+                if (!Allied(kb.Team, team) && !kb.Destroyed && kb.Complete && IsBuildingKnown(team, kb) && Vec2.Distance(kb.Pos, Teams[PrimaryFoe(team)].CapitalPos) < 150f)
                     fort += kb.Kind == BuildingKind.Castello ? 0.5f : (kb.Kind == BuildingKind.Torre ? 0.1f : 0f);
             need += fort;
             // Colpo di grazia: un Municipio nemico visto sotto il 30% dei punti vita si attacca anche in leggera inferiorità
@@ -694,7 +699,7 @@ namespace Vexillum.Core.Sim
             {
                 var d = Map.Deposits[i];
                 var owner = KnownOwner(team, i);
-                if (owner != null && owner.Team == team) continue;
+                if (owner != null && Allied(owner.Team, team)) continue;
                 var p = new Vec2(d.X, d.Z);
                 float value = d.Kind == DepositKind.Oro ? 3f : 2.5f + woodBonus;
                 if (owner != null) value += _ai[team].RaidBonus;
@@ -796,7 +801,7 @@ namespace Vexillum.Core.Sim
             w[(int)UnitClass.Mangano] *= siegeLate;
             int forts = 0;
             foreach (var b in Buildings)
-                if (b.Team != team && !b.Destroyed && b.Complete && IsBuildingKnown(team, b) && (b.Kind == BuildingKind.Torre || b.Kind == BuildingKind.Castello || b.Kind == BuildingKind.Muro)) forts++;
+                if (!Allied(b.Team, team) && !b.Destroyed && b.Complete && IsBuildingKnown(team, b) && (b.Kind == BuildingKind.Torre || b.Kind == BuildingKind.Castello || b.Kind == BuildingKind.Muro)) forts++;
             if (forts >= 3)
             {
                 float f = 1f + adapt * Math.Min(1f, forts / 8f);
@@ -857,7 +862,7 @@ namespace Vexillum.Core.Sim
                 {
                     if (td.Wood >= 150f + 200f && td.Gold >= 50f + 200f)
                     {
-                        var toE = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                        var toE = ToEnemy(team);
                         PlaceNear(team, BuildingKind.Fabbro, td.CapitalPos - toE * 40f, 0f, 40f, -toE);
                     }
                 }
@@ -894,7 +899,7 @@ namespace Vexillum.Core.Sim
                 GameRules.BuildingCostFull(BuildingKind.Universita, out float uw, out float ug, out float us);
                 if (!hasUni && !uniBuilding && td.Wood >= uw + 100f && td.Gold >= ug + 50f)
                 {
-                    var toU = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                    var toU = ToEnemy(team);
                     PlaceNear(team, BuildingKind.Universita, td.CapitalPos - toU * 60f, 0f, 45f, -toU);
                 }
                 else if (hasUni && !IsResearchingAt(team, BuildingKind.Universita))
@@ -977,14 +982,14 @@ namespace Vexillum.Core.Sim
             if (td.Wood < w + td.ReserveWood + 100f || td.Gold < g + td.ReserveGold) return;
             int n = 0;
             foreach (var b in Buildings) if (b.Team == team && GameRules.IsTrainingBuilding(b.Kind) && !b.Destroyed) n++;
-            var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var toB = ToEnemy(team);
             PlaceNear(team, bk, td.CapitalPos + toB * 30f + SideOf(team, toB) * ((n % 2 == 0 ? 1f : -1f) * (40f + 12f * (n / 2))), 0f, 45f, toB);
         }
 
         /// <summary>Una fattoria vicino a un granaio con un posto libero; se non ce n'è, prima un granaio nuovo (Municipio e granai sono i centri del cibo).</summary>
         bool PlaceFarm(int team, SimTeam td)
         {
-            var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var toEnemy = ToEnemy(team);
             float baseAngle = (float)Math.Atan2(-toEnemy.Y, -toEnemy.X); // lontano dal nemico
             var centers = new List<SimBuilding>();
             foreach (var g in Buildings) if (g.Team == team && IsGranaryBuilding(g)) centers.Add(g);
@@ -1020,9 +1025,9 @@ namespace Vexillum.Core.Sim
                     {
                         var d = Map.Deposits[i];
                         float dd = Vec2.Distance(new Vec2(d.X, d.Z), p);
-                        if (dd < near && Vec2.Distance(new Vec2(d.X, d.Z), td.CapitalPos) < Vec2.Distance(new Vec2(d.X, d.Z), Teams[1 - team].CapitalPos)) near = dd;
+                        if (dd < near && Vec2.Distance(new Vec2(d.X, d.Z), td.CapitalPos) < Vec2.Distance(new Vec2(d.X, d.Z), Teams[PrimaryFoe(team)].CapitalPos)) near = dd;
                     }
-                    float score = -near + 0.2f * Vec2.Distance(p, Teams[1 - team].CapitalPos);
+                    float score = -near + 0.2f * Vec2.Distance(p, Teams[PrimaryFoe(team)].CapitalPos);
                     if (score > bestScore) { bestScore = score; bestPos = p; found = true; }
                 }
             }
@@ -1056,7 +1061,7 @@ namespace Vexillum.Core.Sim
                 if (b.Kind == BuildingKind.Torre) towers++;
                 else if (b.Kind == BuildingKind.Castello) castles++;
             }
-            var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var toEnemy = ToEnemy(team);
             const float reserve = 150f;
 
             // Torri di avvistamento: dove un proprio reggimento sosta fuori dalla visione di ogni edificio proprio, una torre dà visione stabile
@@ -1098,7 +1103,7 @@ namespace Vexillum.Core.Sim
                     foreach (var tw in Buildings)
                         if (tw.Team == team && !tw.Destroyed && tw.Kind == BuildingKind.Torre && Vec2.Distance(tw.Pos, e.Pos) < 45f) { covered = true; break; }
                     if (covered) continue;
-                    var dir = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - e.Pos, toEnemy);
+                    var dir = Vec2.NormalizeSafe(Teams[PrimaryFoe(team)].CapitalPos - e.Pos, toEnemy);
                     if (PlaceNear(team, BuildingKind.Torre, e.Pos, 14f, 30f, dir) != null) return;
                 }
                 if (PlaceNear(team, BuildingKind.Torre, td.CapitalPos + toEnemy * 40f, 0f, 40f, toEnemy) != null) return;
@@ -1227,7 +1232,7 @@ namespace Vexillum.Core.Sim
                     if (td.Tier < GameRules.BuildingTier(st.Building)) { done = true; break; }
                     if (td.Wood >= bw && td.Gold >= bg)
                     {
-                        var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                        var toB = ToEnemy(team);
                         var side = SideOf(team, toB) * (have % 2 == 0 ? 40f : -40f);
                         PlaceNear(team, st.Building, td.CapitalPos + toB * 35f + side, 0f, 40f, toB);
                     }
@@ -1255,8 +1260,9 @@ namespace Vexillum.Core.Sim
         /// </summary>
         void AIRecruit(int team, SimTeam td)
         {
-            int army = (int)Math.Ceiling(RegimentBacklog(team));
-            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army++;
+            // Esercito in lotti equivalenti (GameRules.AiLot unità): con le unità singole un reggimento non è più un'unità di misura
+            float army = (float)Math.Ceiling(RegimentBacklog(team));
+            foreach (var r in Regiments) if (r.Team == team && r.Alive > 0 && !r.Forming) army += r.Alive / (float)GameRules.AiLotFor(r.St);
 
             _aiSaving[team] = false;
             bool bo = AIBuildOrder(team, td);
@@ -1278,6 +1284,7 @@ namespace Vexillum.Core.Sim
             { td.ReserveFood = rf; td.ReserveWood = rw; td.ReserveGold = rg; }
             else td.ReserveFood = td.ReserveWood = td.ReserveGold = 0f;
             td.ReserveWood += _aiBoResW[team]; td.ReserveGold += _aiBoResG[team];
+            AISiegeMinimum(team, td);
             if (bo) return;
 
             // Un reggimento in addestramento per ogni edificio di produzione (almeno la coda del livello): caserme ferme = risorse sprecate
@@ -1298,7 +1305,7 @@ namespace Vexillum.Core.Sim
             var counts = new float[UnitClasses.Count];
             float total = 0f, weightSum = 0f;
             foreach (var r in Regiments)
-                if (r.Team == team && !r.Forming) { counts[(int)r.Class] += 1f; total += 1f; }
+                if (r.Team == team && !r.Forming) { float q = r.Alive / (float)GameRules.AiLotFor(r.St); counts[(int)r.Class] += q; total += q; }
             for (int qc = 0; qc < UnitClasses.Count; qc++) { float pipe = ClassPipeline(team, (UnitClass)qc); counts[qc] += pipe; total += pipe; }
             for (int c = 0; c < UnitClasses.Count; c++)
                 if (civ.Stats((UnitClass)c).Tier <= td.Tier) weightSum += civ.AiComposition[c];
@@ -1357,8 +1364,9 @@ namespace Vexillum.Core.Sim
                 if (r.Team == team && r.Alive > 0) { allUnits += r.Alive; if (GameRules.IsSiegeClass(r.Class)) siegeUnits += r.Alive; }
             // Conta le macchine, non i reggimenti: l'IA le forma a gruppi di 1–3 e un reggimento di una macchina fa 1/12 di un ariete pieno
             for (int c = 0; c < UnitClasses.Count; c++)
-                if (GameRules.IsSiegeClass((UnitClass)c)) siegeUnits += ClassPipeline(team, (UnitClass)c) * Math.Max(1, civ.Stats((UnitClass)c).RegimentSize);
-            if (!Settings.BattleMode && siegeUnits < Math.Max(24f, 0.30f * allUnits))
+                if (GameRules.IsSiegeClass((UnitClass)c)) siegeUnits += ClassPipeline(team, (UnitClass)c) * GameRules.AiLotFor(civ.Stats((UnitClass)c));
+            // Scala RTS: bastano 2 macchine, o il 12% delle unità
+            if (!Settings.BattleMode && siegeUnits < Math.Max(2f, 0.12f * allUnits))
             {
                 int sbest = -1;
                 foreach (var sc in new[] { UnitClass.Ariete, UnitClass.Mangano })
@@ -1379,6 +1387,41 @@ namespace Vexillum.Core.Sim
             if (pick >= 0) AIQueueLot(team, td, (UnitClass)pick, siegePicked);
         }
 
+        /// <summary>
+        /// Scala RTS: un Municipio cade solo sotto l'assedio, quindi appena sbloccati gli arieti l'IA ne tiene almeno 2 (o il 12% delle unità),
+        /// uno alla volta e senza aspettare che la coda generale si svuoti (con le code piene non ne addestrava mai: partite tutte patte).
+        /// </summary>
+        void AISiegeMinimum(int team, SimTeam td)
+        {
+            if (Settings.BattleMode) return;
+            var civ = td.Civ;
+            var ram = civ.Stats(UnitClass.Ariete);
+            if (ram.Tier > td.Tier) return;
+            float siege = 0f, all = 0f;
+            foreach (var r in Regiments)
+                if (r.Team == team && r.Alive > 0) { all += r.Alive; if (GameRules.IsSiegeClass(r.Class)) siege += r.Alive; }
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed) continue;
+                if (b.Training >= 0 && GameRules.IsSiegeClass((UnitClass)b.Training)) siege++;
+                foreach (var q in b.TrainQueue) if (GameRules.IsSiegeClass(q)) siege++;
+            }
+            if (siege >= Math.Max(2f, 0.12f * all)) return;
+            if (!HasProducer(team, UnitClass.Ariete)) { EnsureProducer(team, td, UnitClass.Ariete); return; }
+            GameRules.UnitCost(ram, out float f, out float w, out float g);
+            if (td.Food < f || td.Wood < w || td.Gold < g) return;
+            SimBuilding best = null; int load = int.MaxValue;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || !IsProducer(b) || !GameRules.CanTrain(b.Kind, UnitClass.Ariete)) continue;
+                int l = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
+                if (l < load) { load = l; best = b; }
+            }
+            if (best == null) return;
+            // L'ariete passa davanti alla coda dell'edificio
+            best.TrainQueue.Insert(0, UnitClass.Ariete);
+        }
+
         /// <summary>Lotto grande quanto le scorte libere permettono, almeno il gruppo minimo e al più un reggimento pieno; la parte non coperta si paga man mano.</summary>
         void AIQueueLot(int team, SimTeam td, UnitClass cls, bool ignoreBacklog = false)
         {
@@ -1388,7 +1431,7 @@ namespace Vexillum.Core.Sim
             if (uf > 0f) afford = Math.Min(afford, Math.Max(0f, td.Food - td.ReserveFood) / uf);
             if (uw > 0f) afford = Math.Min(afford, Math.Max(0f, td.Wood - td.ReserveWood) / uw);
             if (ug > 0f) afford = Math.Min(afford, Math.Max(0f, td.Gold - td.ReserveGold) / ug);
-            int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(st.RegimentSize, Math.Floor(afford)));
+            int n = Math.Max(GameRules.MinGroupFor(st), (int)Math.Min(GameRules.AiLotFor(st), Math.Floor(afford)));
             TryRecruit(team, cls, n, true, ignoreBacklog);
         }
 
@@ -1489,7 +1532,7 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) return false; // già in costruzione
             GameRules.BuildingCostFull(kind, out float w, out float g, out float sec);
             if (td.Wood < w || td.Gold < g) return false;
-            var toB = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var toB = ToEnemy(team);
             var right = SideOf(team, toB);
             float side = ((int)kind % 2 == 0) ? 1f : -1f;
             PlaceNear(team, kind, td.CapitalPos - toB * 15f + right * (side * 55f), 0f, 45f, toB);

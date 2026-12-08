@@ -24,18 +24,23 @@ Tutti i tasti si cambiano in **Opzioni → Controlli** (predefiniti qui sotto).
 
 | Azione | Comando |
 |---|---|
-| Telecamera | WASD/frecce (relativi alla vista), bordi dello schermo, **Q/E** ruotano, rotella = zoom sul cursore, tasto centrale trascina, clic sulla minimappa |
+| Telecamera | frecce (relative alla vista), bordi dello schermo, **Pag su/Pag giù** ruotano, rotella = zoom sul cursore, tasto centrale trascina, clic sulla minimappa. Le lettere restano al pannello comandi |
 | Selezione | clic, riquadro, Maiusc aggiunge, doppio clic = stesso tipo, Ctrl+0…9 salva/richiama gruppi (reggimenti e lavoratori), **,** tutto l'esercito |
-| Ordini | destro: muovi/attacca; destro trascinato: linea di battaglia; Ctrl+destro: pattuglia; H tieni, X fermati, M unisci |
-| Lavoratori | **.** lavoratore libero, **V** addestra al Municipio (Maiusc+V: cinque); scegli l'edificio dal loro pannello e clic sul terreno; destro su un cantiere o un edificio danneggiato: ci lavorano |
-| Costruzione | pannello «Costruisci» in alto a sinistra, clic destro senza selezione o **B**: menu accanto al puntatore; clic sul terreno per posare (Maiusc per ripetere), destro annulla; se il posto non va bene, accanto al puntatore compare il motivo |
+| Pannello comandi | in basso a sinistra, griglia 3×5 come negli RTS classici: un tasto per casella (**QWERT / ASDFG / ZXCVB**). Lavoratore: **Q** edifici economici, **W** militari, poi il tasto dell'edificio; Esc o **B** torna indietro. Edificio: **Q** addestra la prima unità (Maiusc: cinque). Quando una casella è piena, il suo tasto vale per lei |
+| Ordini | destro: muovi/attacca (più soldati si schierano su una griglia); destro trascinato: linea di battaglia; Ctrl+destro: pattuglia; H tieni, M unisci in un blocco |
+| Lavoratori | **.** lavoratore libero, **V** addestra al Municipio (Maiusc+V: cinque); destro su un cantiere o un edificio danneggiato: ci lavorano; destro su una segheria o miniera: ci lavorano e la resa sale |
+| Costruzione | pannello comandi del lavoratore, oppure clic destro senza selezione: menu accanto al puntatore; clic sul terreno per posare (Maiusc per ripetere), destro annulla; se il posto non va bene, accanto al puntatore compare il motivo |
 | Avvisi | quando un tuo reggimento, lavoratore o edificio fuori dallo schermo viene attaccato: corno di guerra, cerchio rosso sulla minimappa, **Spazio** porta la vista sul posto |
 | Addestramento, ricerca, formazioni, commercio | pannello dell'edificio o del reggimento selezionato (in basso a sinistra, come negli RTS classici) |
-| Altro | C centra sulla selezione, Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu (con **Opzioni**), F1 aiuto |
+| Altro | Inizio centra sulla selezione, Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu (con **Opzioni**), F1 aiuto |
 
 ## Lavoratori
 
-Si parte con 3 lavoratori; altri si addestrano al Municipio (50 cibo, 12 s, al massimo 40). Solo loro costruiscono: il cantiere viene piazzato e pagato subito, ma avanza solo mentre almeno un lavoratore ci lavora (ognuno in più aggiunge il 60% della velocità). Senza lavoratori selezionati, ci va il più vicino libero. Un lavoratore libero cerca da solo il cantiere più vicino entro 70 m; mandato su un edificio danneggiato, lo ripara. I reggimenti nemici entro una quindicina di metri, le torri e i castelli nemici li feriscono. L'IA addestra e usa i lavoratori allo stesso modo.
+Si parte con 3 lavoratori; altri si addestrano al Municipio (50 cibo, 12 s, senza limite di numero). Solo loro costruiscono: il cantiere viene piazzato e pagato subito, ma avanza solo mentre almeno un lavoratore ci lavora (ognuno in più aggiunge il 60% della velocità). Senza lavoratori selezionati, ci va il più vicino libero. Un lavoratore libero cerca da solo il cantiere più vicino entro 70 m; mandato su un edificio danneggiato, lo ripara. I reggimenti nemici entro una quindicina di metri, le torri e i castelli nemici li feriscono. Mandati con il clic destro su una segheria o una miniera finita, ci restano e ne aumentano la resa: il primo aggiunge il 50% della resa di base, ogni altro l'80% del precedente (rendimenti decrescenti, tetto teorico ×3,5). L'IA addestra e usa i lavoratori allo stesso modo.
+
+## Unità
+
+Ogni addestramento produce un solo soldato, che esce dall'edificio, è subito selezionabile e va al punto di raduno, come negli RTS classici (per esempio fanteria pesante 60 cibo e 30 oro, circa 12 s; arieti e altre macchine invariati). Più soldati si possono unire in un blocco con **M**. L'acqua profonda non si attraversa (l'acqua bassa ai bordi è un guado). `VexillumTool costs` elenca costi e tempi di ogni unità.
 
 ## Opzioni
 

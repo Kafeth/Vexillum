@@ -45,6 +45,9 @@ namespace Vexillum.Desktop
         int _lastGroupKey = -1;
         Vector2 _midLast;
 
+        /// <summary>Esiste almeno un gruppo di controllo assegnato (per il tutorial).</summary>
+        public bool AnyGroup { get { foreach (var g in _groups) if (g.Count > 0) return true; return false; } }
+
         public Controls() { for (int i = 0; i < _groups.Length; i++) { _groups[i] = new List<ushort>(); _workerGroups[i] = new List<ushort>(); } }
 
         public void Reset()
@@ -214,6 +217,9 @@ namespace Vexillum.Desktop
 
         // ───────────── Aggiornamento ─────────────
 
+        /// <summary>Esc nel pannello comandi: torna dal sottomenu alla pagina principale (vero se c'era un sottomenu).</summary>
+        public Func<bool> CardBack;
+
         public void Update(Session session, WorldView view, float frameSeconds)
         {
             var match = session.Match;
@@ -280,6 +286,7 @@ namespace Vexillum.Desktop
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
                 if (PlaceKind >= 0) PlaceKind = -1;
+                else if (CardBack != null && CardBack()) { }
                 else if (BuildPopup != null) BuildPopup = null;
                 else if (ShowHelp) ShowHelp = false;
                 else if (Selected.Count > 0 || SelectedBuilding != 0 || SelectedWorkers.Count > 0) ClearSelection();
@@ -485,9 +492,9 @@ namespace Vexillum.Desktop
             var at = view.ToWorld(mouse);
             if (ws.Length > 0)
             {
-                // Lavoratori: clic destro su un proprio edificio da finire o da riparare = ci lavorano; altrove = vanno lì
+                // Lavoratori: clic destro su un proprio edificio da finire o da riparare, o su una segheria o miniera (raccolta) = ci lavorano; altrove = vanno lì
                 var tb = PickBuilding(match, view, mouse);
-                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f))
+                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f || SimMatch.IsGatherSite(tb)))
                 {
                     session.Issue(GameCommand.WorkerBuild(team, ws, tb.Id));
                     Mark(tb.Pos, false);
@@ -515,9 +522,9 @@ namespace Vexillum.Desktop
                 return;
             }
             var target = PickRegiment(match, view, mouse);
-            if (target != null && target.Team != team) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
+            if (target != null && !match.Allied(target.Team, team)) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
             var b = PickBuilding(match, view, mouse);
-            if (b != null && b.Team != team) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
+            if (b != null && !match.Allied(b.Team, team)) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
             if (Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl)) session.Issue(GameCommand.Patrol(team, own, at));
             else session.Issue(GameCommand.Move(team, own, at));
             Mark(at, false);

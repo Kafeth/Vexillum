@@ -68,7 +68,7 @@ namespace Vexillum.Core
             return Blocked[CellIndexZ(z) * Grid + CellIndexX(x)];
         }
 
-        /// <summary>Calcola i punti impraticabili (montagne e pareti) dall'altezza.</summary>
+        /// <summary>Calcola i punti impraticabili (montagne, pareti e acqua profonda) dall'altezza.</summary>
         public void ComputeBlocked()
         {
             Blocked = new bool[Grid * Grid];
@@ -81,7 +81,8 @@ namespace Vexillum.Core
                     float hz0 = Height[Math.Max(0, iz - 1) * Grid + ix], hz1 = Height[Math.Min(Grid - 1, iz + 1) * Grid + ix];
                     float gx = (hx1 - hx0) / (2f * cell), gz = (hz1 - hz0) / (2f * cell);
                     float grade = (float)Math.Sqrt(gx * gx + gz * gz);
-                    Blocked[iz * Grid + ix] = h >= GameRules.MountainHeight || grade >= GameRules.CliffGrade;
+                    // Acqua profonda (sotto lo specchio di più di un metro): non si attraversa; l'acqua bassa ai bordi è un guado
+                    Blocked[iz * Grid + ix] = h >= GameRules.MountainHeight || grade >= GameRules.CliffGrade || h < GameRules.DeepWater;
                 }
         }
 
@@ -150,7 +151,7 @@ namespace Vexillum.Core
         }
 
         /// <summary>Un estrattore ci sta: punto e angoli non bloccati, gradiente ≤ 0,28 (la soglia di costruzione è 0,30).</summary>
-        static bool Buildable(TerrainMap map, float x, float z)
+        internal static bool Buildable(TerrainMap map, float x, float z)
         {
             if (map.IsBlockedAt(x, z)) return false;
             for (int k = 0; k < 4; k++)

@@ -106,7 +106,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Esegue un comando di giocatore. Falso se non valido (reggimento non della squadra, risorse insufficienti, ecc.).</summary>
         public bool Apply(GameCommand c)
         {
-            if (c.Team < 0 || c.Team > 1 || Teams[c.Team].Eliminated) return false;
+            if (c.Team < 0 || c.Team >= N || Teams[c.Team].Eliminated) return false;
             var td = Teams[c.Team];
             switch (c.Type)
             {
@@ -184,13 +184,13 @@ namespace Vexillum.Core.Sim
                     case CommandType.Move: r.Order = new SimOrder { Active = true, Destination = c.Pos }; break;
                     case CommandType.Attack:
                     {
-                        var t = Regiments.Find(x => x.Id == c.Arg && x.Team != c.Team && x.Alive > 0);
+                        var t = Regiments.Find(x => x.Id == c.Arg && !Allied(x.Team, c.Team) && x.Alive > 0);
                         if (t == null) { any = false; break; }
                         Attack(r, t); break;
                     }
                     case CommandType.AttackBuilding:
                     {
-                        var b = Buildings.Find(x => x.Id == c.Arg && x.Team != c.Team && !x.Destroyed);
+                        var b = Buildings.Find(x => x.Id == c.Arg && !Allied(x.Team, c.Team) && !x.Destroyed);
                         if (b == null || Settings.BattleMode) { any = false; break; } // in battaglia campale gli edifici non contano
                         r.Order = new SimOrder { Active = true, Destination = b.Pos, TargetBuilding = b }; break;
                     }
@@ -231,6 +231,9 @@ namespace Vexillum.Core.Sim
         /// Movimento in armata: i reggimenti conservano la disposizione relativa attorno al punto d'arrivo e marciano alla velocità
         /// del più lento. Disposizioni sparse oltre <see cref="GameRules.ArmyMoveSpread"/> m si stringono in proporzione.
         /// </summary>
+        /// <summary>Distanza minima (m) fra gli arrivi di un movimento in armata: sotto, si schiera su una griglia.</summary>
+        const float MinArmyGap = 3.5f;
+
         bool ApplyArmyMove(GameCommand c)
         {
             var regs = CommandRegiments(c);
@@ -241,10 +244,42 @@ namespace Vexillum.Core.Sim
             foreach (var r in regs) spread = Math.Max(spread, Vec2.Distance(r.Centroid, center));
             float k = spread > GameRules.ArmyMoveSpread ? GameRules.ArmyMoveSpread / spread : 1f;
             var dir = Vec2.NormalizeSafe(c.Pos - center, new Vec2(1f, 0f));
-            foreach (var r in regs)
+            var dest = new Vec2[regs.Count];
+            for (int i = 0; i < regs.Count; i++) dest[i] = c.Pos + (regs[i].Centroid - center) * k;
+            // Soldati singoli ammucchiati (appena usciti da un edificio): conservare la disposizione li farebbe arrivare uno sopra
+            // l'altro. Se due arrivi distano meno di MinArmyGap si schierano su una griglia davanti al punto, nell'ordine in cui stanno.
+            bool crowded = false;
+            for (int i = 0; i < regs.Count && !crowded; i++)
+                for (int j = i + 1; j < regs.Count; j++)
+                    if (Vec2.DistanceSq(dest[i], dest[j]) < MinArmyGap * MinArmyGap) { crowded = true; break; }
+            if (crowded)
             {
+                var right = Formation.Right(dir);
+                var order = new List<int>();
+                for (int i = 0; i < regs.Count; i++) order.Add(i);
+                order.Sort((a, b) =>
+                {
+                    float fa = Vec2.Dot(regs[a].Centroid - center, dir), fb = Vec2.Dot(regs[b].Centroid - center, dir);
+                    if (Math.Abs(fa - fb) > 0.5f) return fb.CompareTo(fa); // i più avanti in prima fila
+                    float ra = Vec2.Dot(regs[a].Centroid - center, right), rb = Vec2.Dot(regs[b].Centroid - center, right);
+                    if (ra != rb) return ra.CompareTo(rb);
+                    return regs[a].Id.CompareTo(regs[b].Id);
+                });
+                int cols = (int)Math.Ceiling(Math.Sqrt(regs.Count * 2f));
+                float gap = MinArmyGap;
+                foreach (var r in regs) if (r.Alive > 1) gap = Math.Max(gap, 2f * (0.5f * r.Columns * r.Spacing + 2f));
+                for (int n = 0; n < order.Count; n++)
+                {
+                    int row = n / cols, col = n % cols;
+                    int inRow = Math.Min(cols, order.Count - row * cols);
+                    dest[order[n]] = c.Pos + right * ((col - (inRow - 1) * 0.5f) * gap) - dir * (row * gap);
+                }
+            }
+            for (int i = 0; i < regs.Count; i++)
+            {
+                var r = regs[i];
                 ClearStanding(r);
-                r.Order = new SimOrder { Active = true, Destination = c.Pos + (r.Centroid - center) * k, SpeedLimit = slow, HasFacing = true, FinalFacing = dir };
+                r.Order = new SimOrder { Active = true, Destination = dest[i], SpeedLimit = slow, HasFacing = true, FinalFacing = dir };
             }
             return true;
         }

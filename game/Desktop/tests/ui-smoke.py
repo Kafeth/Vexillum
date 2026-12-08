@@ -8,7 +8,7 @@ def hold(keyname, secs):
     kc = d.keysym_to_keycode(XK.string_to_keysym(keyname))
     xtest.fake_input(d, X.KeyPress, kc); d.sync(); time.sleep(secs); xtest.fake_input(d, X.KeyRelease, kc); d.sync()
 
-click(320, 603)              # Gioca
+click(232, 626)              # Gioca
 time.sleep(1.0)
 shot()                       # partita appena avviata
 click(30, 60)                # Fattoria (quadratino)

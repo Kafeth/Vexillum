@@ -87,7 +87,11 @@ namespace Vexillum.Core
         /// ci sta lavorando; ogni lavoratore in più aggiunge <see cref="WorkerExtraRate"/> della velocità di uno solo.
         /// </summary>
         public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 40f;
-        public const int StartWorkers = 3, MaxWorkers = 40, MaxWorkerQueue = 20;
+        public const int StartWorkers = 3, MaxWorkerQueue = 20;
+        /// <summary>Non c'è più un limite ai lavoratori (dicembre 2026): resta solo per i testi, come valore molto alto.</summary>
+        public const int MaxWorkers = 9999;
+        /// <summary>Lavoratori ai giacimenti: il primo aggiunge il 50% della resa di base, ogni altro l'80% del precedente (tetto teorico ×3,5).</summary>
+        public const float GatherFirst = 0.5f, GatherDecay = 0.8f;
         public const float WorkerExtraRate = 0.6f;
         /// <summary>Distanza dal bordo dell'edificio entro cui un lavoratore lavora al cantiere (m).</summary>
         public const float WorkerReach = 3f;
@@ -116,6 +120,8 @@ namespace Vexillum.Core
         // ───────── Terreno ─────────
         /// <summary>Altezza (m) da cui un punto è montagna impraticabile.</summary>
         public const float MountainHeight = 45f;
+        /// <summary>Acqua: lo specchio è a −0,3 m; sotto questa quota (m) l'acqua è profonda e non si attraversa (più in alto è un guado).</summary>
+        public const float WaterLevel = -0.3f, DeepWater = -1.2f;
         /// <summary>Pendenza (dislivello su distanza) da cui il terreno è impraticabile.</summary>
         public const float CliffGrade = 0.75f;
         /// <summary>Vantaggio d'altura: ±15% di danno ogni 10 m di dislivello, fino a ±15%.</summary>
@@ -247,6 +253,30 @@ namespace Vexillum.Core
             }
         }
 
+        // ── Mura: livelli dei segmenti (palizzata → muro di pietra → mura merlate) ──
+        public const int MaxWallLevel = 3;
+        /// <summary>Le armi non d'assedio fanno ai muri solo questa frazione del danno (spade e frecce scalfiscono appena la pietra).</summary>
+        public const float WallNonSiegeDamageMul = 0.4f;
+        /// <summary>Mura merlate (livello 3): arcieri sui camminamenti. Portata (m), frecce per raffica, danno per freccia, secondi tra raffiche.</summary>
+        public const float WallArcherRange = 45f, WallArcherDamage = 12f, WallArcherInterval = 2f;
+        public const int WallArcherShots = 1;
+
+        public static string WallLevelName(int level)
+        {
+            return level >= 3 ? "mura merlate" : level == 2 ? "muro di pietra" : "palizzata";
+        }
+
+        /// <summary>Costo (legno, oro) e durata del miglioramento di un segmento di muro al livello indicato (2–3); richiede il tier pari al livello.</summary>
+        public static bool WallUpgrade(int toLevel, out float wood, out float gold, out float seconds)
+        {
+            switch (toLevel)
+            {
+                case 2: wood = 25f; gold = 15f; seconds = 10f; return true;
+                case 3: wood = 40f; gold = 35f; seconds = 15f; return true;
+                default: wood = gold = seconds = 0f; return false;
+            }
+        }
+
         // ── Fabbro: potenziamenti di squadra ──
         public const int UpgradeLines = 5;
         public const int MaxUpgradeLevel = 3;
@@ -284,7 +314,7 @@ namespace Vexillum.Core
         }
 
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f, CasermaHp = 3000f;
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 4500f, FabbroHp = 2500f, CasermaHp = 3000f;
         public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f, CasermaRadius = 7f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;
@@ -654,17 +684,35 @@ namespace Vexillum.Core
         /// <summary>Distanza massima fra due reggimenti da unire (comando Unisci).</summary>
         public const float MergeReach = 80f;
         /// <summary>Unità minime per formare un reggimento della classe (al più il reggimento pieno: assedio e reggimenti piccoli).</summary>
+        /// <summary>Lotto di addestramento dell'IA e sua unità di misura dell'esercito (unità singole): 8, o meno per l'assedio.</summary>
+        public const int AiLot = 8;
+        public static int AiLotFor(UnitStats st) { return IsSiegeStats(st) ? 2 : AiLot; }
+
         public static int MinGroupFor(UnitStats st) { return System.Math.Min(MinGroup, System.Math.Max(1, st.RegimentSize)); }
 
-        /// <summary>Costo di una singola unità: il costo del reggimento diviso i suoi soldati.</summary>
+        // Scala RTS (dicembre 2026): un addestramento = un soldato, che compare da solo ed è subito selezionabile, con costi e tempi
+        // da unità singola (fanteria ~12 s, ~60 cibo e ~30 oro; prima 9 cibo e 1,5 s). I valori del reggimento restano il riferimento di bilancio tra le classi:
+        // il costo e il tempo per soldato sono quelli del reggimento diviso i suoi soldati, moltiplicati per queste scale.
+        public const float UnitCostScale = 6.5f, UnitTimeScale = 8f;
+        public const float SiegeCostScale = 1f, SiegeTimeScale = 1f;
+        public const float MinUnitTrainTime = 8f, MaxUnitTrainTime = 30f;
+
+        /// <summary>Macchine d'assedio (danno forte agli edifici o all'assedio): una macchina era già un'unità da RTS, costi e tempi restano.</summary>
+        static bool IsSiegeStats(UnitStats st) { return st.BuildingMul >= 4f || st.SiegeMul > 1f; }
+
+        /// <summary>Costo di una singola unità.</summary>
         public static void UnitCost(UnitStats st, out float food, out float wood, out float gold)
         {
-            float n = System.Math.Max(1, st.RegimentSize);
-            food = st.CostFood / n; wood = st.CostWood / n; gold = st.CostGold / n;
+            float k = (IsSiegeStats(st) ? SiegeCostScale : UnitCostScale) / System.Math.Max(1, st.RegimentSize);
+            food = (float)System.Math.Round(st.CostFood * k); wood = (float)System.Math.Round(st.CostWood * k); gold = (float)System.Math.Round(st.CostGold * k);
         }
 
-        /// <summary>Tempo per addestrare una singola unità (s): il tempo del reggimento diviso i suoi soldati. Più caserme, più velocità.</summary>
-        public static float UnitTrainTime(UnitStats st) { return st.RecruitTime / System.Math.Max(1, st.RegimentSize); }
+        /// <summary>Tempo per addestrare una singola unità (s). Più edifici, più velocità.</summary>
+        public static float UnitTrainTime(UnitStats st)
+        {
+            float t = st.RecruitTime / System.Math.Max(1, st.RegimentSize) * (IsSiegeStats(st) ? SiegeTimeScale : UnitTimeScale);
+            return System.Math.Clamp(t, MinUnitTrainTime, MaxUnitTrainTime);
+        }
 
         /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
         public static bool IsSiegeClass(UnitClass c) { return c == UnitClass.Ariete || c == UnitClass.Mangano || c == UnitClass.Balista; }

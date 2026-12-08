@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using System.Numerics;
 using Raylib_cs;
 using Vexillum.Core;
+using Vexillum.Core.Sim;
 
 namespace Vexillum.Desktop
 {
     /// <summary>
-    /// Modelli 3D del gioco, costruiti da primitive: una squadra di soldati per ogni unità simulata (ogni unità vale 16 uomini),
+    /// Modelli 3D del gioco, costruiti da primitive: un soldato per ogni unità simulata,
     /// cavalieri, macchine d'assedio, edifici, stendardi, alberi e giacimenti. Più materiale con illuminazione direzionale.
     /// </summary>
     public static class Models
@@ -28,10 +29,14 @@ namespace Vexillum.Desktop
         public static bool Lit;
         static int _sunLoc = -1;
 
-        readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, 2];
-        readonly static Mesh[,] _buildings = new Mesh[14, 2];
-        readonly static Mesh[] _banner = new Mesh[2];
-        readonly static Mesh[] _worker = new Mesh[2];
+        /// <summary>Colori dei giocatori: un gruppo di modelli per colore, costruito al primo uso (i primi due all'avvio).</summary>
+        public const int ColorSlots = SimSettings.MaxPlayers;
+        readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, ColorSlots];
+        readonly static Mesh[,] _buildings = new Mesh[14, ColorSlots];
+        readonly static Mesh[] _banner = new Mesh[ColorSlots];
+        readonly static Mesh[] _worker = new Mesh[ColorSlots];
+        readonly static bool[] _built = new bool[ColorSlots];
+        static int Slot(int team) { int t = Math.Clamp(team, 0, ColorSlots - 1); if (!_built[t]) BuildColor(t); return t; }
         readonly static FxAnchor[][] _anchors = new FxAnchor[14][];
         readonly static float[] _buildingTop = new float[14];
         readonly static Mesh[] _forest = new Mesh[4];
@@ -42,11 +47,26 @@ namespace Vexillum.Desktop
         {
             int slot = (int)c;
             if (c == UnitClass.Speciale && archetype == UnitClass.CavalleriaPesante) slot = UnitClasses.Count;
-            return _units[slot, Math.Clamp(team, 0, 1)];
+            return _units[slot, Slot(team)];
         }
-        public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Math.Clamp(team, 0, 1)]; }
-        public static Mesh Banner(int team) { return _banner[Math.Clamp(team, 0, 1)]; }
-        public static Mesh Worker(int team) { return _worker[Math.Clamp(team, 0, 1)]; }
+        public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Slot(team)]; }
+        public static Mesh Banner(int team) { return _banner[Slot(team)]; }
+        public static Mesh Worker(int team) { return _worker[Slot(team)]; }
+
+        /// <summary>Prepara i modelli dei primi <paramref name="n"/> colori (all'inizio di una partita a squadre, per non costruirli durante il gioco).</summary>
+        public static void EnsureColors(int n) { for (int t = 0; t < Math.Min(n, ColorSlots); t++) Slot(t); }
+
+        static void BuildColor(int t)
+        {
+            _built[t] = true;
+            var team = Session.ColorOf(t);
+            for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
+            _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
+            for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
+            _worker[t] = BuildWorker(team);
+            var bm = LoadVxm("banner");
+            if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
+        }
         /// <summary>Punti di aggancio delle animazioni di un edificio, in coordinate del modello (vuoto per i modelli procedurali).</summary>
         public static FxAnchor[] Anchors(BuildingKind k) { return _anchors[(int)k] ?? new FxAnchor[0]; }
         /// <summary>Altezza del modello di un edificio, in coordinate del modello.</summary>
@@ -245,14 +265,11 @@ void main()
             }
             if (scales != null && !specialCav)
             {
-                b.BlobShadow(0, 0, cls == UnitClass.Speciale ? 3.2f : 3.0f, cls == UnitClass.Speciale ? 2.8f : 2.6f);
-                float[] xs = { 0f, -spread, spread }, zs = { 0.9f, -0.8f, -0.8f };
-                for (int i = 0; i < 3; i++)
-                {
-                    b.Push(); b.Translate(xs[i], 0f, zs[i]); b.RotateY(yaws[i]); b.Scale(scales[i]);
-                    Add(b, m, team);
-                    b.Pop();
-                }
+                // Un soldato per unità (dicembre 2026): prima tre figure per unità sembravano gruppi di tre. Un po' più grande, per leggerlo da lontano.
+                b.BlobShadow(0, 0, 1.6f, 1.6f);
+                b.Push(); b.Scale(scales[0] * 1.3f);
+                Add(b, m, team);
+                b.Pop();
                 return b.Build();
             }
             switch (cls)
@@ -299,16 +316,7 @@ void main()
             }
             catch (Exception) { Lit = false; }
 
-            for (int t = 0; t < 2; t++)
-            {
-                var team = Session.TeamColors[t];
-                for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
-                _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
-                for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
-                _worker[t] = BuildWorker(team);
-                var bm = LoadVxm("banner");
-                if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
-            }
+            for (int t = 0; t < 2; t++) BuildColor(t);
             for (int i = 0; i < 4; i++)
             {
                 var fm = LoadVxm("forest_" + i); var om = LoadVxm("ore_" + i);

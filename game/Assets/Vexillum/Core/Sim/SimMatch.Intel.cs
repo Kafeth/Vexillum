@@ -24,11 +24,11 @@ namespace Vexillum.Core.Sim
         public const float IntelTtl = 150f;
         const float IntelTick = 1f;
 
-        readonly Dictionary<ushort, IntelReg>[] _intel = { new Dictionary<ushort, IntelReg>(), new Dictionary<ushort, IntelReg>() };
-        readonly HashSet<ushort>[] _knownBuildings = { new HashSet<ushort>(), new HashSet<ushort>() };
+        readonly Dictionary<ushort, IntelReg>[] _intel = PerPlayerNew<Dictionary<ushort, IntelReg>>();
+        readonly HashSet<ushort>[] _knownBuildings = PerPlayerNew<HashSet<ushort>>();
         // Reggimenti nemici in vista adesso (oggetti reali, aggiornati ogni IntelTick)
-        readonly List<SimRegiment>[] _visibleEnemies = { new List<SimRegiment>(), new List<SimRegiment>() };
-        readonly float[] _capitalSeen = { -1e9f, -1e9f };
+        readonly List<SimRegiment>[] _visibleEnemies = PerPlayerNew<List<SimRegiment>>();
+        readonly float[] _capitalSeen = PerPlayer(-1e9f);
         float _intelTimer = 1e9f;
         bool _intelInit;
 
@@ -56,19 +56,19 @@ namespace Vexillum.Core.Sim
         {
             foreach (var r in Regiments)
             {
-                if (r.Team != team || r.Alive <= 0) continue;
+                if (!Allied(r.Team, team) || r.Alive <= 0) continue;
                 float v = VisionOfRegiment(r) + pad;
                 if (Vec2.DistanceSq(r.Centroid, p) <= v * v) return true;
             }
             foreach (var b in Buildings)
             {
-                if (b.Team != team || b.Destroyed || !b.Complete) continue;
+                if (!Allied(b.Team, team) || b.Destroyed || !b.Complete) continue;
                 float v = VisionOfBuilding(b.Kind) + pad;
                 if (Vec2.DistanceSq(b.Pos, p) <= v * v) return true;
             }
             foreach (var w in Workers)
             {
-                if (w.Team != team || w.Dead) continue;
+                if (!Allied(w.Team, team) || w.Dead) continue;
                 float v = GameRules.WorkerVision + pad;
                 if (Vec2.DistanceSq(w.Pos, p) <= v * v) return true;
             }
@@ -78,7 +78,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Conosce la squadra questo edificio? I propri sì; i nemici solo se visti (il Municipio è noto: la posizione di partenza lo è).</summary>
         public bool IsBuildingKnown(int team, SimBuilding b)
         {
-            return b.Team == team || _knownBuildings[team].Contains(b.Id);
+            return Allied(b.Team, team) || _knownBuildings[team].Contains(b.Id);
         }
 
         /// <summary>Estrattore o altro edificio su un giacimento, ma solo se la squadra lo conosce.</summary>
@@ -109,24 +109,24 @@ namespace Vexillum.Core.Sim
             if (!_intelInit)
             {
                 _intelInit = true;
-                for (int t = 0; t < 2; t++) _knownBuildings[t].Add(Teams[1 - t].Municipio.Id);
+                for (int t = 0; t < N; t++) for (int o = 0; o < N; o++) if (!Allied(o, t)) _knownBuildings[t].Add(Teams[o].Municipio.Id);
             }
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 if (Teams[t].Eliminated) continue;
                 // Sorgenti di visione della squadra
                 var srcPos = new List<Vec2>(); var srcR = new List<float>();
                 foreach (var r in Regiments)
-                    if (r.Team == t && r.Alive > 0) { srcPos.Add(r.Centroid); srcR.Add(VisionOfRegiment(r)); }
+                    if (Allied(r.Team, t) && r.Alive > 0) { srcPos.Add(r.Centroid); srcR.Add(VisionOfRegiment(r)); }
                 foreach (var b in Buildings)
-                    if (b.Team == t && !b.Destroyed && b.Complete) { srcPos.Add(b.Pos); srcR.Add(VisionOfBuilding(b.Kind)); }
+                    if (Allied(b.Team, t) && !b.Destroyed && b.Complete) { srcPos.Add(b.Pos); srcR.Add(VisionOfBuilding(b.Kind)); }
 
                 var intel = _intel[t];
                 var vis = _visibleEnemies[t];
                 vis.Clear();
                 foreach (var e in Regiments)
                 {
-                    if (e.Team == t || e.Alive <= 0) continue;
+                    if (Allied(e.Team, t) || e.Alive <= 0) continue;
                     bool seen = false;
                     for (int i = 0; i < srcPos.Count && !seen; i++)
                         seen = Vec2.DistanceSq(srcPos[i], e.Centroid) <= srcR[i] * srcR[i];
@@ -150,7 +150,7 @@ namespace Vexillum.Core.Sim
                 // Edifici nemici: entrano nella conoscenza quando sono visti
                 foreach (var b in Buildings)
                 {
-                    if (b.Team == t || b.Destroyed) continue;
+                    if (Allied(b.Team, t) || b.Destroyed) continue;
                     for (int i = 0; i < srcPos.Count; i++)
                     {
                         float v = srcR[i] + b.Radius;

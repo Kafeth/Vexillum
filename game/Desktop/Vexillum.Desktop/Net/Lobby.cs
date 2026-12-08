@@ -22,6 +22,41 @@ namespace Vexillum.Desktop.Net
         public string MapId, CivA, CivB;
         public bool Battle;
         public int LocalTeam;
+        /// <summary>Partita a squadre: giocatori per lato (1 = 1 contro 1), posto dell'ospite (1 avversario, 2 alleato), livello dell'IA, civiltà di tutti.</summary>
+        public int PerSide = 1, GuestSlot = 1;
+        public Vexillum.Core.Sim.AiLevel Level = Vexillum.Core.Sim.AiLevel.Media;
+        public string[] Civs;
+        /// <summary>Squadra dell'altro giocatore umano.</summary>
+        public int RemoteTeam { get { return LocalTeam == 0 ? GuestSlot : 0; } }
+
+        /// <summary>Giocatori della partita a squadre (null nel 1 contro 1): host al posto 0, ospite al suo posto, IA negli altri.</summary>
+        public Vexillum.Core.Sim.SimPlayer[] Players
+        {
+            get
+            {
+                if (PerSide <= 1) return null;
+                var p = new Vexillum.Core.Sim.SimPlayer[PerSide * 2];
+                for (int i = 0; i < p.Length; i++)
+                    p[i] = new Vexillum.Core.Sim.SimPlayer { Civ = Civs != null && i < Civs.Length ? Civs[i] : CivA, Side = i % 2, Level = Level, Human = i == 0 || i == GuestSlot };
+                return p;
+            }
+        }
+
+        /// <summary>Parte della partita a squadre nel messaggio di avvio (dopo i campi del 1 contro 1).</summary>
+        public void WriteTeams(BinaryWriter w)
+        {
+            w.Write((byte)PerSide); w.Write((byte)GuestSlot); w.Write((byte)Level);
+            int n = PerSide * 2;
+            for (int i = 0; i < n; i++) w.Write(Civs != null && i < Civs.Length && Civs[i] != null ? Civs[i] : CivA);
+        }
+
+        public void ReadTeams(BinaryReader r)
+        {
+            PerSide = r.ReadByte(); GuestSlot = r.ReadByte(); Level = (Vexillum.Core.Sim.AiLevel)r.ReadByte();
+            int n = PerSide * 2;
+            Civs = new string[n];
+            for (int i = 0; i < n; i++) Civs[i] = r.ReadString();
+        }
         public NetPeer Peer;
         /// <summary>Tunnel e ascoltatore da tenere in vita finché dura la partita.</summary>
         public IDisposable[] Keep = new IDisposable[0];
@@ -41,11 +76,19 @@ namespace Vexillum.Desktop.Net
         /// <summary>Connessione diretta: porta aperta sul router via UPnP e indirizzo pubblico.</summary>
         public DirectHost Direct;
         readonly string _map, _civ; readonly bool _battle; readonly int _seed;
+        readonly int _perSide, _guestSlot; readonly Vexillum.Core.Sim.AiLevel _level; readonly string[] _aiCivs;
         public string Error = "";
         public string GuestInfo = "";
         bool _closed;
 
-        public HostLobby(string mapId, string civ, bool battle, int seed) { _map = mapId; _civ = civ; _battle = battle; _seed = seed; }
+        /// <param name="perSide">Giocatori per lato (1–4).</param>
+        /// <param name="guestAlly">Nella partita a squadre l'ospite gioca nel lato dell'host.</param>
+        /// <param name="aiCivs">Civiltà dei giocatori dell'IA per posto (null = scelte a caso dal seme).</param>
+        public HostLobby(string mapId, string civ, bool battle, int seed, int perSide = 1, bool guestAlly = false, Vexillum.Core.Sim.AiLevel level = Vexillum.Core.Sim.AiLevel.Media, string[] aiCivs = null)
+        {
+            _map = mapId; _civ = civ; _battle = battle; _seed = seed;
+            _perSide = Math.Max(1, Math.Min(4, perSide)); _guestSlot = _perSide > 1 && guestAlly ? 2 : 1; _level = level; _aiCivs = aiCivs;
+        }
 
         public bool Open(bool useTunnel = true)
         {
@@ -115,11 +158,19 @@ namespace Vexillum.Desktop.Net
                             Listener.Peer = null;
                             return null;
                         }
-                        var setup = new NetSetup { Seed = _seed, MapId = _map, CivA = _civ, CivB = civ, Battle = _battle, LocalTeam = 0, Peer = p };
+                        var setup = new NetSetup { Seed = _seed, MapId = _map, CivA = _civ, CivB = civ, Battle = _battle, LocalTeam = 0, Peer = p, PerSide = _perSide, GuestSlot = _guestSlot, Level = _level };
+                        if (_perSide > 1)
+                        {
+                            var all = Civilizations.All;
+                            setup.Civs = new string[_perSide * 2];
+                            for (int i = 0; i < setup.Civs.Length; i++)
+                                setup.Civs[i] = i == 0 ? _civ : i == _guestSlot ? civ : (_aiCivs != null && i < _aiCivs.Length && _aiCivs[i] != null ? _aiCivs[i] : all[(int)((uint)(_seed * 7919 + i * 104729) % (uint)all.Length)].Id);
+                        }
                         using (var ms = new MemoryStream())
                         using (var w = new BinaryWriter(ms))
                         {
                             w.Write(Protocol.Start); w.Write(Protocol.Version); w.Write(setup.Seed); w.Write(setup.MapId); w.Write(setup.CivA); w.Write(setup.CivB); w.Write(setup.Battle);
+                            setup.WriteTeams(w);
                             p.Send(ms.ToArray());
                         }
                         Listener.StopListening();
@@ -193,7 +244,9 @@ namespace Vexillum.Desktop.Net
                         if (k != Protocol.Start) continue;
                         string version = r.ReadString();
                         if (version != Protocol.Version) { Failed = true; Status = "Versioni diverse del gioco."; return null; }
-                        var s = new NetSetup { Seed = r.ReadInt32(), MapId = r.ReadString(), CivA = r.ReadString(), CivB = r.ReadString(), Battle = r.ReadBoolean(), LocalTeam = 1, Peer = _peer };
+                        var s = new NetSetup { Seed = r.ReadInt32(), MapId = r.ReadString(), CivA = r.ReadString(), CivB = r.ReadString(), Battle = r.ReadBoolean(), Peer = _peer };
+                        s.ReadTeams(r);
+                        s.LocalTeam = s.GuestSlot;
                         _done = true;
                         return s;
                     }
