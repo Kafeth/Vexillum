@@ -88,6 +88,8 @@ def collect(jitter=0.0):
             k = 1.0 + (rj.random() - 0.5) * 2 * jitter
             cols = [jit(c, k) for c in cols]
         normals = me.corner_normals
+        tag = int(o.get("part", 0))
+        piv = tuple(mw @ Vector(o["pivot"])) if tag else (0.0, 0.0, 0.0)
         for p in me.polygons:
             li = list(p.loop_indices)
             col = cols[min(p.material_index, len(cols) - 1)]
@@ -96,8 +98,13 @@ def collect(jitter=0.0):
                     v = mw @ me.vertices[me.loops[l].vertex_index].co
                     n = (nm @ normals[l].vector).normalized()
                     verts.append(((v.x, v.y, v.z), (n.x, n.y, n.z), col))
+                    PARTS.append((tag, piv))
         oe.to_mesh_clear()
     return verts
+
+
+# Parte animata e perno (coordinate Blender) di ogni vertice dell'ultimo collect(), nello stesso ordine.
+PARTS = []
 
 
 def jit(c, k):
@@ -182,7 +189,7 @@ def bake_ao(verts, rays=28, dist=2.2, strength=0.75, ground=True):
     return out
 
 
-def write_vxm(path, verts, scale, anchors=()):
+def write_vxm(path, verts, scale, anchors=(), parts=None):
     """scale: tripla (sx, sy, sz) applicata in assi Blender prima della rotazione verso gli assi del gioco.
     anchors: punti di aggancio delle animazioni (tipo, posizione Blender, dimensione), scritti in coda come
     "ANC1", int32 numero, poi per ognuno: 1 byte tipo, 3 float posizione (assi del gioco), 1 float dimensione.
@@ -202,6 +209,12 @@ def write_vxm(path, verts, scale, anchors=()):
         for (kind, p, size) in anchors:
             x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
             out += struct.pack("<B4f", kind, -x, z, y, size * sx)
+    if parts and len(parts) == len(verts) and any(t for t, _ in parts):
+        # "PRT1", int32 numero di vertici, poi per ognuno: 1 byte parte animata, 3 float perno (assi del gioco)
+        out += b"PRT1" + struct.pack("<i", len(parts))
+        for (t, p) in parts:
+            x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
+            out += struct.pack("<B3f", t, -x, z, y)
     with open(path, "wb") as f:
         f.write(out)
 
@@ -282,6 +295,7 @@ def main():
         random.seed(1)
         fn()
         isb = mode[0] == "bld"
+        PARTS.clear()
         v = collect(0.07 if isb else 0.0)
         if AO:
             # raggi lunghi circa un terzo del modello (al massimo 2,2): un soldato non si ombreggia come un castello
@@ -303,7 +317,7 @@ def main():
                 half = HALF.get(kind) or max(abs(x0), abs(x1), abs(y0), abs(y1))
                 s = NOMINAL[kind] * 0.92 / half
                 sc = (s, s, s)
-        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS))
+        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS), list(PARTS))
         total += len(v) // 3
         print("ok %-26s %5d triangoli  scala %.2f  ingombro x %.2f..%.2f y %.2f..%.2f  agganci %d"
               % (name, len(v) // 3, sc[0], x0, x1, y0, y1, len(gb.ANCHORS)), flush=True)

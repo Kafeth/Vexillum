@@ -15,6 +15,8 @@ namespace Vexillum.Desktop
         readonly List<Vector3> _nor = new List<Vector3>();
         readonly List<Color> _col = new List<Color>();
         readonly List<ushort> _idx = new List<ushort>();
+        /// <summary>Dati di animazione per vertice (texcoords2), solo se un modello ne ha: vedi AppendModel.</summary>
+        readonly List<Vector2> _anim = new List<Vector2>();
         Matrix4x4 _x = Matrix4x4.Identity;
         readonly Stack<Matrix4x4> _stack = new Stack<Matrix4x4>();
 
@@ -167,8 +169,10 @@ namespace Vexillum.Desktop
 
         /// <summary>Disco piatto scuro semitrasparente a terra: ombra morbida sotto la figura.</summary>
         /// <summary>Aggiunge triangoli non indicizzati di un modello esterno (.vxm). Alfa 250 = colore di squadra, con R come luminosità.</summary>
-        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team)
+        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team, byte[] parts = null, Vector3[] pivots = null)
         {
+            bool anim = parts != null && pivots != null && parts.Length == p.Length && pivots.Length == p.Length;
+            if (anim) while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
             for (int i = 0; i + 2 < p.Length; i += 3)
             {
                 int k = _pos.Count;
@@ -176,6 +180,12 @@ namespace Vexillum.Desktop
                 {
                     var col = c[i + j];
                     if (col.A == 250) { float f = col.R / 255f; col = new Color((int)(team.R * f), (int)(team.G * f), (int)(team.B * f), 255); }
+                    if (anim)
+                    {
+                        // parte animata e perno (Y, Z) per lo shader: x = perno Y + 100 × parte, y = perno Z
+                        var pv = Vector3.Transform(pivots[i + j], _x);
+                        _anim.Add(parts[i + j] == 0 ? Vector2.Zero : new Vector2(pv.Y + 100f * parts[i + j], pv.Z));
+                    }
                     _pos.Add(Vector3.Transform(p[i + j], _x));
                     _nor.Add(Vector3.Normalize(Vector3.TransformNormal(n[i + j], _x)));
                     _col.Add(col);
@@ -224,6 +234,12 @@ namespace Vexillum.Desktop
                 mesh.Colors[i * 4] = _col[i].R; mesh.Colors[i * 4 + 1] = _col[i].G; mesh.Colors[i * 4 + 2] = _col[i].B; mesh.Colors[i * 4 + 3] = _col[i].A;
             }
             for (int i = 0; i < _idx.Count; i++) mesh.Indices[i] = _idx[i];
+            if (_anim.Count > 0)
+            {
+                while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
+                mesh.TexCoords2 = (float*)Raylib.MemAlloc((uint)(_pos.Count * 2 * sizeof(float)));
+                for (int i = 0; i < _pos.Count; i++) { mesh.TexCoords2[i * 2] = _anim[i].X; mesh.TexCoords2[i * 2 + 1] = _anim[i].Y; }
+            }
             Raylib.UploadMesh(ref mesh, dynamic);
             return mesh;
         }

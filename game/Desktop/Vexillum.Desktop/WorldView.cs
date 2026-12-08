@@ -931,9 +931,52 @@ namespace Vexillum.Desktop
                 float y = map.HeightAt(x, z);
                 if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
                 float s = ModelScale(r.Class, r.Archetype);
+                UnitPose(r, id, moving, time, out float legs, out float weapon);
+                Models.SetAnim(legs, weapon);
                 Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
             }
+            Models.SetAnim(0f, 0f);
         }
+
+        /// <summary>
+        /// Posa delle parti animate di un soldato (radianti, attorno all'asse laterale): gambe che camminano (zampe al trotto),
+        /// arma che carica e colpisce in mischia, che rincula a ogni tiro per gli arcieri, che ondeggia appena da ferma.
+        /// Angolo positivo dell'arma = verso il nemico. Ogni soldato è sfasato dagli altri, così il reggimento non si muove a scatti uguali.
+        /// </summary>
+        static void UnitPose(SimRegiment r, uint id, bool moving, float time, out float legs, out float weapon)
+        {
+            bool mounted = r.Archetype == UnitClass.CavalleriaPesante || r.Archetype == UnitClass.CavalleriaLeggera || r.Archetype == UnitClass.ArcieriACavallo
+                || r.Class == UnitClass.CavalleriaPesante || r.Class == UnitClass.CavalleriaLeggera || r.Class == UnitClass.ArcieriACavallo;
+            float ph = id * 0.7f;
+            legs = moving ? MathF.Sin(time * 9f + ph) * (mounted ? 0.55f : 0.5f) : 0f;
+            weapon = MathF.Sin(time * 1.3f + id * 1.7f) * 0.05f;
+            if (r.Mode != RegimentMode.Combattimento) return;
+            bool ranged = r.St.IsRanged;
+            if (ranged)
+            {
+                // tiro: lenta mira, scatto del rinculo
+                float p = Frac(time * 0.55f + id * 0.37f);
+                weapon = p < 0.85f ? -0.12f * (p / 0.85f) : 0.25f * (1f - (p - 0.85f) / 0.15f);
+                return;
+            }
+            // mischia: carica all'indietro, fendente rapido in avanti, ritorno
+            float amp;
+            switch (r.Class)
+            {
+                case UnitClass.Picchieri: amp = 0.35f; break;                       // affondo della picca
+                case UnitClass.CavalleriaPesante: case UnitClass.CavalleriaLeggera: amp = 0.3f; break; // lancia in resta
+                default: amp = mounted ? 0.3f : 1f; break;                          // spade
+            }
+            float q = Frac(time * 1.1f + id * 0.37f);
+            float a;
+            if (q < 0.55f) a = -0.9f * Smooth(q / 0.55f);
+            else if (q < 0.7f) a = -0.9f + 1.45f * Smooth((q - 0.55f) / 0.15f);
+            else a = 0.55f * (1f - Smooth((q - 0.7f) / 0.3f));
+            weapon = a * amp;
+        }
+
+        static float Frac(float v) { return v - MathF.Floor(v); }
+        static float Smooth(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * (3f - 2f * t); }
 
         // ───── Proiettili ─────
 

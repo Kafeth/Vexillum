@@ -78,7 +78,9 @@ def person(x=0, y=0, z0=0, body=TEAM, legs=DWOOD, skin=SKIN, scale=1.0, leg_h=0.
     with Rec() as r:
         lc = legcol or legs
         for sx in (-0.18, 0.18):
-            cyl((sx, 0, leg_h / 2), 0.15, leg_h, lc, 12)
+            # gambe animate nel gioco solo per chi va a piedi
+            with part((1 if sx < 0 else 2) if (GAME and z0 == 0) else 0, (sx, 0, leg_h)):
+                cyl((sx, 0, leg_h / 2), 0.15, leg_h, lc, 12)
         zt = leg_h + torso_h / 2
         cyl((0, 0, zt), 0.36, torso_h, tc, 18)
         sphere((0, 0, leg_h + torso_h), 0.36, tc, (1, 1, 0.35))
@@ -109,8 +111,10 @@ def horse(col=(0.55, 0.36, 0.22), armor=False, mane=DWOOD, barding=None):
         sphere((0, 0.75, 1.4), 0.45, col, (0.62, 0.8, 0.7), 0.7)
         for sx in (-0.26, 0.26):
             for sy in (-0.7, 0.72):
-                cyl((sx, sy, 0.5), 0.14, 1.0, col, 10)
-                cyl((sx, sy, 0.05), 0.16, 0.14, DARK, 10)
+                # zampe a coppie diagonali (trotto): anteriore sinistra con posteriore destra e viceversa
+                with part((4 if (sx < 0) == (sy > 0) else 5) if GAME else 0, (sx, sy, 1.0)):
+                    cyl((sx, sy, 0.5), 0.14, 1.0, col, 10)
+                    cyl((sx, sy, 0.05), 0.16, 0.14, DARK, 10)
         beam((0, 1.0, 1.5), (0, 1.55, 2.25), 0.5, col)
         sphere((0, 1.72, 2.3), 0.3, col, (0.8, 1.6, 0.9))
         box((0, 1.65, 2.5), (0.04, 0.5, 0.18), mane, 0.01)
@@ -123,18 +127,25 @@ def horse(col=(0.55, 0.36, 0.22), armor=False, mane=DWOOD, barding=None):
 
 # ───────────── Unità ─────────────
 
+def weapon(pivot):
+    """Arma animata nel gioco (affondo o fendente attorno alla spalla)."""
+    return part(3 if GAME else 0, pivot)
+
+
 def u_fanteria_pesante():
     person(body=STEEL, legs=DSTEEL, torso_col=STEEL)
     helmet((0, 0, 1.93), STEEL, CREST)
     kite_shield((0.62, 0.32, 1.25), 0.9, TEAM, rot=(0, 0, 0.35))
-    sword((-0.55, 0.2, 1.05), 1.0, rot=(0.25, 0, 0))
+    with weapon((-0.4, 0, 1.45)):
+        sword((-0.55, 0.2, 1.05), 1.0, rot=(0.25, 0, 0))
 
 
 def u_picchieri():
     person(body=LEATHER, torso_col=(0.55, 0.42, 0.3), legs=DWOOD)
     helmet((0, 0, 1.93), DSTEEL, None, False)
-    beam((0.55, -0.9, 0.1), (0.7, 1.0, 3.6), 0.09, WOOD)
-    cone((0.7, 1.05, 3.7), 0.12, 0.5, STEEL, 12, rot=(-0.21, 0, 0), rough=0.3, metal=0.8)
+    with weapon((0.45, 0, 1.45)):
+        beam((0.55, -0.9, 0.1), (0.7, 1.0, 3.6), 0.09, WOOD)
+        cone((0.7, 1.05, 3.7), 0.12, 0.5, STEEL, 12, rot=(-0.21, 0, 0), rough=0.3, metal=0.8)
     round_shield((-0.5, 0.35, 1.3), 0.45, TEAM, rot=(PI / 2 - 0.3, 0, 0))
 
 
@@ -142,7 +153,8 @@ def u_arcieri():
     person(body=GREEN, torso_col=(0.22, 0.5, 0.28), legs=DWOOD)
     sphere((0, -0.02, 1.9), 0.38, (0.18, 0.42, 0.22), (1, 1.05, 1.0))
     cone((0, -0.2, 2.2), 0.26, 0.5, (0.18, 0.42, 0.22), 12, rot=(0.9, 0, 0))
-    bow((0.75, 0.35, 1.35), 1.0, rot=(0, 0, -0.25), arrow=True)
+    with weapon((0.4, 0, 1.45)):
+        bow((0.75, 0.35, 1.35), 1.0, rot=(0, 0, -0.25), arrow=True)
     cyl((-0.15, -0.35, 1.3), 0.13, 0.9, LEATHER, 10, rot=(0.2, 0.0, 0.45))
     for i in range(3):
         beam((-0.15 + i * 0.05, -0.35, 1.7), (-0.35 + i * 0.07, -0.42, 2.1), 0.04, RED)
@@ -152,12 +164,13 @@ def u_balestrieri():
     person(body=LEATHER, torso_col=(0.4, 0.32, 0.45), legs=DWOOD)
     helmet((0, 0, 1.93), DSTEEL, None, True)
     # balestra tenuta davanti
-    box((0.0, 0.55, 1.4), (0.14, 1.1, 0.14), WOOD, 0.03)
-    beam((-0.6, 0.95, 1.4), (0.6, 0.95, 1.4), 0.1, DWOOD)
-    beam((-0.6, 0.95, 1.4), (0.0, 0.5, 1.4), 0.03, WHITE)
-    beam((0.6, 0.95, 1.4), (0.0, 0.5, 1.4), 0.03, WHITE)
-    beam((0, 0.15, 1.46), (0, 1.3, 1.46), 0.05, STEEL)
-    cone((0, 1.4, 1.46), 0.07, 0.25, STEEL, 10, rot=(-PI / 2, 0, 0))
+    with weapon((0, 0.1, 1.45)):
+        box((0.0, 0.55, 1.4), (0.14, 1.1, 0.14), WOOD, 0.03)
+        beam((-0.6, 0.95, 1.4), (0.6, 0.95, 1.4), 0.1, DWOOD)
+        beam((-0.6, 0.95, 1.4), (0.0, 0.5, 1.4), 0.03, WHITE)
+        beam((0.6, 0.95, 1.4), (0.0, 0.5, 1.4), 0.03, WHITE)
+        beam((0, 0.15, 1.46), (0, 1.3, 1.46), 0.05, STEEL)
+        cone((0, 1.4, 1.46), 0.07, 0.25, STEEL, 10, rot=(-PI / 2, 0, 0))
     box((-0.55, -0.3, 1.2), (0.3, 0.2, 0.5), DWOOD, 0.04)
 
 
@@ -165,7 +178,8 @@ def u_fanteria_leggera():
     person(body=RED, torso_col=(0.62, 0.45, 0.3), legs=DWOOD, legcol=(0.35, 0.3, 0.28))
     sphere((0, 0, 1.92), 0.37, BLUE if GAME else RED, (1, 1, 0.78))
     round_shield((0.6, 0.35, 1.3), 0.5, TEAM, rot=(PI / 2 - 0.2, 0, 0.3))
-    sword((-0.55, 0.3, 1.1), 0.75, rot=(0.7, 0, 0.1))
+    with weapon((-0.4, 0, 1.45)):
+        sword((-0.55, 0.3, 1.1), 0.75, rot=(0.7, 0, 0.1))
 
 
 def u_cavalleria_pesante():
@@ -174,8 +188,9 @@ def u_cavalleria_pesante():
     person(0, -0.1, z, body=STEEL, legs=DSTEEL, torso_col=STEEL, leg_h=0.45, torso_h=0.8)
     helmet((0, -0.1, z + 1.62), STEEL, CREST)
     kite_shield((0.62, 0.15, z + 0.9), 0.65, TEAM, rot=(0, 0, 0.2))
-    beam((-0.55, -1.3, z + 0.5), (-0.4, 2.6, z + 1.0), 0.09, WOOD)
-    cone((-0.4, 2.7, z + 1.04), 0.13, 0.5, STEEL, 12, rot=(-PI / 2 + 0.12, 0, 0), rough=0.3, metal=0.8)
+    with weapon((-0.4, -0.1, z + 1.15)):
+        beam((-0.55, -1.3, z + 0.5), (-0.4, 2.6, z + 1.0), 0.09, WOOD)
+        cone((-0.4, 2.7, z + 1.04), 0.13, 0.5, STEEL, 12, rot=(-PI / 2 + 0.12, 0, 0), rough=0.3, metal=0.8)
     poly([(0, 0), (0, -0.5), (0.7, -0.25)], 0.03, TEAM, 0.0, "XY", (-0.4, 2.35, z + 1.0)) if False else None
 
 
@@ -184,8 +199,9 @@ def u_cavalleria_leggera():
     z = 1.75
     person(0, -0.1, z, body=RED, legs=DWOOD, torso_col=(0.6, 0.45, 0.3), leg_h=0.45, torso_h=0.8)
     sphere((0, -0.1, z + 1.62), 0.37, BLUE if GAME else RED, (1, 1, 0.78))
-    beam((-0.5, -0.6, z + 0.6), (-0.1, 1.2, z + 1.9), 0.06, WOOD)
-    cone((-0.08, 1.28, z + 2.05), 0.09, 0.4, STEEL, 12, rot=(-0.4, 0, 0), rough=0.3, metal=0.8)
+    with weapon((-0.4, -0.1, z + 1.15)):
+        beam((-0.5, -0.6, z + 0.6), (-0.1, 1.2, z + 1.9), 0.06, WOOD)
+        cone((-0.08, 1.28, z + 2.05), 0.09, 0.4, STEEL, 12, rot=(-0.4, 0, 0), rough=0.3, metal=0.8)
     round_shield((0.6, 0.0, z + 0.85), 0.42, TEAM, rot=(PI / 2 - 0.1, 0, 0.3))
 
 
@@ -194,7 +210,8 @@ def u_arcieri_a_cavallo():
     z = 1.75
     person(0, -0.1, z, body=GREEN, legs=DWOOD, torso_col=(0.22, 0.5, 0.28), leg_h=0.45, torso_h=0.8)
     sphere((0, -0.12, z + 1.62), 0.38, (0.18, 0.42, 0.22), (1, 1.05, 1.0))
-    bow((0.8, 0.5, z + 0.95), 0.95, rot=(0, 0, -0.2), arrow=True)
+    with weapon((0.4, -0.1, z + 1.15)):
+        bow((0.8, 0.5, z + 0.95), 0.95, rot=(0, 0, -0.2), arrow=True)
 
 
 def u_speciale():
@@ -204,7 +221,8 @@ def u_speciale():
     kite_shield((0.62, 0.32, 1.25), 0.9, RED, rot=(0, 0, 0.35))
     beam((-0.6, 0.0, 0.1), (-0.6, 0.0, 3.3), 0.08, WOOD)
     poly([(0, 0), (1.0, 0.0), (1.0, -0.9), (0.5, -1.2), (0, -0.9)], 0.04, TEAM, 0.0, "XZ", (-0.55, 0, 3.25))
-    sword((-0.9, 0.2, 1.0), 0.8, rot=(0.3, 0, -0.3))
+    with weapon((-0.45, 0, 1.45)):
+        sword((-0.9, 0.2, 1.0), 0.8, rot=(0.3, 0, -0.3))
 
 
 def u_speciale_cav():
@@ -213,8 +231,9 @@ def u_speciale_cav():
     person(0, -0.1, z, body=GOLD, legs=DSTEEL, torso_col=GOLD, leg_h=0.45, torso_h=0.8, legcol=DSTEEL)
     helmet((0, -0.1, z + 1.62), GOLD, TEAM)
     kite_shield((0.62, 0.15, z + 0.9), 0.65, TEAM, rot=(0, 0, 0.2))
-    beam((-0.55, -1.3, z + 0.5), (-0.4, 2.6, z + 1.0), 0.09, WOOD)
-    cone((-0.4, 2.7, z + 1.04), 0.13, 0.5, STEEL, 12, rot=(-PI / 2 + 0.12, 0, 0), rough=0.3, metal=0.8)
+    with weapon((-0.4, -0.1, z + 1.15)):
+        beam((-0.55, -1.3, z + 0.5), (-0.4, 2.6, z + 1.0), 0.09, WOOD)
+        cone((-0.4, 2.7, z + 1.04), 0.13, 0.5, STEEL, 12, rot=(-PI / 2 + 0.12, 0, 0), rough=0.3, metal=0.8)
 
 
 def u_ariete():

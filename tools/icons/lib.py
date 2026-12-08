@@ -46,7 +46,33 @@ def mat(col, rough=0.55, metal=0.0):
     return m
 
 
+# Parti animate dei modelli di gioco: gli oggetti creati dentro `with part(tag, perno):` si muovono insieme nel gioco
+# (1/2 gamba sinistra/destra, 3 arma, 4/5 coppie di zampe del cavallo), ruotando attorno al perno (coordinate di creazione).
+TAG = 0
+PIVOT = None
+
+
+class part:
+    def __init__(self, tag, pivot):
+        self.t, self.p = tag, pivot
+
+    def __enter__(self):
+        global TAG, PIVOT
+        self.old = (TAG, PIVOT)
+        TAG, PIVOT = self.t, self.p
+        return self
+
+    def __exit__(self, *a):
+        global TAG, PIVOT
+        TAG, PIVOT = self.old
+
+
 def _fin(o, col, bevel=0.0, smooth=True, rough=0.55, metal=0.0):
+    if TAG:
+        # il perno si salva nelle coordinate locali dell'oggetto, così segue i successivi group()
+        bpy.context.view_layer.update()
+        o["part"] = TAG
+        o["pivot"] = list(o.matrix_world.inverted() @ Vector(PIVOT))
     o.data.materials.append(mat(col, rough, metal))
     if smooth:
         for p in o.data.polygons:
