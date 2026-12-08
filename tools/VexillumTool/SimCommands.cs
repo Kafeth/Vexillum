@@ -61,6 +61,57 @@ namespace VexillumTool
 
         // ───────────────────────── sample ─────────────────────────
 
+        /// <summary>Impronte dello stato di alcune partite IA contro IA a passi fissi: confronto bit per bit prima e dopo una modifica che non deve cambiare il 1 contro 1.</summary>
+        public static int Fingerprint(string[] args)
+        {
+            int steps = int.Parse(Arg(args, "--steps", "9000"), Ci);
+            var maps = MapLibrary.All;
+            var civs = Civilizations.All;
+            for (int k = 0; k < 6; k++)
+            {
+                var st = new SimSettings { Seed = 11 + k, MapId = maps[k % maps.Length].Id, CivA = civs[k % civs.Length].Id, CivB = civs[(k + 1) % civs.Length].Id, BattleMode = k == 5, MaxSeconds = k == 5 ? 240f : 0f };
+                var m = new SimMatch(st);
+                var sb = new System.Text.StringBuilder("partita " + k + ":");
+                for (int i = 1; i <= steps && !m.Over; i++) { m.Step(); if (i % 1500 == 0) sb.Append(" " + m.StateHash().ToString("x16").Substring(0, 8)); }
+                sb.Append(" | fine " + m.Over + " vinc " + m.Winner + " t " + m.Time.ToString("F1", Ci) + " " + m.EndReason);
+                Console.WriteLine(sb.ToString());
+            }
+            return 0;
+        }
+
+        /// <summary>Partite a squadre IA contro IA (2 contro 2, 3 contro 3, 4 contro 4): esito, durata, eliminazioni e tempo di calcolo.</summary>
+        public static int Teams(string[] args)
+        {
+            int per = int.Parse(Arg(args, "--per", "2"), Ci);
+            int games = int.Parse(Arg(args, "--games", "4"), Ci);
+            float maxS = float.Parse(Arg(args, "--max", "5400"), Ci);
+            string mapArg = Arg(args, "--map", "");
+            var civs = Civilizations.All;
+            int[] wins = new int[3];
+            for (int g = 0; g < games; g++)
+            {
+                var players = new SimPlayer[per * 2];
+                for (int p = 0; p < players.Length; p++)
+                    players[p] = new SimPlayer { Civ = civs[(p + g) % civs.Length].Id, Side = p % 2, Level = AiLevel.Media };
+                var map = mapArg != "" ? mapArg : MapLibrary.All[g % MapLibrary.All.Length].Id;
+                var st = new SimSettings { Seed = 100 + g, MapId = map, Players = players };
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var m = new SimMatch(st);
+                while (!m.Over && m.Time < maxS) m.Step();
+                var sb = new System.Text.StringBuilder();
+                sb.Append($"{per}v{per} {map} seme {st.Seed}: vince lato {m.Winner} in {m.Time:F0}s ({m.EndReason}) calcolo {watch.Elapsed.TotalSeconds:F1}s |");
+                for (int p = 0; p < m.N; p++)
+                {
+                    var td = m.Teams[p];
+                    sb.Append($" g{p}(lato {td.Side},{td.Civ.Id},tier {td.Tier}{(td.Eliminated ? ",elim " + td.EliminatedAt.ToString("F0", Ci) : "")})");
+                }
+                Console.WriteLine(sb.ToString());
+                wins[m.Winner < 0 ? 2 : m.Winner]++;
+            }
+            Console.WriteLine($"Ovest {wins[0]}, Est {wins[1]}, nessuno {wins[2]}");
+            return 0;
+        }
+
         public static int Sample(string[] args)
         {
             string output = args.Length > 1 && !args[1].StartsWith("--") ? args[1] : "esempio.vxr";
@@ -1439,6 +1490,54 @@ namespace VexillumTool
             foreach (var r in m.Regiments) sum += r.Alive;
             check(sum == m.SoldierCount, "somma dei reggimenti = soldati vivi");
             check(m.SoldierCount <= initial && m.SoldierCount > 0, "dopo 40 s i soldati non aumentano e l'esercito non è sparito");
+
+            // Mura: livelli 2–3 con tier e risorse, punti vita crescenti, merli che tirano, danno ridotto dalle armi non d'assedio
+            {
+                var wm = new SimMatch(new SimSettings { Seed = 4, NoAi = true });
+                var wall = wm.AddBuildingForTest(0, BuildingKind.Muro, wm.Teams[0].CapitalPos + new Vec2(60f, 0f));
+                float hp1 = wall.MaxHp;
+                check(Math.Abs(hp1 - GameRules.MuroHp) < 1f, "muro: punti vita base " + hp1);
+                check(!wm.TryUpgradeExtractor(0, wall), "muro: il livello 2 richiede il tier 2");
+                wm.Teams[0].Tier = 3; wm.Teams[0].Wood = 1000f; wm.Teams[0].Gold = 1000f;
+                check(wm.TryUpgradeExtractor(0, wall), "muro: miglioramento al livello 2 avviato");
+                for (int i = 0; i < 200; i++) wm.Step();
+                check(wall.Level == 2 && wall.MaxHp > hp1 * 1.4f, "muro di pietra: livello 2 e +50% punti vita (" + wall.MaxHp + ")");
+                check(wm.TryUpgradeExtractor(0, wall), "muro: miglioramento al livello 3 avviato");
+                for (int i = 0; i < 200; i++) wm.Step();
+                check(wall.Level == 3 && wall.MaxHp > hp1 * 1.9f, "mura merlate: livello 3 e punti vita doppi");
+                check(!wm.TryUpgradeExtractor(0, wall), "muro: oltre il livello 3 non si migliora");
+                var foe = wm.SpawnRegiment(1, UnitClass.FanteriaLeggera, wall.Pos + new Vec2(30f, 0f), new Vec2(-1f, 0f));
+                foe.Hold = true; foe.HoldPos = foe.Centroid;
+                for (int i = 0; i < 100; i++) wm.Step();
+                float hpSum = 0f; int cnt = 0;
+                for (int i = 0; i < wm.SoldierCount; i++) if (wm.SoldierRegiment(i) == foe) { hpSum += wm.SoldierHealth(i); cnt++; }
+                check(cnt < foe.MaxSoldiers || hpSum < cnt - 1e-3f, "mura merlate: gli arcieri sui camminamenti colpiscono i nemici a portata (" + hpSum + "/" + cnt + ")");
+            }
+
+            // Partita a squadre 2 contro 2: quattro giocatori, alleati che non si attaccano, vittoria per lato solo con i Municipi
+            {
+                var players = new SimPlayer[4];
+                for (int p = 0; p < 4; p++) players[p] = new SimPlayer { Civ = Civilizations.All[p % Civilizations.All.Length].Id, Side = p % 2 };
+                var tm = new SimMatch(new SimSettings { Seed = 9, Players = players });
+                check(tm.N == 4 && tm.TeamGame, "2 contro 2: quattro giocatori");
+                check(tm.Allied(0, 2) && tm.Allied(1, 3) && !tm.Allied(0, 1) && !tm.Allied(2, 3), "2 contro 2: alleanze per lato");
+                check(tm.Teams[0].CapitalPos.X < 0f && tm.Teams[2].CapitalPos.X < 0f && tm.Teams[1].CapitalPos.X > 0f && tm.Teams[3].CapitalPos.X > 0f, "2 contro 2: basi dei lati a ovest e a est");
+                // Il Municipio di un giocatore cade: lui esce, la partita continua finché resta l'alleato
+                tm.Teams[0].Municipio.Hp = 0f;
+                for (int i = 0; i < 20; i++) tm.Step();
+                check(tm.Teams[0].Eliminated && !tm.Over, "2 contro 2: perso un Municipio la partita continua per l'alleato");
+                bool left = false;
+                foreach (var bd in tm.Buildings) if (bd.Team == 0) left = true;
+                check(!left, "2 contro 2: gli edifici del giocatore eliminato crollano");
+                tm.Teams[2].Municipio.Hp = 0f;
+                for (int i = 0; i < 20; i++) tm.Step();
+                check(tm.Over && tm.Winner == 1, "2 contro 2: caduti i due Municipi di un lato vince l'altro lato");
+                // Un 1 contro 1 senza esercito e senza risorse non finisce: si perde solo col Municipio
+                var lm = new SimMatch(new SimSettings { Seed = 2, NoAi = true });
+                lm.Teams[1].Food = lm.Teams[1].Wood = lm.Teams[1].Gold = 0f;
+                for (int i = 0; i < 300; i++) lm.Step();
+                check(!lm.Over, "1 contro 1: senza esercito né risorse non si perde finché il Municipio sta in piedi");
+            }
 
             // Partita sul territorio: l'economia produce, il municipio evolve, le fattorie si costruiscono
             var c = new SimMatch(new SimSettings { Seed = 3, MapId = MapLibrary.Altopiano, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 1800f });

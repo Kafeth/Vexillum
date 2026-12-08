@@ -247,6 +247,30 @@ namespace Vexillum.Core
             }
         }
 
+        // ── Mura: livelli dei segmenti (palizzata → muro di pietra → mura merlate) ──
+        public const int MaxWallLevel = 3;
+        /// <summary>Le armi non d'assedio fanno ai muri solo questa frazione del danno (spade e frecce scalfiscono appena la pietra).</summary>
+        public const float WallNonSiegeDamageMul = 0.4f;
+        /// <summary>Mura merlate (livello 3): arcieri sui camminamenti. Portata (m), frecce per raffica, danno per freccia, secondi tra raffiche.</summary>
+        public const float WallArcherRange = 45f, WallArcherDamage = 12f, WallArcherInterval = 2f;
+        public const int WallArcherShots = 1;
+
+        public static string WallLevelName(int level)
+        {
+            return level >= 3 ? "mura merlate" : level == 2 ? "muro di pietra" : "palizzata";
+        }
+
+        /// <summary>Costo (legno, oro) e durata del miglioramento di un segmento di muro al livello indicato (2–3); richiede il tier pari al livello.</summary>
+        public static bool WallUpgrade(int toLevel, out float wood, out float gold, out float seconds)
+        {
+            switch (toLevel)
+            {
+                case 2: wood = 25f; gold = 15f; seconds = 10f; return true;
+                case 3: wood = 40f; gold = 35f; seconds = 15f; return true;
+                default: wood = gold = seconds = 0f; return false;
+            }
+        }
+
         // ── Fabbro: potenziamenti di squadra ──
         public const int UpgradeLines = 5;
         public const int MaxUpgradeLevel = 3;
@@ -284,7 +308,7 @@ namespace Vexillum.Core
         }
 
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f, CasermaHp = 3000f;
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 4500f, FabbroHp = 2500f, CasermaHp = 3000f;
         public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f, CasermaRadius = 7f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;

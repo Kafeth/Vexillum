@@ -7,7 +7,7 @@ using Vexillum.Core.Sim;
 
 namespace Vexillum.Desktop
 {
-    public enum MenuResult { None, Play, Spectate, Online, Options, Quit }
+    public enum MenuResult { None, Play, Spectate, Online, Options, Quit, Tutorial }
 
     /// <summary>Menu iniziale: mappa, civiltà, livello dell'IA, modalità.</summary>
     public sealed class Menu
@@ -34,13 +34,69 @@ namespace Vexillum.Desktop
             Config.EnemyLevel = _levels[Math.Clamp(Settings.LastAi, 0, 2)];
             Config.BattleMode = Settings.LastBattle;
             Config.Seed = Math.Max(1, Settings.LastSeed);
+            Config.PerSide = Math.Clamp(Settings.LastPerSide, 1, 4);
+            for (int p = 0; p < SimSettings.MaxPlayers; p++) { _slotCiv[p] = p % 2 == 1 ? (_enemyIndex + p / 2) % _civs.Length : (_civIndex + p / 2) % _civs.Length; _slotLevel[p] = (int)Config.EnemyLevel; }
             Sync();
+        }
+
+        /// <summary>Partita a squadre: civiltà e livello dell'IA per posto (0 sei tu; pari alleati, dispari avversari).</summary>
+        readonly int[] _slotCiv = new int[SimSettings.MaxPlayers];
+        readonly int[] _slotLevel = new int[SimSettings.MaxPlayers];
+        static readonly string[] Formats = { "1 contro 1", "2 contro 2", "3 contro 3", "4 contro 4" };
+
+        /// <summary>Selettore compatto su una riga (per la tabella delle squadre).</summary>
+        static bool Small(Rectangle row, string value, ref int index, int count)
+        {
+            Raylib.DrawRectangleRec(row, new Color(34, 38, 48, 255));
+            Raylib.DrawRectangleLinesEx(row, 1f, Ui.PanelEdge);
+            Ui.LabelCenter(value, row.X + row.Width * 0.5f, row.Y + 4, 13, Ui.Text);
+            bool changed = false;
+            if (Ui.Button(new Rectangle(row.X, row.Y, 22, row.Height), "<", true, null, 13)) { index = Wrap(index - 1, count); changed = true; }
+            if (Ui.Button(new Rectangle(row.X + row.Width - 22, row.Y, 22, row.Height), ">", true, null, 13)) { index = Wrap(index + 1, count); changed = true; }
+            return changed;
+        }
+
+        /// <summary>Tabella dei giocatori della partita a squadre: il tuo lato e gli avversari, con civiltà e livello dell'IA.</summary>
+        void TeamTable(Rectangle right)
+        {
+            float x = right.X + 16, y = right.Y + 12, w = right.Width - 32;
+            Ui.Label(Formats[Config.PerSide - 1] + " · " + _mapInfo[_mapIndex].Name, x, y, 18, Ui.Accent); y += 26;
+            Ui.Label("Vince il lato che distrugge tutti i Municipi avversari.", x, y, 12, Ui.Dim); y += 20;
+            for (int side = 0; side < 2; side++)
+            {
+                Ui.Label(side == 0 ? "Il tuo lato (ovest)" : "Avversari (est)", x, y, 14, side == 0 ? Ui.Good : Ui.Bad); y += 20;
+                for (int k = 0; k < Config.PerSide; k++)
+                {
+                    int p = k * 2 + side;
+                    Raylib.DrawRectangle((int)x, (int)y + 6, 12, 12, Session.ColorOf(p));
+                    if (p == 0)
+                    {
+                        Ui.Label("Tu", x + 20, y + 4, 14, Ui.Accent);
+                        Ui.Label(Civilizations.Get(_civs[_civIndex]).Name + " (scegli a sinistra)", x + 92, y + 5, 13, Ui.Text);
+                    }
+                    else
+                    {
+                        Ui.Label("IA", x + 20, y + 4, 14, Ui.Text);
+                        Small(new Rectangle(x + 92, y, w - 92 - 118, 24), Civilizations.Get(_civs[_slotCiv[p]]).Name, ref _slotCiv[p], _civs.Length);
+                        Small(new Rectangle(x + w - 110, y, 110, 24), _levels[_slotLevel[p]].ToString(), ref _slotLevel[p], _levels.Length);
+                    }
+                    y += 29;
+                }
+                y += 6;
+            }
+            SyncSlots();
+        }
+
+        void SyncSlots()
+        {
+            for (int p = 0; p < SimSettings.MaxPlayers; p++) { Config.Civs[p] = _civs[_slotCiv[p]]; Config.Levels[p] = _levels[_slotLevel[p]]; }
+            Config.Civs[0] = _civs[_civIndex];
         }
 
         void Remember()
         {
             Settings.LastMap = Config.MapId; Settings.LastCiv = Config.PlayerCiv; Settings.LastEnemy = Config.EnemyCiv;
-            Settings.LastAi = Array.IndexOf(_levels, Config.EnemyLevel); Settings.LastBattle = Config.BattleMode; Settings.LastSeed = Config.Seed;
+            Settings.LastAi = Array.IndexOf(_levels, Config.EnemyLevel); Settings.LastBattle = Config.BattleMode; Settings.LastSeed = Config.Seed; Settings.LastPerSide = Config.PerSide;
             Settings.Save();
         }
 
@@ -53,6 +109,7 @@ namespace Vexillum.Desktop
             Config.EnemyLevel = c.EnemyLevel;
             Config.BattleMode = c.BattleMode;
             Config.RecordReplay = c.RecordReplay;
+            Config.PerSide = c.PerSide;
             Sync();
         }
 
@@ -92,16 +149,28 @@ namespace Vexillum.Desktop
             Ui.LabelCenter("VEXILLUM", w * 0.5f, 28, 54, Ui.Accent);
             Ui.LabelCenter("Strategia in tempo reale nel Medioevo", w * 0.5f, 92, 17, Ui.Dim);
 
-            float pw = 440, x0 = w * 0.5f - pw - 20, y0 = 150;
-            var left = new Rectangle(x0, y0, pw, 410);
+            float pw = 440, x0 = w * 0.5f - pw - 20, y0 = 140;
+            var left = new Rectangle(x0, y0, pw, 470);
             Raylib.DrawRectangleRec(left, Ui.PanelBg); Raylib.DrawRectangleLinesEx(left, 1f, Ui.PanelEdge);
             float cx = left.X + 24, cw = left.Width - 48;
             float y = left.Y + 18;
             if (Selector(new Rectangle(cx, y, cw, 50), "Mappa", _mapInfo[_mapIndex].Name, ref _mapIndex, _maps.Length)) Sync(); y += 62;
             if (Selector(new Rectangle(cx, y, cw, 50), "La tua civiltà", Civilizations.Get(_civs[_civIndex]).Name, ref _civIndex, _civs.Length)) Sync(); y += 62;
-            if (Selector(new Rectangle(cx, y, cw, 50), "Civiltà avversaria", Civilizations.Get(_civs[_enemyIndex]).Name, ref _enemyIndex, _civs.Length)) Sync(); y += 62;
+            int fmt = Config.PerSide - 1;
+            if (Selector(new Rectangle(cx, y, cw, 50), "Formato", Formats[fmt], ref fmt, Formats.Length)) Config.PerSide = fmt + 1; y += 62;
+            if (Config.PerSide == 1)
+            {
+                if (Selector(new Rectangle(cx, y, cw, 50), "Civiltà avversaria", Civilizations.Get(_civs[_enemyIndex]).Name, ref _enemyIndex, _civs.Length)) { Sync(); for (int p = 1; p < SimSettings.MaxPlayers; p += 2) _slotCiv[p] = (_enemyIndex + p / 2) % _civs.Length; }
+            }
+            else Ui.Label("Alleati e avversari: scegli civiltà e livello nella tabella a destra.", cx, y + 18, 13, Ui.Dim);
+            y += 62;
             int lvl = (int)Config.EnemyLevel;
-            if (Selector(new Rectangle(cx, y, cw, 50), "Livello dell'IA", Config.EnemyLevel.ToString(), ref lvl, _levels.Length)) Config.EnemyLevel = _levels[lvl]; y += 62;
+            if (Selector(new Rectangle(cx, y, cw, 50), Config.PerSide == 1 ? "Livello dell'IA" : "Livello dell'IA (tutti)", Config.EnemyLevel.ToString(), ref lvl, _levels.Length))
+            {
+                Config.EnemyLevel = _levels[lvl];
+                for (int p = 0; p < SimSettings.MaxPlayers; p++) _slotLevel[p] = lvl;
+            }
+            y += 62;
             int mode = Config.BattleMode ? 1 : 0;
             if (Selector(new Rectangle(cx, y, cw, 50), "Modalità", Config.BattleMode ? "Battaglia campale" : "Partita completa", ref mode, 2)) Config.BattleMode = mode == 1; y += 62;
             int seed = Config.Seed;
@@ -112,8 +181,11 @@ namespace Vexillum.Desktop
             Config.RecordReplay = Ui.Toggle(new Rectangle(cx + 230, y + 4, 200, 22), "Registra il replay", Config.RecordReplay);
 
             // Descrizioni
-            var right = new Rectangle(w * 0.5f + 20, y0, pw, 410);
+            var right = new Rectangle(w * 0.5f + 20, y0, pw, 470);
             Raylib.DrawRectangleRec(right, Ui.PanelBg); Raylib.DrawRectangleLinesEx(right, 1f, Ui.PanelEdge);
+            if (Config.PerSide > 1) TeamTable(right);
+            else
+            {
             var civ = Civilizations.Get(_civs[_civIndex]);
             var map = _mapInfo[_mapIndex];
             float ry = right.Y + 16;
@@ -124,14 +196,20 @@ namespace Vexillum.Desktop
             ry = Wrapped(civ.SpecialDescription, right.X + 20, ry, right.Width - 40, 13, Ui.Dim) + 18;
             Ui.Label(map.Name + " · " + map.Size.ToString("0") + " m", right.X + 20, ry, 20, Ui.Accent); ry += 28;
             Wrapped(map.Description, right.X + 20, ry, right.Width - 40, 14, Ui.Text);
+            }
 
-            float by = left.Y + left.Height + 20;
-            float bx = w * 0.5f - 300;
-            bx = w * 0.5f - 400;
+            float by = left.Y + left.Height + 16;
+            float bx = w * 0.5f - 460;
             if (OptionsMenu.MenuDefaultsChanged) { Config.EnemyLevel = _levels[Math.Clamp(Settings.LastAi, 0, 2)]; OptionsMenu.MenuDefaultsChanged = false; }
-            if (Ui.Button(new Rectangle(bx, by, 160, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; Remember(); result = MenuResult.Play; }
+            if (Ui.Button(new Rectangle(bx, by, 150, 46), "Gioca", true, null, 20, new Color(70, 110, 70, 255))) { Config.HumanPlays = true; Config.Tutorial = false; SyncSlots(); Remember(); result = MenuResult.Play; }
+            if (Ui.Button(new Rectangle(bx + 815, by, 105, 46), "Tutorial", true, "Partita guidata contro un'IA facile: un passo alla volta", 17, new Color(110, 95, 50, 255)))
+            {
+                Config.HumanPlays = true; Config.Tutorial = true; Config.PerSide = 1; Config.BattleMode = false; Config.EnemyLevel = AiLevel.Facile;
+                result = MenuResult.Tutorial;
+            }
+            bx += 10;
             if (Ui.Button(new Rectangle(bx + 170, by, 190, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
-            if (Ui.Button(new Rectangle(bx + 370, by, 190, 46), "Guarda IA contro IA", true, null, 15)) { Config.HumanPlays = false; Remember(); result = MenuResult.Spectate; }
+            if (Ui.Button(new Rectangle(bx + 370, by, 190, 46), "Guarda IA contro IA", true, null, 15)) { Config.HumanPlays = false; Config.Tutorial = false; SyncSlots(); Remember(); result = MenuResult.Spectate; }
             if (Ui.Button(new Rectangle(bx + 570, by, 120, 46), "Opzioni", true, null, 17)) result = MenuResult.Options;
             if (Ui.Button(new Rectangle(bx + 700, by, 100, 46), "Esci", true, null, 17)) result = MenuResult.Quit;
             string hint = Ui.ScaleLimited ? "Finestra piccola: caratteri al " + (Ui.Scale * 100f).ToString("0") + "%" : "Nel gioco: F1 mostra tutti i comandi";

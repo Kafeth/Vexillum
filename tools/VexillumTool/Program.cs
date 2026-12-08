@@ -37,6 +37,8 @@ namespace VexillumTool
                 case "evolve": return EvolveCommands.Run(args);
                 case "timeline": return EvolveCommands.Timeline(args);
                 case "duel": return DuelCommand.Run(args);
+                case "fingerprint": return SimCommands.Fingerprint(args);
+                case "teams": return SimCommands.Teams(args);
                 case "battletrace": return DuelCommand.Trace(args);
                 case "idlecheck": return DuelCommand.IdleCheck(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
@@ -179,6 +181,35 @@ namespace VexillumTool
         static void MapTests()
         {
             Check(MapLibrary.All.Length >= 3, "almeno tre mappe");
+            // Varianti a squadre: basi a coppie speculari, praticabili, distanti tra loro; ogni base ha legno e oro vicini
+            foreach (var bm in MapLibrary.All)
+                for (int per = 2; per <= 4; per++)
+                {
+                    var tm = MapLibrary.Get(bm.Id, per);
+                    Check(tm.StartX.Length == per * 2, "basi " + per + "v" + per + " " + bm.Id);
+                    bool ok = true, far = true, res = true;
+                    for (int i = 0; i < tm.StartX.Length; i++)
+                    {
+                        if (i % 2 == 0 && (Math.Abs(tm.StartX[i] + tm.StartX[i + 1]) > 1e-3f || Math.Abs(tm.StartZ[i] - tm.StartZ[i + 1]) > 1e-3f)) ok = false;
+                        if (tm.IsBlockedAt(tm.StartX[i], tm.StartZ[i])) ok = false;
+                        for (int j = 0; j < i; j++)
+                        {
+                            float dx = tm.StartX[i] - tm.StartX[j], dz = tm.StartZ[i] - tm.StartZ[j];
+                            if (dx * dx + dz * dz < 160f * 160f) far = false;
+                        }
+                        bool wood = false, gold = false;
+                        foreach (var d in tm.Deposits)
+                        {
+                            float dx = d.X - tm.StartX[i], dz = d.Z - tm.StartZ[i];
+                            if (dx * dx + dz * dz > 125f * 125f) continue;
+                            if (d.Kind == DepositKind.Legno) wood = true; else gold = true;
+                        }
+                        if (!wood || !gold) res = false;
+                    }
+                    Check(ok, "basi speculari e praticabili " + per + "v" + per + " " + bm.Id);
+                    Check(far, "basi distanti " + per + "v" + per + " " + bm.Id);
+                    Check(res, "legno e oro vicino a ogni base " + per + "v" + per + " " + bm.Id);
+                }
             foreach (var m in MapLibrary.All)
             {
                 string id = m.Id;

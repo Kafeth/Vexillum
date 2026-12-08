@@ -119,7 +119,7 @@ namespace Vexillum.Core.Sim
                                 if (k == i) continue;
                                 float ddx = _px[k] - px, ddy = _py[k] - py;
                                 float d2 = ddx * ddx + ddy * ddy;
-                                if (_reg[k].Team != reg.Team)
+                                if (!Allied(_reg[k].Team, reg.Team))
                                 {
                                     if (d2 < best) { best = d2; enemy = k; }
                                 }
@@ -232,7 +232,7 @@ namespace Vexillum.Core.Sim
                     else if (!Map.IsBlockedAt(px, ny)) nx = px;
                     else { nx = px; ny = py; }
                 }
-                if (_walls[1 - reg.Team].Count > 0 && WallBlocks(reg.Team, nx, ny) && !WallBlocks(reg.Team, px, py))
+                if (_foeWalls[reg.Team].Count > 0 && WallBlocks(reg.Team, nx, ny) && !WallBlocks(reg.Team, px, py))
                 {
                     // Muro nemico: scivola lungo un asse se libero, altrimenti si ferma
                     if (!WallBlocks(reg.Team, nx, py) && !Map.IsBlockedAt(nx, py)) ny = py;
@@ -287,13 +287,14 @@ namespace Vexillum.Core.Sim
             if (Teams[b.Team].Techs[GameRules.TechMuratura]) amount *= GameRules.MasonryDamageMul;
             if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.MasonryDamageMul;
             if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
+            if (b.Kind == BuildingKind.Muro && (src == null || !GameRules.IsSiegeClass(src.Class))) amount *= GameRules.WallNonSiegeDamageMul;
             if (src != null) src.DamageDealt += Math.Min(b.Hp, amount);
             b.Hp -= amount;
         }
 
         bool WallBlocks(int team, float x, float y)
         {
-            var list = _walls[1 - team];
+            var list = _foeWalls[team];
             for (int i = 0; i < list.Count; i++)
             {
                 var w = list[i];
@@ -315,7 +316,7 @@ namespace Vexillum.Core.Sim
                 for (int x = x0; x <= x1; x++)
                     for (int k = _head[z * GridSide + x]; k >= 0; k = _next[k])
                     {
-                        if (_reg[k].Team == team || _hp[k] <= 0f) continue;
+                        if (Allied(_reg[k].Team, team) || _hp[k] <= 0f) continue;
                         float dx = _px[k] - pos.X, dy = _py[k] - pos.Y;
                         if (dx * dx + dy * dy > r2) continue;
                         buf[n++] = k;
@@ -336,7 +337,7 @@ namespace Vexillum.Core.Sim
             for (int i = 0; i < n; i++) ApplyHit(buf[i], damage, src);
             foreach (var b in Buildings)
             {
-                if (b.Team == team || b.Destroyed) continue;
+                if (Allied(b.Team, team) || b.Destroyed) continue;
                 float rr = radius + b.Radius;
                 float dx = b.Pos.X - center.X, dy = b.Pos.Y - center.Y;
                 if (dx * dx + dy * dy <= rr * rr) DamageBuilding(b, damage * GameRules.BuildingArrowFactor * buildingMul, src);
@@ -351,7 +352,13 @@ namespace Vexillum.Core.Sim
             {
                 var b = Buildings[bi];
                 if (b.Destroyed || !b.Complete) continue;
-                if (!GameRules.BuildingWeapon(b.Kind, out float range, out int shots, out float damage, out float interval, out float splash, out float minRange)) continue;
+                float range, damage, interval, splash, minRange; int shots;
+                if (b.Kind == BuildingKind.Muro && b.Level >= 3)
+                {
+                    range = GameRules.WallArcherRange; shots = GameRules.WallArcherShots; damage = GameRules.WallArcherDamage;
+                    interval = GameRules.WallArcherInterval; splash = 0f; minRange = 0f;
+                }
+                else if (!GameRules.BuildingWeapon(b.Kind, out range, out shots, out damage, out interval, out splash, out minRange)) continue;
                 if (b.Kind == BuildingKind.Torre)
                 {
                     int tl = TowerLevel(b.Team);
@@ -539,7 +546,7 @@ namespace Vexillum.Core.Sim
                     if (x < 0 || z < 0 || x >= GridSide || z >= GridSide) continue;
                     for (int k = _head[z * GridSide + x]; k >= 0; k = _next[k])
                     {
-                        if (_reg[k].Team == a.Team || _hp[k] <= 0f) continue;
+                        if (Allied(_reg[k].Team, a.Team) || _hp[k] <= 0f) continue;
                         float ddx = _px[k] - px, ddz = _py[k] - pz;
                         float d2 = ddx * ddx + ddz * ddz;
                         if (d2 < best) { best = d2; hit = k; }
@@ -554,7 +561,7 @@ namespace Vexillum.Core.Sim
             }
             foreach (var b in Buildings)
             {
-                if (b.Team == a.Team || b.Destroyed) continue;
+                if (Allied(b.Team, a.Team) || b.Destroyed) continue;
                 float ddx = b.Pos.X - px, ddz = b.Pos.Y - pz;
                 float rr = b.Radius + 0.5f;
                 if (ddx * ddx + ddz * ddz <= rr * rr) { DamageBuilding(b, a.Damage * GameRules.BuildingArrowFactor * a.BMul, a.Src); break; }

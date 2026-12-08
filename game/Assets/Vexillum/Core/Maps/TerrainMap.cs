@@ -150,7 +150,7 @@ namespace Vexillum.Core
         }
 
         /// <summary>Un estrattore ci sta: punto e angoli non bloccati, gradiente ≤ 0,28 (la soglia di costruzione è 0,30).</summary>
-        static bool Buildable(TerrainMap map, float x, float z)
+        internal static bool Buildable(TerrainMap map, float x, float z)
         {
             if (map.IsBlockedAt(x, z)) return false;
             for (int k = 0; k < 4; k++)

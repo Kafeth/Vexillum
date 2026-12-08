@@ -3,7 +3,7 @@
 import sys; sys.argv = [sys.argv[0], "--no-replay", "--mute", "--no-settings"]
 exec(open(__file__.replace("ui-workers.py", "drive.py")).read())
 
-click(320, 603)              # Gioca
+click(255, 649)              # Gioca
 time.sleep(1.5)
 key("period")                # lavoratore libero: selezione e vista centrata
 time.sleep(0.5)

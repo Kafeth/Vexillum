@@ -192,7 +192,7 @@ namespace Vexillum.Core.Sim
         void WorkerUpdate(float dt)
         {
             // Addestramento al Municipio
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 if (td.WorkerQueue <= 0) continue;
@@ -202,7 +202,7 @@ namespace Vexillum.Core.Sim
                 if (td.WorkerLeft > 0f) continue;
                 td.WorkerQueue--;
                 td.WorkerLeft = td.WorkerQueue > 0 ? GameRules.WorkerTrainTime : 0f;
-                var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                var toEnemy = ToEnemy(t);
                 int k = _nextWorkerId % 7;
                 var right = SideOf(t, toEnemy);
                 var w = AddWorker(t, m.Pos + toEnemy * (m.Radius + 5f) + right * ((k - 3) * 3f));
@@ -264,13 +264,13 @@ namespace Vexillum.Core.Sim
                     int near = 0;
                     foreach (var r in Regiments)
                     {
-                        if (r.Team == w.Team || r.Alive <= 0 || r.Forming) continue;
+                        if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming) continue;
                         float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
                         if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near++;
                     }
                     foreach (var b in Buildings)
                     {
-                        if (b.Team == w.Team || b.Destroyed || !b.Complete) continue;
+                        if (Allied(b.Team, w.Team) || b.Destroyed || !b.Complete) continue;
                         if (b.Kind != BuildingKind.Torre && b.Kind != BuildingKind.Castello) continue;
                         float range = b.Kind == BuildingKind.Castello ? 70f : 55f;
                         if (Vec2.DistanceSq(b.Pos, w.Pos) <= range * range) near++;

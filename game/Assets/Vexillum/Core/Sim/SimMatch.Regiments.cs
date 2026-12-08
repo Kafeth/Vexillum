@@ -110,7 +110,7 @@ namespace Vexillum.Core.Sim
                 for (int j = 0; j < n; j++)
                 {
                     var e = Regiments[j];
-                    if (e.Team == r.Team || e.Alive == 0 || e.Destroyed) continue;
+                    if (Allied(e.Team, r.Team) || e.Alive == 0 || e.Destroyed) continue;
                     float d = Vec2.Distance(e.Centroid, r.Centroid);
                     // Le baliste scelgono per prime le armi d'assedio nemiche a portata
                     if (st.SiegeMul > 1f && GameRules.IsSiegeClass(e.Class) && d <= st.RangedRange * 0.95f) d -= 1000f;
@@ -128,7 +128,7 @@ namespace Vexillum.Core.Sim
                 if (!Settings.BattleMode)
                 foreach (var b in Buildings)
                 {
-                    if (b.Team == r.Team || b.Destroyed) continue;
+                    if (Allied(b.Team, r.Team) || b.Destroyed) continue;
                     float d = Vec2.Distance(b.Pos, r.Centroid) - b.Radius;
                     if (d < nearBDist) { nearBDist = d; nearB = b; }
                 }

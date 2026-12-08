@@ -45,6 +45,9 @@ namespace Vexillum.Desktop
         int _lastGroupKey = -1;
         Vector2 _midLast;
 
+        /// <summary>Esiste almeno un gruppo di controllo assegnato (per il tutorial).</summary>
+        public bool AnyGroup { get { foreach (var g in _groups) if (g.Count > 0) return true; return false; } }
+
         public Controls() { for (int i = 0; i < _groups.Length; i++) { _groups[i] = new List<ushort>(); _workerGroups[i] = new List<ushort>(); } }
 
         public void Reset()
@@ -515,9 +518,9 @@ namespace Vexillum.Desktop
                 return;
             }
             var target = PickRegiment(match, view, mouse);
-            if (target != null && target.Team != team) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
+            if (target != null && !match.Allied(target.Team, team)) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
             var b = PickBuilding(match, view, mouse);
-            if (b != null && b.Team != team) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
+            if (b != null && !match.Allied(b.Team, team)) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
             if (Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl)) session.Issue(GameCommand.Patrol(team, own, at));
             else session.Issue(GameCommand.Move(team, own, at));
             Mark(at, false);

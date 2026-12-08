@@ -46,14 +46,15 @@ namespace Vexillum.Desktop
         static int Run(string[] args)
         {
             if (Flag(args, "--upnptest")) return Net.Upnp.SelfTest();
-            if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"));
+            if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"), false, int.Parse(Arg(args, "--per", "1"), CultureInfo.InvariantCulture), Flag(args, "--ally"));
             string shot = Arg(args, "--shot", null);
             bool test = shot != null || Flag(args, "--no-settings");
             if (!test) Settings.Load();
             int width = Settings.WindowW, height = Settings.WindowH;
             string size = Arg(args, "--size", null);
             if (size != null) { var p = size.Split('x'); width = int.Parse(p[0]); height = int.Parse(p[1]); }
-            Session.TeamColors = new[] { Settings.TeamColor(0), Settings.TeamColor(1) };
+            Session.TeamColors = new Color[Vexillum.Core.Sim.SimSettings.MaxPlayers];
+            for (int t = 0; t < Session.TeamColors.Length; t++) Session.TeamColors[t] = Settings.TeamColor(t);
 
             Raylib.SetTraceLogLevel(TraceLogLevel.Warning);
             var flags = ConfigFlags.ResizableWindow;
@@ -112,6 +113,12 @@ namespace Vexillum.Desktop
             cfgArgs.BattleMode = Flag(args, "--battle");
             if (Flag(args, "--no-replay") || shot != null) cfgArgs.RecordReplay = false;
             cfgArgs.HumanPlays = !Flag(args, "--spectate");
+            if (Arg(args, "--per", null) != null)
+            {
+                cfgArgs.PerSide = Math.Clamp(int.Parse(Arg(args, "--per", "1"), CultureInfo.InvariantCulture), 1, 4);
+                for (int p = 0; p < cfgArgs.Levels.Length; p++) cfgArgs.Levels[p] = cfgArgs.EnemyLevel;
+            }
+            if (Flag(args, "--tutorial")) { cfgArgs.Tutorial = true; cfgArgs.PerSide = 1; cfgArgs.EnemyLevel = AiLevel.Facile; }
             string joinLink = Arg(args, "--join", null);
             bool hostDirect = Flag(args, "--host");
             if (hostDirect) { online.AutoHost(cfgArgs.MapId, cfgArgs.PlayerCiv, cfgArgs.BattleMode, cfgArgs.Seed, !Flag(args, "--no-tunnel")); state = State.Online; }
@@ -121,6 +128,18 @@ namespace Vexillum.Desktop
             int netShotFrames = 0;
             if (direct) menu.SetFrom(cfgArgs);
             if (direct && !hostDirect && joinLink == null) { StartMatch(cfgArgs); }
+            if (Flag(args, "--walls-demo") && session.Match != null)
+            {
+                // Prova grafica: tre file di muro (palizzata, pietra, mura merlate) davanti al Municipio
+                var m = session.Match; var cap = m.Teams[Session.PlayerTeam].CapitalPos;
+                for (int lv = 1; lv <= 3; lv++)
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var wb = m.AddBuildingForTest(Session.PlayerTeam, BuildingKind.Muro, new Vec2(cap.X + 45f + lv * 14f, cap.Y - 20f + k * 5f));
+                        wb.Level = lv; wb.MaxHp = m.BuildingMaxHpFor(wb); wb.Hp = wb.MaxHp;
+                    }
+                view.CenterOn(new Vec2(cap.X + 70f, cap.Y));
+            }
             if (Arg(args, "--speed", null) != null) session.Speed = float.Parse(Arg(args, "--speed", "1"), CultureInfo.InvariantCulture);
 
             int shotFrames = 0;
@@ -171,7 +190,7 @@ namespace Vexillum.Desktop
                     Ui.BeginScaled();
                     var r = menu.Draw();
                     Ui.EndScaled();
-                    if (r == MenuResult.Play || r == MenuResult.Spectate) StartMatch(menu.Config);
+                    if (r == MenuResult.Play || r == MenuResult.Spectate || r == MenuResult.Tutorial) StartMatch(menu.Config);
                     else if (r == MenuResult.Online) { online.Reset(); state = State.Online; }
                     else if (r == MenuResult.Options) OptionsMenu.Open = true;
                     else if (r == MenuResult.Quit) quit = true;

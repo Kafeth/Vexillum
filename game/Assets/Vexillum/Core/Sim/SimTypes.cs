@@ -6,9 +6,36 @@ namespace Vexillum.Core.Sim
     /// <summary>Livello dell'IA: cambia reattività, decisione e cura dell'economia, senza risorse in più.</summary>
     public enum AiLevel { Facile = 0, Media = 1, Difficile = 2 }
 
+    /// <summary>Un giocatore di una partita a squadre: civiltà, chi lo comanda e lato (alleanza).</summary>
+    public sealed class SimPlayer
+    {
+        public string Civ = Civilizations.Grifone;
+        public AiLevel Level = AiLevel.Media;
+        public bool Human;
+        /// <summary>Lato: 0 ovest, 1 est. I giocatori dello stesso lato sono alleati.</summary>
+        public int Side;
+        public int Style = -1;
+        public string Genome;
+    }
+
     /// <summary>Parametri di una partita simulata senza interfaccia.</summary>
     public sealed class SimSettings
     {
+        /// <summary>Giocatori massimi (4 contro 4).</summary>
+        public const int MaxPlayers = 8;
+        /// <summary>
+        /// Partita a squadre: un elemento per giocatore, con i lati alternati (indice pari ovest, dispari est), così il giocatore 0 e il 1
+        /// sono avversari come nel 1 contro 1. null = 1 contro 1 descritto dai campi A/B.
+        /// </summary>
+        public SimPlayer[] Players;
+        public int PlayerCount { get { return Players != null ? Players.Length : 2; } }
+        /// <summary>Giocatori per lato (1 nel 1 contro 1, fino a 4).</summary>
+        public int PerSide { get { return Math.Max(1, PlayerCount / 2); } }
+        public string CivOf(int p) { return Players != null ? Players[p].Civ : (p == 0 ? CivA : CivB); }
+        public bool HumanOf(int p) { return Players != null ? Players[p].Human : (p == 0 ? HumanA : HumanB); }
+        public int SideOfPlayer(int p) { return Players != null ? Players[p].Side : p; }
+        public int StyleOf(int p) { return Players != null ? Players[p].Style : (p == 0 ? StyleA : StyleB); }
+        public string GenomeOf(int p) { return Players != null ? Players[p].Genome : (p == 0 ? GenomeA : GenomeB); }
         public int Seed = 1;
         /// <summary>Mappa fissa da <see cref="MapLibrary"/>.</summary>
         public string MapId = MapLibrary.ValleDelFalco;
@@ -26,7 +53,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Squadre comandate da un giocatore umano: l'IA non le tocca e i gruppi non si raggruppano da soli.</summary>
         public bool HumanA, HumanB;
         /// <summary>L'IA comanda questa squadra?</summary>
-        public bool AiControls(int team) { return !NoAi && !(team == 0 ? HumanA : HumanB); }
+        public bool AiControls(int team) { return !NoAi && !HumanOf(team); }
         public int BattleRegiments = 24;
         /// <summary>Battaglia campale con la stessa composizione per le due squadre (media delle quattro civiltà): misura solo i modificatori delle civiltà.</summary>
         public bool BattleSameMix;
@@ -37,7 +64,7 @@ namespace Vexillum.Core.Sim
         public float MaxSeconds = 0f;
         /// <summary>Se true, raccoglie gli eventi per il replay (costa memoria: spento nelle campagne di test).</summary>
         public bool RecordEvents;
-        public AiLevel LevelOf(int team) { return team == 0 ? LevelA : LevelB; }
+        public AiLevel LevelOf(int team) { return Players != null ? Players[team].Level : (team == 0 ? LevelA : LevelB); }
     }
 
     public struct SimRecruit
@@ -61,8 +88,12 @@ namespace Vexillum.Core.Sim
     public sealed class SimTeam
     {
         public int Index;
+        /// <summary>Lato (alleanza): 0 ovest, 1 est. Nel 1 contro 1 coincide con l'indice.</summary>
+        public int Side;
         public CivDefinition Civ;
         public bool Eliminated;
+        /// <summary>Secondo della partita in cui il giocatore è stato eliminato.</summary>
+        public float EliminatedAt;
         public float Food, Wood, Gold;
         public float FoodRate, WoodRate, GoldRate;
         /// <summary>Prezzi del commercio (0 cibo, 1 legno, 2 oro), 1 = base.</summary>
@@ -208,45 +239,56 @@ namespace Vexillum.Core.Sim
     /// <summary>Esito e statistiche di una partita simulata.</summary>
     public sealed class SimResult
     {
-        /// <summary>Squadra vincitrice, -1 per pareggio.</summary>
+        public SimResult() : this(2) { }
+        public SimResult(int n)
+        {
+            SoldiersLeft = new int[n]; ExtractorsHeld = new int[n]; FarmsHeld = new int[n]; Flanks = new int[n];
+            Upgrades = new int[n, GameRules.UpgradeLines]; Techs = new bool[n, GameRules.TechCount]; Buildings = new int[n, 14]; BuildingsBuilt = new int[n, 14];
+            MunicipioHp = new float[n]; FinalTier = new int[n];
+            Damage = new float[n, UnitClasses.Count]; Kills = new int[n, UnitClasses.Count]; SoldiersLost = new int[n, UnitClasses.Count]; RegimentsRaised = new int[n, UnitClasses.Count];
+            AvgStock = new float[n]; IdleProducers = new float[n]; IdleAfford = new float[n]; Traded = new float[n]; TierAt = new float[n, 5];
+            TownHitAt = new float[n]; TownHalfAt = new float[n];
+            for (int i = 0; i < n; i++) { TownHitAt[i] = -1f; TownHalfAt[i] = -1f; }
+        }
+        /// <summary>Lato vincitore (nel 1 contro 1 coincide con la squadra), -1 per pareggio.</summary>
         public int Winner = -1;
         public float Time;
         public string Reason = "";
         public bool TimedOut;
-        public int[] SoldiersLeft = new int[2];
+        public int[] SoldiersLeft;
         /// <summary>Estrattori completati posseduti a fine partita.</summary>
-        public int[] ExtractorsHeld = new int[2];
-        public int[] FarmsHeld = new int[2];
+        public int[] ExtractorsHeld;
+        public int[] FarmsHeld;
         /// <summary>Ondate d'assalto lanciate per una corsia di aggiramento (non diretta), per squadra.</summary>
-        public int[] Flanks = new int[2];
+        public int[] Flanks;
         /// <summary>Edifici completati a fine partita per squadra e tipo.</summary>
         /// <summary>Livelli dei potenziamenti del fabbro a fine partita, per squadra e linea.</summary>
-        public int[,] Upgrades = new int[2, GameRules.UpgradeLines];
+        public int[,] Upgrades;
         /// <summary>Tecnologie completate a fine partita.</summary>
-        public bool[,] Techs = new bool[2, GameRules.TechCount];
-        public int[,] Buildings = new int[2, 14];
+        public bool[,] Techs;
+        public int[,] Buildings;
         /// <summary>Edifici completati in tutta la partita per squadra e tipo (compresi i distrutti).</summary>
-        public int[,] BuildingsBuilt = new int[2, 14];
+        public int[,] BuildingsBuilt;
         /// <summary>Punti vita residui del Municipio (0..1).</summary>
-        public float[] MunicipioHp = new float[2];
-        public int[] FinalTier = new int[2];
+        public float[] MunicipioHp;
+        public int[] FinalTier;
         /// <summary>Danno inflitto, uccisioni, soldati persi e reggimenti reclutati per squadra e classe reclutata.</summary>
-        public float[,] Damage = new float[2, UnitClasses.Count];
-        public int[,] Kills = new int[2, UnitClasses.Count];
-        public int[,] SoldiersLost = new int[2, UnitClasses.Count];
-        public int[,] RegimentsRaised = new int[2, UnitClasses.Count];
+        public float[,] Damage;
+        public int[,] Kills;
+        public int[,] SoldiersLost;
+        public int[,] RegimentsRaised;
         /// <summary>Gestione: scorte medie (cibo+legno+oro), quota media di edifici di produzione fermi.</summary>
-        public float[] AvgStock = new float[2], IdleProducers = new float[2];
+        public float[] AvgStock, IdleProducers;
         /// <summary>Frazione media di edifici di produzione fermi pur potendo pagare un'unità che addestrano (risorse sprecate).</summary>
-        public float[] IdleAfford = new float[2];
+        public float[] IdleAfford;
         /// <summary>Perché gli edifici restano fermi con risorse (frazione media degli edifici, somma delle due squadre / 2): 0 riserva per l'evoluzione, 1 coda bloccata da un'unità non pagabile, 2 nessun ordine.</summary>
         public float[] IdleWhy = new float[3];
         /// <summary>Massimo di unità vive sulla mappa (entrambe le squadre): misura del carico di simulazione.</summary>
         public int PeakUnits;
         /// <summary>Risorse cedute con il commercio in tutta la partita, per squadra.</summary>
-        public float[] Traded = new float[2];
+        public float[] Traded;
         /// <summary>Ritmo della partita, per squadra (s; -1 = mai): arrivo ai tier 2–4, primo danno al Municipio (sotto il 98%), Municipio sotto metà vita.</summary>
-        public float[,] TierAt = new float[2, 5];
-        public float[] TownHitAt = { -1f, -1f }, TownHalfAt = { -1f, -1f };
+        public float[,] TierAt;
+        public float[] TownHitAt, TownHalfAt;
     }
 }

@@ -106,7 +106,7 @@ namespace Vexillum.Core.Sim
         /// <summary>Esegue un comando di giocatore. Falso se non valido (reggimento non della squadra, risorse insufficienti, ecc.).</summary>
         public bool Apply(GameCommand c)
         {
-            if (c.Team < 0 || c.Team > 1 || Teams[c.Team].Eliminated) return false;
+            if (c.Team < 0 || c.Team >= N || Teams[c.Team].Eliminated) return false;
             var td = Teams[c.Team];
             switch (c.Type)
             {
@@ -184,13 +184,13 @@ namespace Vexillum.Core.Sim
                     case CommandType.Move: r.Order = new SimOrder { Active = true, Destination = c.Pos }; break;
                     case CommandType.Attack:
                     {
-                        var t = Regiments.Find(x => x.Id == c.Arg && x.Team != c.Team && x.Alive > 0);
+                        var t = Regiments.Find(x => x.Id == c.Arg && !Allied(x.Team, c.Team) && x.Alive > 0);
                         if (t == null) { any = false; break; }
                         Attack(r, t); break;
                     }
                     case CommandType.AttackBuilding:
                     {
-                        var b = Buildings.Find(x => x.Id == c.Arg && x.Team != c.Team && !x.Destroyed);
+                        var b = Buildings.Find(x => x.Id == c.Arg && !Allied(x.Team, c.Team) && !x.Destroyed);
                         if (b == null || Settings.BattleMode) { any = false; break; } // in battaglia campale gli edifici non contano
                         r.Order = new SimOrder { Active = true, Destination = b.Pos, TargetBuilding = b }; break;
                     }

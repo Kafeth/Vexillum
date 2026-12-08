@@ -69,7 +69,7 @@ namespace Vexillum.Desktop
 
         // ───────── Ultime scelte del menu ─────────
         public static string LastMap, LastCiv, LastEnemy;
-        public static int LastAi = 1, LastSeed = 1;
+        public static int LastAi = 1, LastSeed = 1, LastPerSide = 1;
         public static bool LastBattle;
 
         public static KeyboardKey Default(KeyAction a)
@@ -180,7 +180,18 @@ namespace Vexillum.Desktop
         public static Color TeamColor(int team)
         {
             if (team == 1 && ColorblindTeams) return new Color(236, 150, 40, 255);
-            return team == 0 ? new Color(64, 122, 224, 255) : new Color(217, 71, 59, 255);
+            switch (team)
+            {
+                // Lato ovest (indici pari) in toni freddi, lato est (dispari) in toni caldi: gli alleati si riconoscono a colpo d'occhio
+                case 0: return new Color(64, 122, 224, 255);   // blu
+                case 1: return new Color(217, 71, 59, 255);    // rosso
+                case 2: return new Color(40, 176, 170, 255);   // verde acqua
+                case 3: return ColorblindTeams ? new Color(250, 225, 80, 255) : new Color(236, 150, 40, 255); // arancio
+                case 4: return new Color(86, 170, 70, 255);    // verde
+                case 5: return new Color(196, 70, 170, 255);   // porpora
+                case 6: return new Color(140, 110, 230, 255);  // viola
+                default: return new Color(222, 196, 60, 255);  // giallo
+            }
         }
 
         static string FilePath
@@ -255,6 +266,7 @@ namespace Vexillum.Desktop
                         case "ultima_ia": LastAi = Int(v, LastAi, 0, 2); break;
                         case "ultimo_seme": LastSeed = Int(v, LastSeed, 1, int.MaxValue); break;
                         case "ultima_battaglia": LastBattle = Bool(v, LastBattle); break;
+                        case "ultimo_formato": LastPerSide = Int(v, LastPerSide, 1, 4); break;
                     }
                 }
             }
@@ -279,7 +291,7 @@ namespace Vexillum.Desktop
                 if (LastMap != null) P("ultima_mappa", LastMap);
                 if (LastCiv != null) P("ultima_civilta", LastCiv);
                 if (LastEnemy != null) P("ultimo_nemico", LastEnemy);
-                P("ultima_ia", LastAi); P("ultimo_seme", LastSeed); B("ultima_battaglia", LastBattle);
+                P("ultima_ia", LastAi); P("ultimo_seme", LastSeed); B("ultima_battaglia", LastBattle); P("ultimo_formato", LastPerSide);
                 foreach (var kv in Keys) if (kv.Value != Default(kv.Key)) P("tasto." + kv.Key, kv.Value);
                 File.WriteAllText(FilePath, w.ToString());
             }

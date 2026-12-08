@@ -17,7 +17,10 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 ## Il prototipo in sintesi
 
 - **Tre risorse**: cibo dalle fattorie, costruibili ovunque; legno e oro da segherie e miniere costruite sui giacimenti fissi e infiniti della mappa, da conquistare e tenere (il nemico distrugge l'estrattore e ci costruisce il suo).
-- **Vittoria**: distruggere il Municipio avversario (10.000 punti vita).
+- **Vittoria**: distruggere il Municipio avversario (10.000 punti vita). È l'unica condizione fuori dalla battaglia campale: restare senza esercito né risorse non fa perdere.
+- **Partite a squadre 2 contro 2, 3 contro 3, 4 contro 4** (contro l'IA o in multigiocatore diretto con un amico alleato o avversario, gli altri posti all'IA): basi distribuite sui due lati della mappa, visione condivisa fra alleati, chi perde il Municipio esce dalla partita, vince il lato che distrugge tutti i Municipi avversari.
+- **Mura**: 4.500 punti vita, le armi non d'assedio fanno solo il 40% del danno; ogni segmento si migliora in muro di pietra (tier 2, +50% punti vita) e in mura merlate (tier 3, punti vita doppi e arcieri sui camminamenti). I propri soldati e quelli alleati passano, i nemici no.
+- **Tutorial** guidato dal menu (12 passi, avversario facile); gruppi di controllo (Ctrl+numero), coda di addestramento, punto di raduno e nebbia di guerra.
 - **Mappe fisse e simmetriche** (specchio sull'asse centrale) con colline, valli, mesas e montagne impraticabili: Valle del Falco, Passo del Corvo, Altopiano, Tre Strade, L'Anello, Rocce Sparse. Pendenza e altura contano (±15% di danno).
 - **Municipio a 4 tier**, uguale per tutte le civiltà: tier 1 fanteria e arcieri, tier 2 picchieri, tier 3 cavalleria, tier 4 l'unità speciale della civiltà.
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
