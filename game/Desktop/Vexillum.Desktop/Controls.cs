@@ -210,7 +210,7 @@ namespace Vexillum.Desktop
             {
                 if (b.Destroyed || !view.IsBuildingVisible(b)) continue;
                 float d = Vec2.Distance(b.Pos, p);
-                if (d <= b.Radius + 4f && d < bestD) { bestD = d; best = b; }
+                if (d <= b.Radius * WorldView.VisualMul(b.Kind) + 4f && d < bestD) { bestD = d; best = b; }
             }
             return best;
         }

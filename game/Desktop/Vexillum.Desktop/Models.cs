@@ -114,7 +114,14 @@ void main()
     gl_Position = mvp*vec4(p, 1.0);
 }";
 
-        static int _animLoc = -1;
+        static int _animLoc = -1, _terrainLoc = -1;
+
+        /// <summary>Accende i dettagli procedurali del terreno nello shader (solo per la mesh del rilievo).</summary>
+        public static void SetTerrainDetail(bool on)
+        {
+            if (!Lit || _terrainLoc < 0) return;
+            Raylib.SetShaderValue(Material.Shader, _terrainLoc, on ? 1f : 0f, ShaderUniformDataType.Float);
+        }
         static Vector2 _animNow = new Vector2(float.NaN, 0f);
 
         /// <summary>Posa delle parti animate per le prossime unità disegnate (radianti): gambe e zampe, arma. 0,0 = a riposo.</summary>
@@ -135,7 +142,41 @@ uniform vec3 sunDir;
 uniform vec4 lightPos[24];
 uniform vec4 lightCol[24];
 uniform int lightCount;
+// 1 solo mentre si disegna il rilievo: macchie d'erba, zone secche, terra battuta, fili d'erba e rocce stratificate
+uniform float terrainDetail;
 out vec4 finalColor;
+float hash(vec2 p) { p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f*f*(3.0 - 2.0*f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) { return 0.5*vnoise(p) + 0.3*vnoise(p*2.03 + 17.1) + 0.2*vnoise(p*4.11 + 31.7); }
+vec3 terrainSurface(vec3 col, vec3 n, vec3 wp)
+{
+    vec2 q = wp.xz;
+    float grass = clamp((col.g - max(col.r, col.b))*5.0, 0.0, 1.0);
+    float big = fbm(q*0.018);
+    float mid = fbm(q*0.09 + 7.0);
+    float fine = vnoise(q*1.7);
+    float blade = hash(floor(q*3.0));
+    // tonalità del prato a grandi macchie
+    col *= 0.86 + 0.28*big;
+    col = mix(col, col*vec3(1.18, 1.08, 0.72), smoothstep(0.58, 0.74, big)*grass*0.75);   // erba secca
+    col = mix(col, col*vec3(0.78, 0.95, 0.80), smoothstep(0.42, 0.25, big)*grass*0.6);    // erba fitta e scura
+    // terra battuta a chiazze
+    float dirt = smoothstep(0.70, 0.80, mid)*grass;
+    float L = dot(col, vec3(0.3333));
+    col = mix(col, vec3(1.3, 1.02, 0.68)*L*(0.85 + 0.3*fine), dirt*0.7);
+    // fili d'erba e granulosità
+    col *= mix(1.0, 0.9 + 0.2*blade, grass*(1.0 - dirt)) * (0.94 + 0.12*fine);
+    // pendii: rocce a strati
+    float steep = smoothstep(0.92, 0.75, n.y);
+    float strata = 0.85 + 0.15*sin(wp.y*1.9 + mid*6.0) + 0.08*(fine - 0.5);
+    col = mix(col, vec3(1.04, 1.0, 0.94)*L*strata*(0.9 + 0.2*big), steep*0.85);
+    return col;
+}
 void main()
 {
     vec3 n = normalize(fragNormal);
@@ -143,6 +184,12 @@ void main()
     float sky = 0.5 + 0.5*n.y;
     float light = 0.42 + 0.30*sky + 0.62*d;
     vec3 base = fragColor.rgb*colDiffuse.rgb;
+    if (terrainDetail > 0.5)
+    {
+        // variazioni moltiplicative (o a luminosità costante): la nebbia, che scurisce i vertici, resta
+        base = terrainSurface(base, n, fragPos);
+        if (fragPos.y < -0.2) base = mix(base, base*vec3(0.85, 0.92, 1.0), 0.5);
+    }
     vec3 c = base*light;
     // luci dinamiche: torce, fucine e incendi (WorldView.CollectLights)
     vec3 add = vec3(0.0);
@@ -245,6 +292,19 @@ void main()
             return v;
         }
 
+        // ───── Decorazioni del terreno (tools/icons/export_models.py, decor_*) ─────
+        public const int DecorGrass = 0, DecorFlowers = 1, DecorRock = 2, DecorBush = 3;
+        static readonly string[] DecorNames = { "decor_grass_", "decor_flowers_", "decor_rock_", "decor_bush_" };
+        static readonly int[] DecorVariants = { 3, 4, 3, 2 };
+        public static bool HasDecor { get { return LoadVxm("decor_grass_0") != null; } }
+
+        /// <summary>Aggiunge una decorazione (tipo DecorGrass…, variante qualsiasi) con la trasformazione corrente del builder.</summary>
+        public static void AppendDecor(MeshBuilder b, int kind, int variant)
+        {
+            var m = LoadVxm(DecorNames[kind] + (variant % DecorVariants[kind]));
+            if (m != null) Add(b, m, Color.White);
+        }
+
         static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team, m.Parts, m.Pivots); }
 
         /// <summary>Unità disegnata con Blender; null se il modello manca (si usa quello procedurale).</summary>
@@ -310,6 +370,7 @@ void main()
                     _lightCountLoc = Raylib.GetShaderLocation(shader, "lightCount");
                     Raylib.SetShaderValue(shader, _lightCountLoc, 0, ShaderUniformDataType.Int);
                     _animLoc = Raylib.GetShaderLocation(shader, "anim");
+                    _terrainLoc = Raylib.GetShaderLocation(shader, "terrainDetail");
                     SetAnim(0f, 0f);
                     Lit = true;
                 }

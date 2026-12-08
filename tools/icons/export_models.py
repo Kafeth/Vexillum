@@ -251,6 +251,57 @@ def w_ore(seed):
         cone((x, y, 1.8 * s + 0.5 * s), 0.55 * s, 1.0 * s, (1.0, 0.88, 0.4) if gold else STONE, 5)
 
 
+def _blades(rnd, n, r, h, cols):
+    for i in range(n):
+        a = rnd.random() * 2 * math.pi
+        d = math.sqrt(rnd.random()) * r
+        hh = h * (0.6 + 0.6 * rnd.random())
+        lean = (rnd.random() - 0.5) * 0.7
+        cone((math.cos(a) * d, math.sin(a) * d, hh / 2), 0.07 + 0.04 * rnd.random(), hh, cols[i % len(cols)], 3,
+             rot=(lean, (rnd.random() - 0.5) * 0.7, 0))
+
+
+def d_grass(seed):
+    """Ciuffo d'erba per arricchire il prato (decorazione sparsa sul terreno)."""
+    rnd = random.Random(seed * 17 + 3)
+    _blades(rnd, 9, 0.45, 0.8, [(0.30, 0.52, 0.20), (0.36, 0.60, 0.22), (0.42, 0.58, 0.24), (0.26, 0.46, 0.18)])
+
+
+def d_flowers(seed):
+    rnd = random.Random(seed * 29 + 5)
+    _blades(rnd, 7, 0.4, 0.6, [(0.32, 0.55, 0.22), (0.38, 0.6, 0.24)])
+    col = [(0.92, 0.82, 0.26), (0.95, 0.95, 0.92), (0.82, 0.30, 0.30), (0.66, 0.50, 0.86)][seed % 4]
+    for i in range(5):
+        a = rnd.random() * 2 * math.pi
+        d = math.sqrt(rnd.random()) * 0.45
+        sphere((math.cos(a) * d, math.sin(a) * d, 0.55 + 0.25 * rnd.random()), 0.09, col)
+
+
+def d_rock(seed):
+    rnd = random.Random(seed * 41 + 11)
+    for i in range(1 + seed % 3):
+        a = rnd.random() * 2 * math.pi
+        d = 0.0 if i == 0 else 0.5 + 0.3 * rnd.random()
+        s = (1.0 if i == 0 else 0.55) * (0.8 + 0.4 * rnd.random())
+        g = 0.42 + 0.12 * rnd.random()
+        cyl((math.cos(a) * d, math.sin(a) * d, 0.22 * s), 0.55 * s, 0.5 * s, (g, g * 0.97, g * 0.92), 6, r2=0.3 * s, smooth=False,
+            rot=(0, 0, rnd.random() * math.pi))
+    _blades(rnd, 4, 0.7, 0.45, [(0.30, 0.50, 0.20)])
+
+
+def d_bush(seed):
+    rnd = random.Random(seed * 53 + 7)
+    for i in range(4):
+        a = rnd.random() * 2 * math.pi
+        d = 0.0 if i == 0 else 0.45
+        s = 0.75 if i == 0 else 0.55
+        sphere((math.cos(a) * d, math.sin(a) * d, 0.45 + 0.1 * rnd.random()), s, [gb.LEAF, gb.LEAF_L, (0.2, 0.40, 0.17)][i % 3], (1, 1, 0.8))
+    if seed % 2:
+        for i in range(4):
+            a = rnd.random() * 2 * math.pi
+            sphere((math.cos(a) * 0.6, math.sin(a) * 0.6, 0.6 + 0.3 * rnd.random()), 0.08, (0.8, 0.15, 0.2))
+
+
 def w_banner():
     cyl((0, 0, 4.5), 0.12, 9.0, DWOOD, 6)
     poly([(0, 0), (3.4, -0.1), (3.0, -1.3), (3.4, -2.6), (0, -2.6)], 0.08, BLUE, 0.0, "XZ", (0, 0, 8.6))
@@ -280,6 +331,14 @@ for i in range(4):
     SPECS.append(("forest_%d" % i, (lambda i=i: w_forest(i)), ("k", 1.0)))
     SPECS.append(("ore_%d" % i, (lambda i=i: w_ore(i)), ("k", 1.0)))
 SPECS.append(("banner", w_banner, ("k", 1.0)))
+# decorazioni del terreno (sparse dal gioco sul prato, sui pendii e vicino all'acqua)
+for i in range(3):
+    SPECS.append(("decor_grass_%d" % i, (lambda i=i: d_grass(i)), ("k", 1.0)))
+    SPECS.append(("decor_rock_%d" % i, (lambda i=i: d_rock(i)), ("k", 1.0)))
+for i in range(4):
+    SPECS.append(("decor_flowers_%d" % i, (lambda i=i: d_flowers(i)), ("k", 1.0)))
+for i in range(2):
+    SPECS.append(("decor_bush_%d" % i, (lambda i=i: d_bush(i)), ("k", 1.0)))
 
 
 def main():
