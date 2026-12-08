@@ -215,7 +215,7 @@ namespace Vexillum.Desktop
             {
                 if (b.Destroyed || !view.IsBuildingVisible(b)) continue;
                 float d = Vec2.Distance(b.Pos, p);
-                if (d <= b.Radius + 4f && d < bestD) { bestD = d; best = b; }
+                if (d <= b.Radius * WorldView.VisualMul(b.Kind) + 4f && d < bestD) { bestD = d; best = b; }
             }
             return best;
         }
@@ -502,7 +502,7 @@ namespace Vexillum.Desktop
             {
                 if (bd.Team != Session.PlayerTeam || bd.Destroyed) continue;
                 bool inside = Ui.Contains(rect, view.ToScreen(bd.Pos));
-                float rr = bd.Radius * 0.7f;
+                float rr = bd.Radius * WorldView.VisualMul(bd.Kind) * 0.7f;
                 for (int k = 0; k < 4 && !inside; k++)
                 {
                     var off = k == 0 ? new Vec2(rr, 0f) : k == 1 ? new Vec2(-rr, 0f) : k == 2 ? new Vec2(0f, rr) : new Vec2(0f, -rr);

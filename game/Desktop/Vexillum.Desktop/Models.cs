@@ -82,39 +82,152 @@ namespace Vexillum.Desktop
 in vec3 vertexPosition;
 in vec3 vertexNormal;
 in vec4 vertexColor;
+in vec2 vertexTexCoord2;
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
+// animazione delle unità: x = angolo delle gambe (e zampe), y = angolo dell'arma; ruotano attorno all'asse X del modello
+uniform vec2 anim;
 out vec3 fragNormal;
 out vec4 fragColor;
 out vec3 fragPos;
 void main()
 {
-    fragPos = vec3(matModel*vec4(vertexPosition, 1.0));
-    fragNormal = normalize(vec3(matNormal*vec4(vertexNormal, 0.0)));
+    vec3 p = vertexPosition;
+    vec3 nn = vertexNormal;
+    float part = floor(vertexTexCoord2.x/100.0 + 0.001);
+    if (part > 0.5)
+    {
+        vec2 pv = vec2(vertexTexCoord2.x - 100.0*part, vertexTexCoord2.y);
+        float ang = 0.0;
+        if (part < 1.5 || (part > 3.5 && part < 4.5)) ang = anim.x;
+        else if (part < 2.5 || part > 4.5) ang = -anim.x;
+        else ang = anim.y;
+        float c = cos(ang), s = sin(ang);
+        vec2 d = p.yz - pv;
+        p.yz = pv + vec2(c*d.x - s*d.y, s*d.x + c*d.y);
+        nn.yz = vec2(c*nn.y - s*nn.z, s*nn.y + c*nn.z);
+    }
+    fragPos = vec3(matModel*vec4(p, 1.0));
+    fragNormal = normalize(vec3(matNormal*vec4(nn, 0.0)));
     fragColor = vertexColor;
-    gl_Position = mvp*vec4(vertexPosition, 1.0);
+    gl_Position = mvp*vec4(p, 1.0);
 }";
+
+        static int _animLoc = -1, _terrainLoc = -1;
+
+        /// <summary>Accende i dettagli procedurali del terreno nello shader (solo per la mesh del rilievo).</summary>
+        public static void SetTerrainDetail(bool on)
+        {
+            if (!Lit || _terrainLoc < 0) return;
+            Raylib.SetShaderValue(Material.Shader, _terrainLoc, on ? 1f : 0f, ShaderUniformDataType.Float);
+        }
+        static Vector2 _animNow = new Vector2(float.NaN, 0f);
+
+        /// <summary>Posa delle parti animate per le prossime unità disegnate (radianti): gambe e zampe, arma. 0,0 = a riposo.</summary>
+        public static void SetAnim(float legs, float weapon)
+        {
+            if (!Lit || _animLoc < 0) return;
+            var a = new Vector2(legs, weapon);
+            if (a == _animNow) return;
+            _animNow = a;
+            Raylib.SetShaderValue(Material.Shader, _animLoc, a, ShaderUniformDataType.Vec2);
+        }
         const string Fs = @"#version 330
 in vec3 fragNormal;
 in vec4 fragColor;
 in vec3 fragPos;
 uniform vec4 colDiffuse;
 uniform vec3 sunDir;
+uniform vec4 lightPos[24];
+uniform vec4 lightCol[24];
+uniform int lightCount;
+// 1 solo mentre si disegna il rilievo: macchie d'erba, zone secche, terra battuta, fili d'erba e rocce stratificate
+uniform float terrainDetail;
 out vec4 finalColor;
+float hash(vec2 p) { p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f*f*(3.0 - 2.0*f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) { return 0.5*vnoise(p) + 0.3*vnoise(p*2.03 + 17.1) + 0.2*vnoise(p*4.11 + 31.7); }
+vec3 terrainSurface(vec3 col, vec3 n, vec3 wp)
+{
+    vec2 q = wp.xz;
+    float grass = clamp((col.g - max(col.r, col.b))*5.0, 0.0, 1.0);
+    float big = fbm(q*0.018);
+    float mid = fbm(q*0.09 + 7.0);
+    float fine = vnoise(q*1.7);
+    float blade = hash(floor(q*3.0));
+    // tonalità del prato a grandi macchie
+    col *= 0.86 + 0.28*big;
+    col = mix(col, col*vec3(1.18, 1.08, 0.72), smoothstep(0.58, 0.74, big)*grass*0.75);   // erba secca
+    col = mix(col, col*vec3(0.78, 0.95, 0.80), smoothstep(0.42, 0.25, big)*grass*0.6);    // erba fitta e scura
+    // terra battuta a chiazze
+    float dirt = smoothstep(0.70, 0.80, mid)*grass;
+    float L = dot(col, vec3(0.3333));
+    col = mix(col, vec3(1.3, 1.02, 0.68)*L*(0.85 + 0.3*fine), dirt*0.7);
+    // fili d'erba e granulosità
+    col *= mix(1.0, 0.9 + 0.2*blade, grass*(1.0 - dirt)) * (0.94 + 0.12*fine);
+    // pendii: rocce a strati
+    float steep = smoothstep(0.92, 0.75, n.y);
+    float strata = 0.85 + 0.15*sin(wp.y*1.9 + mid*6.0) + 0.08*(fine - 0.5);
+    col = mix(col, vec3(1.04, 1.0, 0.94)*L*strata*(0.9 + 0.2*big), steep*0.85);
+    return col;
+}
 void main()
 {
     vec3 n = normalize(fragNormal);
     float d = max(dot(n, -sunDir), 0.0);
     float sky = 0.5 + 0.5*n.y;
     float light = 0.42 + 0.30*sky + 0.62*d;
-    vec3 c = fragColor.rgb*colDiffuse.rgb*light;
+    vec3 base = fragColor.rgb*colDiffuse.rgb;
+    if (terrainDetail > 0.5)
+    {
+        // variazioni moltiplicative (o a luminosità costante): la nebbia, che scurisce i vertici, resta
+        base = terrainSurface(base, n, fragPos);
+        if (fragPos.y < -0.2) base = mix(base, base*vec3(0.85, 0.92, 1.0), 0.5);
+    }
+    vec3 c = base*light;
+    // luci dinamiche: torce, fucine e incendi (WorldView.CollectLights)
+    vec3 add = vec3(0.0);
+    for (int i = 0; i < lightCount; i++)
+    {
+        vec3 l = lightPos[i].xyz - fragPos;
+        float dist = length(l);
+        float att = clamp(1.0 - dist/lightPos[i].w, 0.0, 1.0);
+        att *= att;
+        float lam = 0.35 + 0.65*max(dot(n, l/max(dist, 0.001)), 0.0);
+        add += lightCol[i].rgb*att*lam;
+    }
+    c += base*add + add*0.08;
     finalColor = vec4(c, fragColor.a*colDiffuse.a);
 }";
 
+        public const int MaxLights = 24;
+        static int _lightPosLoc = -1, _lightColLoc = -1, _lightCountLoc = -1;
+        static readonly Vector4[] _lightPos = new Vector4[MaxLights], _lightCol = new Vector4[MaxLights];
+
+        /// <summary>Carica le luci dinamiche del fotogramma nello shader (al massimo MaxLights): posizione e raggio, colore per intensità.</summary>
+        public static void SetLights(Vector4[] pos, Vector4[] col, int count)
+        {
+            if (!Lit || _lightCountLoc < 0) return;
+            count = Math.Clamp(count, 0, MaxLights);
+            Array.Copy(pos, _lightPos, count);
+            Array.Copy(col, _lightCol, count);
+            if (count > 0)
+            {
+                Raylib.SetShaderValueV(Material.Shader, _lightPosLoc, _lightPos, ShaderUniformDataType.Vec4, count);
+                Raylib.SetShaderValueV(Material.Shader, _lightColLoc, _lightCol, ShaderUniformDataType.Vec4, count);
+            }
+            Raylib.SetShaderValue(Material.Shader, _lightCountLoc, count, ShaderUniformDataType.Int);
+        }
+
         // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
 
-        sealed class Vxm { public Vector3[] P, N; public Color[] C; public FxAnchor[] Anchors = new FxAnchor[0]; }
+        sealed class Vxm { public Vector3[] P, N; public Color[] C; public FxAnchor[] Anchors = new FxAnchor[0]; public byte[] Parts; public Vector3[] Pivots; }
         static readonly Dictionary<string, Vxm> _vxm = new Dictionary<string, Vxm>();
         static bool _useBlender = Environment.GetEnvironmentVariable("VEXILLUM_PROCEDURAL") != "1";
 
@@ -141,18 +254,33 @@ void main()
                                     v.N[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                                     v.C[i] = new Color((int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte(), (int)r.ReadByte());
                                 }
-                                // Coda facoltativa: punti di aggancio delle animazioni (fumo, bandiere, torce...)
-                                if (st.Length - st.Position >= 8 && r.ReadByte() == (byte)'A' && r.ReadByte() == (byte)'N' && r.ReadByte() == (byte)'C' && r.ReadByte() == (byte)'1')
+                                // Code facoltative: "ANC1" punti di aggancio delle animazioni degli edifici (fumo, bandiere, torce...),
+                                // "PRT1" parti animate delle unità (gambe, arma, zampe) con il loro perno, una per vertice.
+                                while (st.Length - st.Position >= 8)
                                 {
-                                    int na = r.ReadInt32();
-                                    var list = new List<FxAnchor>();
-                                    for (int i = 0; i < na && st.Length - st.Position >= 17; i++)
+                                    string tag = new string(new[] { (char)r.ReadByte(), (char)r.ReadByte(), (char)r.ReadByte(), (char)r.ReadByte() });
+                                    int cnt = r.ReadInt32();
+                                    if (tag == "ANC1")
                                     {
-                                        var kind = (FxKind)r.ReadByte();
-                                        var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                                        list.Add(new FxAnchor { Kind = kind, Pos = pos, Size = r.ReadSingle() });
+                                        var list = new List<FxAnchor>();
+                                        for (int i = 0; i < cnt && st.Length - st.Position >= 17; i++)
+                                        {
+                                            var kind = (FxKind)r.ReadByte();
+                                            var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                            list.Add(new FxAnchor { Kind = kind, Pos = pos, Size = r.ReadSingle() });
+                                        }
+                                        v.Anchors = list.ToArray();
                                     }
-                                    v.Anchors = list.ToArray();
+                                    else if (tag == "PRT1" && cnt == n && st.Length - st.Position >= (long)cnt * 13)
+                                    {
+                                        v.Parts = new byte[cnt]; v.Pivots = new Vector3[cnt];
+                                        for (int i = 0; i < cnt; i++)
+                                        {
+                                            v.Parts[i] = r.ReadByte();
+                                            v.Pivots[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                        }
+                                    }
+                                    else break;
                                 }
                             }
                         }
@@ -164,7 +292,20 @@ void main()
             return v;
         }
 
-        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team); }
+        // ───── Decorazioni del terreno (tools/icons/export_models.py, decor_*) ─────
+        public const int DecorGrass = 0, DecorFlowers = 1, DecorRock = 2, DecorBush = 3;
+        static readonly string[] DecorNames = { "decor_grass_", "decor_flowers_", "decor_rock_", "decor_bush_" };
+        static readonly int[] DecorVariants = { 3, 4, 3, 2 };
+        public static bool HasDecor { get { return LoadVxm("decor_grass_0") != null; } }
+
+        /// <summary>Aggiunge una decorazione (tipo DecorGrass…, variante qualsiasi) con la trasformazione corrente del builder.</summary>
+        public static void AppendDecor(MeshBuilder b, int kind, int variant)
+        {
+            var m = LoadVxm(DecorNames[kind] + (variant % DecorVariants[kind]));
+            if (m != null) Add(b, m, Color.White);
+        }
+
+        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team, m.Parts, m.Pivots); }
 
         /// <summary>Unità disegnata con Blender; null se il modello manca (si usa quello procedurale).</summary>
         static Mesh? BuildUnitBlender(UnitClass cls, Color team, bool specialCav)
@@ -224,6 +365,13 @@ void main()
                     _sunLoc = Raylib.GetShaderLocation(shader, "sunDir");
                     var sun = Vector3.Normalize(new Vector3(-0.45f, -0.80f, -0.40f));
                     Raylib.SetShaderValue(shader, _sunLoc, sun, ShaderUniformDataType.Vec3);
+                    _lightPosLoc = Raylib.GetShaderLocation(shader, "lightPos");
+                    _lightColLoc = Raylib.GetShaderLocation(shader, "lightCol");
+                    _lightCountLoc = Raylib.GetShaderLocation(shader, "lightCount");
+                    Raylib.SetShaderValue(shader, _lightCountLoc, 0, ShaderUniformDataType.Int);
+                    _animLoc = Raylib.GetShaderLocation(shader, "anim");
+                    _terrainLoc = Raylib.GetShaderLocation(shader, "terrainDetail");
+                    SetAnim(0f, 0f);
                     Lit = true;
                 }
             }

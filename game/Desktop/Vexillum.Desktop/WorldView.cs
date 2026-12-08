@@ -207,6 +207,7 @@ namespace Vexillum.Desktop
             if (_terrainTex.Id != 0) { Raylib.UnloadTexture(_terrainTex); _terrainTex = default; }
             if (_fog.Id != 0) { Raylib.UnloadTexture(_fog); _fog = default; }
             if (_hasMesh) { Raylib.UnloadMesh(_terrainMesh); Raylib.UnloadMesh(_waterMesh); _hasMesh = false; }
+            if (_decor != null) { foreach (var dm in _decor) if (dm.VertexCount > 0) Raylib.UnloadMesh(dm); _decor = null; }
             _match = match;
             _lastStep = -1;
             _prevN = _curN = 0;
@@ -223,6 +224,7 @@ namespace Vexillum.Desktop
             Raylib.SetTextureFilter(_fog, TextureFilter.Bilinear);
             Raylib.SetTextureWrap(_fog, TextureWrap.Clamp);
             BuildTerrainMesh(match.Map);
+            BuildDecor(match);
             var cap = match.Teams[Math.Clamp(Session.PlayerTeam, 0, match.N - 1)].CapitalPos;
             Center = new Vector2(cap.X, cap.Y);
             Yaw = 0f;
@@ -230,6 +232,76 @@ namespace Vexillum.Desktop
             // La base sta nella parte alta dello schermo: sotto restano libere le truppe, il pannello e il punto di raduno
             Center.Y += Raylib.GetScreenHeight() * 0.12f / Zoom;
             ClampCamera();
+        }
+
+        // ───────────── Decorazioni del terreno ─────────────
+
+        Mesh[] _decor;
+        Vector2[] _decorCenter;
+        const float DecorCell = 50f;
+
+        /// <summary>
+        /// Ciuffi d'erba, fiori, sassi e cespugli (modelli Blender decor_*) sparsi sul prato una volta sola, in blocchi di 50 m:
+        /// un blocco è una mesh, disegnata solo se in vista e scurita con la nebbia del suo centro. Niente decorazioni
+        /// nell'acqua, sui giacimenti e attorno ai municipi. Posizioni fisse per mappa (seme dalle coordinate).
+        /// </summary>
+        void BuildDecor(SimMatch match)
+        {
+            _decor = null;
+            if (!Models.HasDecor) return;
+            var map = match.Map;
+            int n = Math.Max(1, (int)MathF.Ceiling(map.Size / DecorCell));
+            var meshes = new List<Mesh>();
+            var centers = new List<Vector2>();
+            var caps = new List<Vector2>();
+            for (int t = 0; t < match.N; t++) caps.Add(new Vector2(match.Teams[t].CapitalPos.X, match.Teams[t].CapitalPos.Y));
+            for (int cz = 0; cz < n; cz++)
+                for (int cx = 0; cx < n; cx++)
+                {
+                    float x0 = -map.Half + cx * DecorCell, z0 = -map.Half + cz * DecorCell;
+                    var rnd = new Random(cx * 7919 + cz * 104729 + 17);
+                    var b = new MeshBuilder();
+                    int tries = 40;
+                    for (int i = 0; i < tries; i++)
+                    {
+                        float x = x0 + (float)rnd.NextDouble() * DecorCell, z = z0 + (float)rnd.NextDouble() * DecorCell;
+                        float r = (float)rnd.NextDouble();
+                        float h = map.HeightAt(x, z);
+                        if (h < 0.4f) continue;
+                        map.GradientAt(x, z, out float gx, out float gz);
+                        float grade = MathF.Sqrt(gx * gx + gz * gz);
+                        bool near = false;
+                        foreach (var c in caps) if (Vector2.DistanceSquared(c, new Vector2(x, z)) < 34f * 34f) { near = true; break; }
+                        if (!near) foreach (var d in map.Deposits) if ((d.X - x) * (d.X - x) + (d.Z - z) * (d.Z - z) < 14f * 14f) { near = true; break; }
+                        if (near) continue;
+                        int kind, variant = rnd.Next(4);
+                        if (grade > GameRules.CliffGrade * 0.5f || h >= GameRules.MountainHeight) kind = r < 0.7f ? Models.DecorRock : Models.DecorGrass;
+                        else if (r < 0.70f) kind = Models.DecorGrass;
+                        else if (r < 0.76f) kind = Models.DecorFlowers;
+                        else if (r < 0.92f) kind = Models.DecorRock;
+                        else kind = Models.DecorBush;
+                        float s = kind == Models.DecorBush ? 1.4f + 0.8f * (float)rnd.NextDouble() : 1.2f + 0.9f * (float)rnd.NextDouble();
+                        b.Push(); b.Translate(x, h - 0.05f, z); b.RotateY((float)rnd.NextDouble() * MathF.PI * 2f); b.Scale(s);
+                        Models.AppendDecor(b, kind, variant);
+                        b.Pop();
+                    }
+                    if (b.VertexCount == 0) continue;
+                    meshes.Add(b.Build());
+                    centers.Add(new Vector2(x0 + DecorCell * 0.5f, z0 + DecorCell * 0.5f));
+                }
+            _decor = meshes.ToArray();
+            _decorCenter = centers.ToArray();
+        }
+
+        void DrawDecor()
+        {
+            if (_decor == null) return;
+            for (int i = 0; i < _decor.Length; i++)
+            {
+                var c = _decorCenter[i];
+                if (!InView(c.X, c.Y, DecorCell)) continue;
+                Models.Draw(_decor[i], Matrix4x4.Identity, Dim(FogAmount(c.X, c.Y)));
+            }
         }
 
         static Color Mix(Color a, Color b, float t)
@@ -500,11 +572,15 @@ namespace Vexillum.Desktop
             UpdateFog();
             EnsureCamera();
             Raylib.ClearBackground(new Color(22, 26, 36, 255));
+            CollectLights(match);
 
             Rlgl.SetClipPlanes(6.0, 4000.0);
             Raylib.BeginMode3D(_cam);
             Rlgl.DisableBackfaceCulling();
+            Models.SetTerrainDetail(true);
             Models.Draw(_terrainMesh, Matrix4x4.Identity, Color.White);
+            Models.SetTerrainDetail(false);
+            DrawDecor();
             Models.Draw(_waterMesh, Matrix4x4.Identity, Color.White);
             DrawDeposits(match);
             DrawBuildings(match, controls);
@@ -670,7 +746,21 @@ namespace Vexillum.Desktop
 
         // ───── Edifici ─────
 
-        static float NominalRadius(BuildingKind k)
+        /// <summary>Ingrandimento dei modelli rispetto all'ingombro di gioco: gli edifici piccoli erano minuscoli accanto ai soldati.</summary>
+        public static float VisualMul(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Muro: return 1f;
+                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.2f;
+                case BuildingKind.Torre: return 1.25f;
+                default: return 1.4f;
+            }
+        }
+
+        static float NominalRadius(BuildingKind k) { return BaseNominalRadius(k) / VisualMul(k); }
+
+        static float BaseNominalRadius(BuildingKind k)
         {
             switch (k)
             {
@@ -693,7 +783,9 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Altezza approssimativa del modello (m), per ancorare barre ed etichette.</summary>
-        static float ModelHeight(BuildingKind k)
+        static float ModelHeight(BuildingKind k) { return BaseModelHeight(k) * VisualMul(k); }
+
+        static float BaseModelHeight(BuildingKind k)
         {
             switch (k)
             {
@@ -773,8 +865,75 @@ namespace Vexillum.Desktop
                     float sc = b.Radius * 0.9f;
                     Models.Draw(Models.Scaffold, Place(b.Pos.X, y, b.Pos.Y, 0f, sc, Math.Max(2f, ModelHeight(b.Kind) * g) * 1.2f, sc), tint);
                 }
-                if (b.Id == controls.SelectedBuilding || controls.SameBuildings.Contains(b.Id)) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
+                if (b.Id == controls.SelectedBuilding || controls.SameBuildings.Contains(b.Id)) { float vr = b.Radius * VisualMul(b.Kind); GroundRing(b.Pos.X, b.Pos.Y, vr + 1.5f, vr + 3.5f, Ui.Accent); }
             }
+        }
+
+        // ───── Luci dinamiche ─────
+
+        readonly List<(float d2, Vector4 pos, Vector4 col)> _lightCand = new List<(float, Vector4, Vector4)>();
+        readonly Vector4[] _lightPosBuf = new Vector4[Models.MaxLights], _lightColBuf = new Vector4[Models.MaxLights];
+
+        /// <summary>
+        /// Raccoglie le luci del fotogramma (torce, fucine, edifici in fiamme) e le passa allo shader dei modelli:
+        /// illuminano terreno, edifici e soldati vicini con un tremolio caldo. Si tengono le più vicine al centro della vista.
+        /// </summary>
+        void CollectLights(SimMatch match)
+        {
+            _lightCand.Clear();
+            if (Settings.BuildingEffects)
+            {
+                float time = (float)Raylib.GetTime();
+                foreach (var b in match.Buildings)
+                {
+                    if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                    if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 30f)) continue;
+                    float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                    if (fog > 0.5f) continue;
+                    bool done = b.Complete || b.BuildTime <= 0f;
+                    float s = b.Radius / NominalRadius(b.Kind);
+                    var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
+                    if (done)
+                    {
+                        var anchors = Models.Anchors(b.Kind);
+                        for (int i = 0; i < anchors.Length; i++)
+                        {
+                            var a = anchors[i];
+                            if (a.Kind != FxKind.Torch && a.Kind != FxKind.Forge) continue;
+                            var wp = Vector3.Transform(a.Pos, place);
+                            float t = time * 1.3f + b.Id * 0.37f + i * 1.7f;
+                            float flick = 0.82f + 0.1f * MathF.Sin(t * 13f) + 0.08f * MathF.Sin(t * 29f + 1.3f);
+                            if (a.Kind == FxKind.Torch)
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.4f, 0), Math.Clamp(a.Size * s * 5f, 4f, 12f), new Vector3(1.0f, 0.56f, 0.22f) * (0.85f * flick));
+                            else
+                            {
+                                float pulse = 0.75f + 0.25f * MathF.Sin(time * 3.1f + b.Id) * MathF.Sin(time * 1.7f + i);
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.5f, 0), Math.Clamp(a.Size * s * 7f, 6f, 16f), new Vector3(1.2f, 0.52f, 0.16f) * (pulse * flick));
+                            }
+                        }
+                    }
+                    float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
+                    if (hpMul < 0.5f)
+                    {
+                        // incendio: una luce forte e tremolante sopra l'edificio
+                        float k = Math.Clamp((0.5f - hpMul) * 2f, 0f, 1f);
+                        float t = time * 1.6f + b.Id;
+                        float flick = 0.8f + 0.12f * MathF.Sin(t * 11f) + 0.08f * MathF.Sin(t * 23f + 0.7f);
+                        var top = Vector3.Transform(new Vector3(0, Models.BuildingTop(b.Kind) * 0.55f, 0), place);
+                        AddLight(top, b.Radius * (1.4f + 0.8f * k), new Vector3(1.3f, 0.5f, 0.15f) * ((0.6f + 0.6f * k) * flick));
+                    }
+                }
+                _lightCand.Sort((x, y) => x.d2.CompareTo(y.d2));
+            }
+            int n = Math.Min(_lightCand.Count, Models.MaxLights);
+            for (int i = 0; i < n; i++) { _lightPosBuf[i] = _lightCand[i].pos; _lightColBuf[i] = _lightCand[i].col; }
+            Models.SetLights(_lightPosBuf, _lightColBuf, n);
+        }
+
+        void AddLight(Vector3 p, float radius, Vector3 col)
+        {
+            float dx = p.X - Center.X, dz = p.Z - Center.Y;
+            _lightCand.Add((dx * dx + dz * dz, new Vector4(p, radius), new Vector4(col, 1f)));
         }
 
         static float WallHeightMul(int level) { return level >= 3 ? 1.45f : level == 2 ? 1.22f : 1f; }
@@ -880,9 +1039,57 @@ namespace Vexillum.Desktop
                 float y = map.HeightAt(x, z);
                 if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
                 float s = ModelScale(r.Class, r.Archetype);
+                UnitPose(r, id, moving, time, out float legs, out float weapon, out float lunge);
+                if (lunge != 0f) { x += MathF.Sin(yaw) * lunge; z += MathF.Cos(yaw) * lunge; }
+                Models.SetAnim(legs, weapon);
                 Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
             }
+            Models.SetAnim(0f, 0f);
         }
+
+        /// <summary>
+        /// Posa delle parti animate di un soldato (radianti, attorno all'asse laterale): gambe che camminano (zampe al trotto),
+        /// arma che carica e colpisce in mischia, che rincula a ogni tiro per gli arcieri, che ondeggia appena da ferma.
+        /// Angolo positivo dell'arma = verso il nemico. Ogni soldato è sfasato dagli altri, così il reggimento non si muove a scatti uguali.
+        /// </summary>
+        static void UnitPose(SimRegiment r, uint id, bool moving, float time, out float legs, out float weapon, out float lunge)
+        {
+            bool mounted = r.Archetype == UnitClass.CavalleriaPesante || r.Archetype == UnitClass.CavalleriaLeggera || r.Archetype == UnitClass.ArcieriACavallo
+                || r.Class == UnitClass.CavalleriaPesante || r.Class == UnitClass.CavalleriaLeggera || r.Class == UnitClass.ArcieriACavallo;
+            float ph = id * 0.7f;
+            legs = moving ? MathF.Sin(time * 9f + ph) * (mounted ? 0.7f : 0.75f) : 0f;
+            weapon = moving ? MathF.Sin(time * 9f + ph) * 0.12f : MathF.Sin(time * 1.3f + id * 1.7f) * 0.06f;
+            lunge = 0f;
+            if (r.Mode != RegimentMode.Combattimento) return;
+            bool ranged = r.St.IsRanged;
+            if (ranged)
+            {
+                // tiro: lenta mira, scatto del rinculo
+                float p = Frac(time * 0.55f + id * 0.37f);
+                weapon = p < 0.8f ? -0.35f * Smooth(p / 0.8f) : -0.35f + 0.8f * Smooth((p - 0.8f) / 0.08f) * (1f - Smooth((p - 0.88f) / 0.12f));
+                return;
+            }
+            // mischia: carica all'indietro, fendente rapido in avanti, ritorno
+            float amp;
+            switch (r.Class)
+            {
+                case UnitClass.Picchieri: amp = 0.6f; break;                        // affondo della picca
+                case UnitClass.CavalleriaPesante: case UnitClass.CavalleriaLeggera: amp = 0.55f; break; // lancia in resta
+                default: amp = mounted ? 0.55f : 1.25f; break;                      // spade
+            }
+            float q = Frac(time * 1.1f + id * 0.37f);
+            float a;
+            if (q < 0.55f) a = -0.9f * Smooth(q / 0.55f);
+            else if (q < 0.7f) a = -0.9f + 1.45f * Smooth((q - 0.55f) / 0.15f);
+            else a = 0.55f * (1f - Smooth((q - 0.7f) / 0.3f));
+            weapon = a * amp;
+            // tutto il corpo accompagna il colpo: un passo avanti nel fendente, indietro nella carica
+            lunge = (a > 0f ? a * 1.6f : a * 0.4f) * (mounted ? 1.4f : 1f);
+            if (mounted) legs = MathF.Sin(time * 6f + ph) * 0.25f; // il cavallo scalpita
+        }
+
+        static float Frac(float v) { return v - MathF.Floor(v); }
+        static float Smooth(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * (3f - 2f * t); }
 
         // ───── Proiettili ─────
 
