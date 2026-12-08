@@ -20,14 +20,38 @@ Dal menu: mappa, civiltà, avversario e livello dell'IA, battaglia campale o par
 
 ## Comandi
 
+Tutti i tasti si cambiano in **Opzioni → Controlli** (predefiniti qui sotto).
+
 | Azione | Comando |
 |---|---|
-| Telecamera | WASD/frecce (relativi alla vista), **Q/E** ruotano, rotella = zoom sul cursore, tasto centrale trascina, clic sulla minimappa |
-| Selezione | clic, riquadro, Maiusc aggiunge, doppio clic = stessa classe, Ctrl+0…9 salva/richiama gruppi |
+| Telecamera | WASD/frecce (relativi alla vista), bordi dello schermo, **Q/E** ruotano, rotella = zoom sul cursore, tasto centrale trascina, clic sulla minimappa |
+| Selezione | clic, riquadro, Maiusc aggiunge, doppio clic = stesso tipo, Ctrl+0…9 salva/richiama gruppi (reggimenti e lavoratori), **,** tutto l'esercito |
 | Ordini | destro: muovi/attacca; destro trascinato: linea di battaglia; Ctrl+destro: pattuglia; H tieni, X fermati, M unisci |
-| Costruzione | pannello «Costruisci» in alto a sinistra, clic sul terreno per posare (Maiusc per ripetere), destro annulla |
+| Lavoratori | **.** lavoratore libero, **V** addestra al Municipio (Maiusc+V: cinque); scegli l'edificio dal loro pannello e clic sul terreno; destro su un cantiere o un edificio danneggiato: ci lavorano |
+| Costruzione | pannello «Costruisci» in alto a sinistra, clic destro senza selezione o **B**: menu accanto al puntatore; clic sul terreno per posare (Maiusc per ripetere), destro annulla; se il posto non va bene, accanto al puntatore compare il motivo |
+| Avvisi | quando un tuo reggimento, lavoratore o edificio fuori dallo schermo viene attaccato: corno di guerra, cerchio rosso sulla minimappa, **Spazio** porta la vista sul posto |
 | Addestramento, ricerca, formazioni, commercio | pannello dell'edificio o del reggimento selezionato (in basso a sinistra, come negli RTS classici) |
-| Altro | Spazio centra sulla selezione (o sul Municipio), Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu, F1 aiuto |
+| Altro | C centra sulla selezione, Canc demolisce, F2 nebbia, F3 FPS, F12 screenshot, P pausa, +/− velocità, Esc menu (con **Opzioni**), F1 aiuto |
+
+## Lavoratori
+
+Si parte con 3 lavoratori; altri si addestrano al Municipio (50 cibo, 12 s, al massimo 40). Solo loro costruiscono: il cantiere viene piazzato e pagato subito, ma avanza solo mentre almeno un lavoratore ci lavora (ognuno in più aggiunge il 60% della velocità). Senza lavoratori selezionati, ci va il più vicino libero. Un lavoratore libero cerca da solo il cantiere più vicino entro 70 m; mandato su un edificio danneggiato, lo ripara. I reggimenti nemici entro una quindicina di metri, le torri e i castelli nemici li feriscono. L'IA addestra e usa i lavoratori allo stesso modo.
+
+## Opzioni
+
+Dal menu iniziale o da quello di pausa (Esc). Si salvano in `%LOCALAPPDATA%\Vexillum\impostazioni.txt`.
+
+- **Grafica**: finestra, schermo intero senza bordi o esclusivo; risoluzione; VSync; limite di FPS; antialiasing (al riavvio); dettaglio delle truppe; effetti degli edifici.
+- **Audio**: volume generale, musica, effetti, avvisi; silenzio con la finestra in secondo piano.
+- **Controlli**: scorrimento ai bordi e sue velocità, velocità di telecamera, rotazione e zoom, trascinamento invertito, rimappatura di tutti i tasti.
+- **Gioco**: velocità iniziale, livello dell'IA predefinito, avvisi di attacco, consigli per iniziare, raggruppamento automatico delle reclute, conferma della demolizione, pausa in secondo piano.
+- **Interfaccia**: dimensione dei caratteri, FPS, registro, riquadri informativi, etichette dei reggimenti, colori per daltonici (al riavvio).
+
+Il menu iniziale ricorda le ultime scelte (mappa, civiltà, IA, modalità).
+
+## Audio
+
+Musica ed effetti sono **sintetizzati dal gioco all'avvio** (`Audio.cs`): nessun file audio e nessuna licenza di terzi. Un brano modale per liuto pizzicato (Karplus-Strong), bordone e tamburo a cornice, in ciclo e più basso durante le battaglie; effetti per clic, selezione, ordini, posa di un cantiere, edificio completato, nuovo reggimento, lavoratori, errori, spade e frecce negli scontri visibili, avviso di attacco, vittoria e sconfitta. Senza scheda audio il gioco resta muto.
 
 La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfaccia è compatta: solo quadratini con un'icona (tutte le icone sono modelli 3D disegnati con Blender, in `Assets/icons/*.png`, generati da `tools/icons/make_icons.py` — `pip install bpy numpy`, poi `python tools/icons/make_icons.py game/Desktop/Vexillum.Desktop/Assets/icons [filtro]`; se un PNG manca il gioco ripiega su un disegno vettoriale); nome, costo, statistiche e descrizione compaiono nel riquadro grande passando il mouse sopra.
 
@@ -35,14 +59,19 @@ La minimappa è in basso a destra, con il rettangolo della telecamera. L'interfa
 
 Unità, edifici, alberi, giacimenti e stendardo sono modelli disegnati con Blender: `tools/icons/make_icons.py` (icone) ed `export_models.py` (modelli di gioco, pochi poligoni, in `Assets/models/*.vxm`, formato descritto nello script). I materiali blu dei modelli diventano il colore della squadra. Per rigenerarli: `pip install bpy numpy`, poi `python tools/icons/export_models.py game/Desktop/Vexillum.Desktop/Assets/models [filtro]`. Se un file manca, il gioco ripiega sui modelli costruiti da primitive (`Models.cs`); con `VEXILLUM_PROCEDURAL=1` si forzano questi ultimi.
 
-## Multigiocatore (due giocatori, link Cloudflare)
+## Multigiocatore (due giocatori)
 
-Dal menu: **Multigiocatore**.
+Dal menu: **Multigiocatore**. Chi crea la partita sceglie mappa, civiltà e modalità, preme *Crea una partita* e gioca con i blu; chi entra sceglie la civiltà, incolla l'indirizzo e gioca con i rossi. Servono due copie **identiche** del gioco (lo stesso zip), altrimenti la partita viene rifiutata.
 
-- **Chi crea la partita** sceglie mappa, civiltà e modalità, poi preme *Crea una partita*. Il gioco apre una porta locale (7777) e avvia `cloudflared tunnel --url http://localhost:7777`, che stampa un indirizzo `https://….trycloudflare.com`: è il link da dare all'amico (pulsante *Copia*). Chi crea gioca con i blu.
-- **Chi entra** sceglie la propria civiltà, incolla il link e preme *Entra nella partita*. Gioca con i rossi. Funziona anche con `indirizzo:porta` sulla stessa rete locale (mostrato nella schermata dell'host, senza Cloudflare).
-- `cloudflared` è incluso nello zip Windows (`build-windows.sh` lo scarica da github.com/cloudflare/cloudflared). Se manca, mettere `cloudflared.exe` accanto a `Vexillum.exe`, oppure avviarlo a mano con il comando sopra e dare il link che stampa. Servono due copie **identiche** del gioco (lo stesso zip): altrimenti la partita viene rifiutata.
-- Da riga di comando: `--host [--no-tunnel]` e `--join LINK`.
+**Connessione diretta, senza Cloudflare (uno fa da host).** L'host apre la porta TCP 7777 e la schermata mostra l'indirizzo da dare all'amico, `IP-pubblico:7777` (pulsante *Copia*); chi entra lo scrive nel campo dell'indirizzo.
+- Il gioco chiede da solo al router di inoltrare la porta (**UPnP**) e la richiude alla fine; l'indirizzo pubblico lo chiede al router o, se non risponde, ad api.ipify.org.
+- Se il router non ha l'UPnP attivo, la schermata lo dice: va aperta a mano la porta TCP 7777 verso il computer dell'host (voce «port forwarding» o «virtual server» del router). Alla prima partita Windows chiede il permesso del firewall: va consentito.
+- Alcuni operatori non danno un IP pubblico (CGNAT, tipico delle connessioni mobili e di certe fibre): in quel caso la porta aperta non basta. Si usa una **VPN per giochi** (Radmin VPN, ZeroTier, Tailscale: gratuite, si installano entrambi) e l'amico scrive l'indirizzo VPN dell'host, che la schermata elenca tra quelli locali; oppure il link Cloudflare.
+- Sulla stessa rete di casa basta l'indirizzo locale mostrato (`192.168.x.x:7777`).
+
+**Link Cloudflare (alternativa, nessuna porta da aprire).** Se `cloudflared.exe` sta accanto a `Vexillum.exe` (lo zip della CI lo include), il gioco avvia anche `cloudflared tunnel --url http://localhost:7777`, che stampa un indirizzo `https://….trycloudflare.com` da dare all'amico.
+
+Da riga di comando: `--host [--no-tunnel]` e `--join INDIRIZZO`. Prova automatica dell'UPnP con un router finto: `Vexillum --upnptest`.
 
 Come funziona: le due simulazioni sono identiche (il nucleo è deterministico) e si scambiano solo i comandi, in *lockstep* con 3 passi (0,3 s) di anticipo; ogni 2 s confrontano un'impronta dello stato (`SimMatch.StateHash`) e, se divergono, la partita si ferma con un avviso. Velocità fissa, nessuna pausa. La connessione è un WebSocket (server minimale in `Net/NetPeer.cs`, nessun permesso di amministratore).
 
@@ -54,7 +83,7 @@ Prova automatica senza finestra: `Vexillum --nettest [--steps N] [--desync]` (os
 
 ## Prove
 
-`tests/ui-smoke.py` guida il gioco con mouse e tastiera reali (Xvfb + XTEST): menu, costruzione, reclutamento, rotazione/zoom/scorrimento, selezione, ordine di movimento; fallisce se il gioco si chiude.
+`tests/ui-smoke.py` guida il gioco con mouse e tastiera reali (Xvfb + XTEST): menu, costruzione, reclutamento, rotazione/zoom/scorrimento, selezione, ordine di movimento; fallisce se il gioco si chiude. `tests/ui-workers.py` prova lavoratori (selezione col tasto «.», posa di un cantiere, costruzione), addestramento col tasto V, menu di pausa, tutte le schede delle opzioni e l'aiuto.
 
 ```sh
 VEXILLUM_DLL=$PWD/Vexillum.Desktop/bin/Release/net8.0/Vexillum.dll python3 tests/ui-smoke.py

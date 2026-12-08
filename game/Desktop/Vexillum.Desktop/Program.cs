@@ -45,19 +45,27 @@ namespace Vexillum.Desktop
 
         static int Run(string[] args)
         {
+            if (Flag(args, "--upnptest")) return Net.Upnp.SelfTest();
             if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"));
-            int width = 1280, height = 720;
+            string shot = Arg(args, "--shot", null);
+            bool test = shot != null || Flag(args, "--no-settings");
+            if (!test) Settings.Load();
+            int width = Settings.WindowW, height = Settings.WindowH;
             string size = Arg(args, "--size", null);
             if (size != null) { var p = size.Split('x'); width = int.Parse(p[0]); height = int.Parse(p[1]); }
-            string shot = Arg(args, "--shot", null);
+            Session.TeamColors = new[] { Settings.TeamColor(0), Settings.TeamColor(1) };
 
             Raylib.SetTraceLogLevel(TraceLogLevel.Warning);
-            Raylib.SetConfigFlags(ConfigFlags.ResizableWindow | ConfigFlags.Msaa4xHint | ConfigFlags.VSyncHint);
+            var flags = ConfigFlags.ResizableWindow;
+            if (Settings.Msaa) flags |= ConfigFlags.Msaa4xHint;
+            if (Settings.VSync) flags |= ConfigFlags.VSyncHint;
+            Raylib.SetConfigFlags(flags);
             Raylib.InitWindow(width, height, "Vexillum");
             Raylib.SetWindowMinSize(960, 600);
-            Raylib.SetTargetFPS(120);
+            Raylib.SetTargetFPS(Settings.FpsLimit);
             Raylib.SetExitKey(KeyboardKey.Null);
-            Settings.Load();
+            if (!test && size == null && Settings.WindowMode != 0) Settings.ApplyWindow();
+            if (!test && !Flag(args, "--mute")) Audio.Init();
             Ui.LoadFont();
             Models.Init();
             Icons.Init();
@@ -68,9 +76,11 @@ namespace Vexillum.Desktop
             var hud = new Hud();
             var menu = new Menu();
             var online = new OnlineMenu();
+            var options = new OptionsMenu();
             var state = State.Menu;
             bool quit = false;
-            controls.OpenMenu = () => hud.MenuOpen = true;
+            controls.OpenMenu = () => { hud.MenuOpen = true; hud.JustOpened = true; };
+            session.IsOnScreen = p => view.OnScreen(p);
 
             void StartMatch(MatchConfig cfg)
             {
@@ -142,12 +152,19 @@ namespace Vexillum.Desktop
                 view.ClampCamera();
             }
 
-            bool showFps = false;
             while (!Raylib.WindowShouldClose() && !quit)
             {
-                if (Raylib.IsKeyPressed(KeyboardKey.F3)) showFps = !showFps;
+                if (Settings.Pressed(KeyAction.ShowFps) && !OptionsMenu.Open) { Settings.ShowFps = !Settings.ShowFps; Settings.Save(); }
                 float dt = Raylib.GetFrameTime();
                 Ui.BeginFrame();
+                // Con le opzioni aperte, quello che sta sotto non riceve il mouse
+                var realMouse = Ui.Mouse;
+                bool realPressed = Ui.LeftPressed;
+                if (OptionsMenu.Open) { Ui.Mouse = new System.Numerics.Vector2(-9999, -9999); Ui.LeftPressed = false; }
+                bool inBattle = false;
+                if (state == State.Match && session.Match != null)
+                    foreach (var rg in session.Match.Regiments) if (rg.Alive > 0 && rg.Mode == RegimentMode.Combattimento) { inBattle = true; break; }
+                Audio.Update(inBattle);
                 Raylib.BeginDrawing();
                 if (state == State.Menu)
                 {
@@ -156,6 +173,7 @@ namespace Vexillum.Desktop
                     Ui.EndScaled();
                     if (r == MenuResult.Play || r == MenuResult.Spectate) StartMatch(menu.Config);
                     else if (r == MenuResult.Online) { online.Reset(); state = State.Online; }
+                    else if (r == MenuResult.Options) OptionsMenu.Open = true;
                     else if (r == MenuResult.Quit) quit = true;
                 }
                 else if (state == State.Online)
@@ -173,7 +191,7 @@ namespace Vexillum.Desktop
                 }
                 else
                 {
-                    if (!session.Blocked) controls.Update(session, view, dt);
+                    if (!session.Blocked && !OptionsMenu.Open) controls.Update(session, view, dt);
                     else view.ClampCamera();
                     demo?.Tick();
                     session.Update(dt);
@@ -182,12 +200,21 @@ namespace Vexillum.Desktop
                     var exit = hud.Draw(session, view, controls);
                     if (iconSheet) Icons.Sheet(200, 60);
                     Ui.EndScaled();
+                    if (hud.OptionsRequested) { hud.OptionsRequested = false; OptionsMenu.Open = true; }
                     if (exit == HudExit.ToMenu) EndMatch();
                     else if (exit == HudExit.Quit) quit = true;
                 }
-                if (showFps) Ui.Label(Raylib.GetFPS() + " fps", Raylib.GetScreenWidth() - 70, Raylib.GetScreenHeight() - 24, 13, Ui.Dim);
+                if (OptionsMenu.Open)
+                {
+                    Ui.Mouse = realMouse; Ui.LeftPressed = realPressed;
+                    Ui.BeginScaled();
+                    if (options.Draw()) OptionsMenu.Open = false;
+                    if (Ui.Tooltip != null && Settings.Tooltips) Ui.Label(Ui.Tooltip.Split('\n')[0], Ui.Mouse.X + 14, Ui.Mouse.Y + 16, 13, Ui.Dim);
+                    Ui.EndScaled();
+                }
+                if (Settings.ShowFps) Ui.Label(Raylib.GetFPS() + " fps", Raylib.GetScreenWidth() - 70, Raylib.GetScreenHeight() - 24, 13, Ui.Dim);
                 Raylib.EndDrawing();
-                if (Raylib.IsKeyPressed(KeyboardKey.F12))
+                if (Settings.Pressed(KeyAction.Screenshot))
                 {
                     string dir = Environment.GetEnvironmentVariable("VEXILLUM_SHOTS");
                     if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Vexillum");
@@ -214,6 +241,8 @@ namespace Vexillum.Desktop
                 }
             }
             session.CloseReplay();
+            if (!test) Settings.Save();
+            Audio.Close();
             Raylib.CloseWindow();
             return 0;
         }

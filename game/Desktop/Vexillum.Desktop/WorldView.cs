@@ -42,6 +42,8 @@ namespace Vexillum.Desktop
         byte[] _vertColors;         // buffer colori inviato alla GPU
         double _fogTime = -1;
         readonly HashSet<ushort> _visibleEnemies = new HashSet<ushort>();
+        readonly HashSet<ushort> _visibleWorkers = new HashSet<ushort>();
+        double _nextClash;
 
         // Posizioni dei soldati al passo precedente e corrente, ordinate per id (come nel simulatore) per interpolare
         uint[] _prevId = new uint[0], _curId = new uint[0];
@@ -335,6 +337,19 @@ namespace Vexillum.Desktop
             return r.Team == Session.PlayerTeam || !FogActive || _visibleEnemies.Contains(r.Id);
         }
 
+        public bool IsWorkerVisible(SimWorker w)
+        {
+            return w.Team == Session.PlayerTeam || !FogActive || _visibleWorkers.Contains(w.Id);
+        }
+
+        /// <summary>Il punto è nell'area visibile della finestra.</summary>
+        public bool OnScreen(Vec2 p)
+        {
+            if (_match == null) return false;
+            var s = ToScreen(p.X, p.Y);
+            return s.X >= 0 && s.Y >= 0 && s.X < Raylib.GetScreenWidth() && s.Y < Raylib.GetScreenHeight();
+        }
+
         public bool IsBuildingVisible(SimBuilding b)
         {
             return b.Team == Session.PlayerTeam || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
@@ -381,6 +396,7 @@ namespace Vexillum.Desktop
                 }
                 foreach (var r in match.Regiments) if (r.Team == Session.PlayerTeam && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
                 foreach (var b in match.Buildings) if (b.Team == Session.PlayerTeam && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
+                foreach (var w in match.Workers) if (w.Team == Session.PlayerTeam && !w.Dead) Reveal(w.Pos, GameRules.WorkerVision);
             }
             // Bordo sfumato: media 3×3 della visibilità
             for (int iy = 0; iy < _fogN; iy++)
@@ -406,6 +422,9 @@ namespace Vexillum.Desktop
                 if (r.Team == Session.PlayerTeam || r.Alive <= 0) continue;
                 if (!FogActive || match.IsVisibleTo(Session.PlayerTeam, r.Centroid, RegimentRadius(r))) _visibleEnemies.Add(r.Id);
             }
+            _visibleWorkers.Clear();
+            foreach (var w in match.Workers)
+                if (w.Team != Session.PlayerTeam && !w.Dead && (!FogActive || match.IsVisibleTo(Session.PlayerTeam, w.Pos, 2f))) _visibleWorkers.Add(w.Id);
         }
 
         /// <summary>Scurisce i vertici del rilievo dove la nebbia copre, e li ricarica sulla GPU.</summary>
@@ -490,6 +509,7 @@ namespace Vexillum.Desktop
             DrawDeposits(match);
             DrawBuildings(match, controls);
             DrawSoldiers(match, session.Alpha, controls);
+            DrawWorkers(match, session.Alpha, controls);
             DrawProjectiles(match);
             DrawBuildingGlow(match);
             DrawGroundMarks(match, controls);
@@ -499,7 +519,77 @@ namespace Vexillum.Desktop
 
             DrawBuildingBars(match, controls);
             DrawRegimentTags(match, controls);
+            DrawWorkerBars(match, controls);
             controls.DrawOverlay(this);
+            BattleSounds(match, session);
+        }
+
+        // ───── Lavoratori ─────
+
+        void DrawWorkers(SimMatch match, float alpha, Controls controls)
+        {
+            float time = (float)Raylib.GetTime();
+            foreach (var w in match.Workers)
+            {
+                if (w.Dead || !IsWorkerVisible(w)) continue;
+                float x = w.PrevPos.X + (w.Pos.X - w.PrevPos.X) * alpha, z = w.PrevPos.Y + (w.Pos.Y - w.PrevPos.Y) * alpha;
+                if (!InView(x, z, 4f)) continue;
+                float y = GroundY(x, z);
+                var m = Matrix4x4.CreateScale(1.7f);
+                if (w.State == WorkerState.Moving) y += MathF.Abs(MathF.Sin(time * 10f + w.Id)) * 0.25f;
+                else if (w.State == WorkerState.Building)
+                {
+                    // Martellate: il busto si piega avanti e indietro
+                    float swing = MathF.Max(0f, MathF.Sin(time * 7f + w.Id * 1.3f));
+                    m *= Matrix4x4.CreateRotationX(0.35f * swing);
+                }
+                m *= Matrix4x4.CreateRotationY(w.Heading) * Matrix4x4.CreateTranslation(x, y, z);
+                Models.Draw(Models.Worker(w.Team), m, Color.White);
+                if (controls.SelectedWorkers.Contains(w.Id)) GroundRing(x, z, 1.8f, 2.6f, Ui.Accent, 20);
+            }
+            // Linee verso il cantiere dei lavoratori selezionati
+            foreach (var id in controls.SelectedWorkers)
+            {
+                var w = match.FindWorker(id);
+                if (w == null || w.State != WorkerState.Moving) continue;
+                GroundLine(w.Pos, w.Dest, 0.5f, new Color(255, 230, 120, 120));
+            }
+        }
+
+        void DrawWorkerBars(SimMatch match, Controls controls)
+        {
+            foreach (var w in match.Workers)
+            {
+                if (w.Dead || !IsWorkerVisible(w)) continue;
+                bool sel = controls.SelectedWorkers.Contains(w.Id);
+                if (!sel && w.Hp >= GameRules.WorkerHp - 0.1f) continue;
+                var p = ToScreenUp(w.Pos.X, w.Pos.Y, 4.2f);
+                if (p.X < -40 || p.Y < -40 || p.X > Raylib.GetScreenWidth() + 40 || p.Y > Raylib.GetScreenHeight() + 40) continue;
+                float f = w.Hp / GameRules.WorkerHp;
+                Ui.Bar(new Rectangle(p.X - 10, p.Y, 20, 3), f, f > 0.5f ? new Color(110, 210, 110, 255) : new Color(230, 90, 70, 255));
+            }
+        }
+
+        /// <summary>Rumori di battaglia per gli scontri visibili: spade e frecce, più forti da vicino.</summary>
+        void BattleSounds(SimMatch match, Session session)
+        {
+            if (!Audio.Ready || session.Paused || match.Over) return;
+            double now = Raylib.GetTime();
+            if (now < _nextClash) return;
+            int fights = 0; Vec2 where = Vec2.Zero;
+            foreach (var r in match.Regiments)
+            {
+                if (r.Alive <= 0 || r.Mode != RegimentMode.Combattimento || !IsRegimentVisible(r)) continue;
+                if (!OnScreen(r.Centroid)) continue;
+                fights++; where = r.Centroid;
+            }
+            if (fights == 0) { _nextClash = now + 0.25; return; }
+            float near = Math.Clamp(PixelsPerMeter(where.X, where.Y) / 3f, 0.25f, 1f);
+            float pan = Math.Clamp(ToScreen(where).X / Math.Max(1, Raylib.GetScreenWidth()), 0f, 1f);
+            var rng = new Random((int)(now * 1000) & 0x7FFFFFFF);
+            Audio.Play(Sfx.Clash, near * (0.35f + 0.08f * Math.Min(6, fights)), 0.8f + (float)rng.NextDouble() * 0.5f, 1f - pan, 0.0);
+            if (match.ProjectileCount > 0 && rng.Next(3) == 0) Audio.Play(Sfx.Arrow, near * 0.5f, 0.8f + (float)rng.NextDouble() * 0.4f, 1f - pan, 0.0);
+            _nextClash = now + Math.Max(0.08, 0.45 / Math.Min(6, fights)) + rng.NextDouble() * 0.2;
         }
 
         // ───── Disegno a terra (anelli, rettangoli aderenti al rilievo) ─────
@@ -665,7 +755,7 @@ namespace Vexillum.Desktop
                 {
                     var place = Place(b.Pos.X, y, b.Pos.Y, yaw, s);
                     Models.Draw(mesh, place, tint);
-                    BuildingFx.DrawSolid(b.Kind, b.Team, place, s, b.Id, time, tint);
+                    if (Settings.BuildingEffects) BuildingFx.DrawSolid(b.Kind, b.Team, place, s, b.Id, time, tint);
                 }
                 else
                 {
@@ -682,6 +772,7 @@ namespace Vexillum.Desktop
         /// <summary>Fiamme, bagliori e fumo degli edifici: dopo tutto l'opaco, senza scrivere la profondità (le parti trasparenti non si tagliano a vicenda).</summary>
         void DrawBuildingGlow(SimMatch match)
         {
+            if (!Settings.BuildingEffects) return;
             float time = (float)Raylib.GetTime();
             Rlgl.DrawRenderBatchActive();
             Rlgl.DisableDepthMask();
@@ -757,6 +848,13 @@ namespace Vexillum.Desktop
                 }
                 if (r == null || r.Alive <= 0 || !IsRegimentVisible(r)) continue;
                 if (!InView(x, z, 6f)) continue;
+                // Dettaglio ridotto: da lontano si disegna solo una parte delle figure
+                if (Settings.UnitDetail < 2)
+                {
+                    float ppmD = PixelsPerMeter(x, z);
+                    if (Settings.UnitDetail == 1 && ppmD < 0.9f && (id & 1) == 1) continue;
+                    if (Settings.UnitDetail == 0 && ppmD < 1.6f && id % 3 != 0) continue;
+                }
                 float yaw;
                 float sp2 = mvx * mvx + mvz * mvz;
                 bool moving = sp2 > 0.0025f;
@@ -806,6 +904,14 @@ namespace Vexillum.Desktop
                     GroundRing(d.X, d.Y, 3.0f, 4.2f, Ui.Accent, 20);
                 }
             }
+            double age = Raylib.GetTime() - controls.OrderMarkTime;
+            if (age < 0.7)
+            {
+                float k = (float)(age / 0.7);
+                var col = controls.OrderMarkAttack ? new Color(255, 90, 70, (int)(230 * (1f - k))) : new Color(120, 255, 140, (int)(230 * (1f - k)));
+                float rr = 2f + 6f * k;
+                GroundRing(controls.OrderMark.X, controls.OrderMark.Y, rr, rr + 1.2f, col, 28, 0.9f);
+            }
             var td = match.Teams[Session.PlayerTeam];
             if (td.HasRally && Session.Human(match))
                 Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
@@ -842,7 +948,7 @@ namespace Vexillum.Desktop
                 bool selected = controls.Selected.Contains(r.Id);
                 string tag = ClassTag(r.Class);
                 string num = r.Alive.ToString();
-                bool compact = PixelsPerMeter(r.Centroid.X, r.Centroid.Y) < 0.7f && !selected;
+                bool compact = PixelsPerMeter(r.Centroid.X, r.Centroid.Y) < (Settings.RegimentTags == 1 ? 1.6f : 0.7f) && !selected;
                 if (compact)
                 {
                     Raylib.DrawPoly(c, 4, 6f, 45f, new Color((byte)0, (byte)0, (byte)0, (byte)200));

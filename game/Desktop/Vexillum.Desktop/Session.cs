@@ -36,7 +36,8 @@ namespace Vexillum.Desktop
         public static int PlayerTeam = 0;
         public static bool Human(SimMatch m) { return PlayerTeam == 0 ? m.Settings.HumanA : m.Settings.HumanB; }
         public static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f, 8f };
-        public static readonly Color[] TeamColors = { new Color(64, 122, 224, 255), new Color(217, 71, 59, 255) };
+        /// <summary>Colori delle squadre: fissati all'avvio dalle impostazioni (opzione per daltonici).</summary>
+        public static Color[] TeamColors = { new Color(64, 122, 224, 255), new Color(217, 71, 59, 255) };
 
         public MatchConfig Config { get; private set; }
         public SimMatch Match { get; private set; }
@@ -53,6 +54,28 @@ namespace Vexillum.Desktop
         public struct LogEntry { public float Time; public string Text; public Color Color; }
         public readonly List<Notice> Notices = new List<Notice>();
         public struct Notice { public string Text; public double Until; public bool Info; }
+
+        /// <summary>Avvisi di attacco: dove e quando (tempo reale). Servono a minimappa, suono e tasto «vai all'ultimo attacco».</summary>
+        public readonly List<Alert> Alerts = new List<Alert>();
+        public struct Alert { public Vec2 Pos; public double At; }
+        readonly Dictionary<ushort, float> _bHp = new Dictionary<ushort, float>();
+        readonly Dictionary<ushort, int> _rAlive = new Dictionary<ushort, int>();
+        readonly Dictionary<ushort, float> _wHp = new Dictionary<ushort, float>();
+        readonly Dictionary<ushort, Vec2> _wPos = new Dictionary<ushort, Vec2>();
+        double _lastAlertSound = -100;
+        /// <summary>Vero se il punto è già sullo schermo: lì l'attacco si vede, niente suono d'allarme.</summary>
+        public Func<Vec2, bool> IsOnScreen;
+        int _workersLostSeen;
+        /// <summary>Ultimo avviso ancora recente (30 s), se c'è.</summary>
+        public Alert? LastAlert
+        {
+            get
+            {
+                if (Alerts.Count == 0) return null;
+                var a = Alerts[Alerts.Count - 1];
+                return Raylib.GetTime() - a.At < 30.0 ? a : (Alert?)null;
+            }
+        }
 
         /// <summary>Non nullo nelle partite online.</summary>
         public Lockstep Lock { get; private set; }
@@ -98,8 +121,10 @@ namespace Vexillum.Desktop
             Log.Clear();
             Notices.Clear();
             Paused = false;
-            Speed = 1f;
+            Speed = net != null ? 1f : Speeds[Math.Clamp(Settings.DefaultSpeedIndex, 0, Speeds.Length - 1)];
+            Alerts.Clear(); _bHp.Clear(); _rAlive.Clear(); _wHp.Clear(); _wPos.Clear(); _workersLostSeen = 0;
             Version++;
+            if (Settings.AutoGroup && Human(Match) && !settings.BattleMode) Issue(GameCommand.AutoGroup(PlayerTeam, true));
             if (net != null) AddLog("Partita online su " + Match.Map.Name + ": " + Match.Teams[0].Civ.Name + " contro " + Match.Teams[1].Civ.Name + ". Sei la squadra " + (PlayerTeam == 0 ? "blu" : "rossa") + ".", Color.White);
             else AddLog("Partita su " + Match.Map.Name + ": " + Match.Teams[0].Civ.Name + " contro " + Match.Teams[1].Civ.Name + " (IA " + config.EnemyLevel + ")", Color.White);
             if (config.RecordReplay) OpenReplay(settings);
@@ -124,6 +149,7 @@ namespace Vexillum.Desktop
 
         public void Notify(string text, bool info = false)
         {
+            if (!info) Audio.Play(Sfx.Error, 0.8f, 1f, 0.5f, 0.3);
             Notices.Add(new Notice { Text = text, Until = Raylib.GetTime() + 3.5, Info = info });
             if (Notices.Count > 4) Notices.RemoveAt(0);
         }
@@ -142,11 +168,12 @@ namespace Vexillum.Desktop
                     _endLogged = true;
                     string who = match.Winner < 0 ? "Pareggio" : match.Winner == PlayerTeam ? "Vittoria" : "Sconfitta";
                     AddLog(who + ": " + match.EndReason, match.Winner == PlayerTeam ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
+                    if (Human(match)) Audio.Play(match.Winner == PlayerTeam ? Sfx.Victory : Sfx.Defeat);
                     CloseReplay();
                 }
                 return;
             }
-            if (Paused || Blocked) { Alpha = 1f; return; }
+            if (Paused || Blocked || (Settings.PauseWhenUnfocused && !Raylib.IsWindowFocused())) { Alpha = 1f; return; }
 
             float dt = match.Settings.Dt;
             _accumulator += Math.Min(frameSeconds, 0.25f) * Speed;
@@ -168,6 +195,70 @@ namespace Vexillum.Desktop
             }
             if (_accumulator > dt * maxSteps) _accumulator = dt * maxSteps;
             Alpha = Math.Clamp(_accumulator / dt, 0f, 1f);
+            if (steps > 0) DetectAttacks();
+        }
+
+        /// <summary>
+        /// Confronta lo stato con quello del fotogramma precedente: edifici che perdono punti vita, reggimenti che perdono soldati,
+        /// lavoratori feriti o uccisi. Ogni zona colpita dà un avviso (al massimo uno ogni 20 s per zona); il suono al massimo ogni 8 s.
+        /// </summary>
+        void DetectAttacks()
+        {
+            var m = Match;
+            if (m == null || !Human(m)) return;
+            int team = PlayerTeam;
+            var hits = new List<Vec2>();
+            foreach (var b in m.Buildings)
+            {
+                if (b.Team != team) continue;
+                if (b.Destroyed) { if (_bHp.Remove(b.Id) && !b.Demolished) hits.Add(b.Pos); continue; }
+                if (_bHp.TryGetValue(b.Id, out float hp) && b.Hp < hp - 0.5f) hits.Add(b.Pos);
+                _bHp[b.Id] = b.Hp;
+            }
+            foreach (var r in m.Regiments)
+            {
+                if (r.Team != team) continue;
+                if (_rAlive.TryGetValue(r.Id, out int alive) && r.Alive < alive && r.Mode == RegimentMode.Combattimento) hits.Add(r.Centroid);
+                _rAlive[r.Id] = r.Alive;
+            }
+            var seen = new HashSet<ushort>();
+            foreach (var w in m.Workers)
+            {
+                if (w.Team != team) continue;
+                seen.Add(w.Id);
+                if (_wHp.TryGetValue(w.Id, out float hp) && w.Hp < hp - 0.1f) hits.Add(w.Pos);
+                _wHp[w.Id] = w.Hp; _wPos[w.Id] = w.Pos;
+            }
+            var lost = m.Teams[team].WorkersLost;
+            if (lost > _workersLostSeen)
+            {
+                foreach (var kv in _wPos) if (!seen.Contains(kv.Key)) hits.Add(kv.Value);
+                AddLog((lost - _workersLostSeen == 1 ? "Un lavoratore è stato ucciso." : (lost - _workersLostSeen) + " lavoratori uccisi."), new Color(255, 140, 115, 255));
+                _workersLostSeen = lost;
+            }
+            foreach (var id in new List<ushort>(_wHp.Keys)) if (!seen.Contains(id)) { _wHp.Remove(id); _wPos.Remove(id); }
+            if (hits.Count == 0 || !Settings.AttackAlerts) return;
+            double now = Raylib.GetTime();
+            foreach (var p in hits)
+            {
+                bool known = false;
+                for (int i = Alerts.Count - 1; i >= 0; i--)
+                {
+                    if (now - Alerts[i].At > 20.0) break;
+                    if (Vec2.Distance(Alerts[i].Pos, p) < 140f) { known = true; break; }
+                }
+                if (known) continue;
+                if (IsOnScreen != null && IsOnScreen(p)) continue;
+                Alerts.Add(new Alert { Pos = p, At = now });
+                if (Alerts.Count > 30) Alerts.RemoveAt(0);
+                if (now - _lastAlertSound > 8.0)
+                {
+                    _lastAlertSound = now;
+                    Audio.Play(Sfx.Alert, 1f, 1f, 0.5f, 0.5);
+                    Notices.Add(new Notice { Text = "Sei sotto attacco! " + Settings.KeyName(Settings.Key(KeyAction.JumpToAlert)) + ": vai sul posto", Until = now + 4.0, Info = false });
+                    if (Notices.Count > 4) Notices.RemoveAt(0);
+                }
+            }
         }
 
         /// <summary>Partita online: si avanza solo quando sono arrivati i comandi dell'altro giocatore (velocità fissa, nessuna pausa).</summary>
@@ -184,6 +275,7 @@ namespace Vexillum.Desktop
                     _endLogged = true;
                     string who = match.Winner < 0 ? "Pareggio" : match.Winner == PlayerTeam ? "Vittoria" : "Sconfitta";
                     AddLog(who + ": " + match.EndReason, match.Winner == PlayerTeam ? new Color(255, 230, 100, 255) : new Color(255, 130, 100, 255));
+                    Audio.Play(match.Winner == PlayerTeam ? Sfx.Victory : Sfx.Defeat);
                     CloseReplay();
                 }
                 return;
@@ -221,6 +313,7 @@ namespace Vexillum.Desktop
             }
             if (_accumulator > dt * 6) _accumulator = dt * 6;
             Alpha = Waiting ? 1f : Math.Clamp(_accumulator / dt, 0f, 1f);
+            if (steps > 0) DetectAttacks();
         }
 
         void ApplyPending()
@@ -243,21 +336,21 @@ namespace Vexillum.Desktop
                 switch (e.Kind)
                 {
                     case ReplayEventKind.BuildingCompleted:
-                        if (p[2] == PlayerTeam) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " completato.", new Color(190, 230, 190, 255));
+                        if (p[2] == PlayerTeam) { AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " completato.", new Color(190, 230, 190, 255)); Audio.Play(Sfx.Complete, 0.8f); }
                         break;
                     case ReplayEventKind.BuildingDestroyed:
                         if (p[2] == PlayerTeam && p[4] != PlayerTeam) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " distrutto dal nemico!", new Color(255, 140, 115, 255));
                         else if (p[2] != PlayerTeam) AddLog(Cap(GameRules.BuildingName((BuildingKind)p[3])) + " nemico distrutto.", new Color(255, 230, 128, 255));
                         break;
                     case ReplayEventKind.RegimentRaised:
-                        if (p[2] == PlayerTeam) AddLog("Nuovo reggimento: " + Match.Teams[PlayerTeam].Civ.UnitName((UnitClass)p[3]) + ".", new Color(190, 215, 255, 255));
+                        if (p[2] == PlayerTeam) { AddLog("Nuovo reggimento: " + Match.Teams[PlayerTeam].Civ.UnitName((UnitClass)p[3]) + ".", new Color(190, 215, 255, 255)); Audio.Play(Sfx.Regiment, 0.7f, 1f, 0.5f, 1.0); }
                         break;
                     case ReplayEventKind.RegimentDestroyed:
                         if (p[2] == PlayerTeam) AddLog("Un reggimento è stato annientato.", new Color(255, 140, 115, 255));
                         else AddLog("Reggimento nemico annientato.", new Color(255, 230, 128, 255));
                         break;
                     case ReplayEventKind.TierReached:
-                        if (p[0] == PlayerTeam) AddLog("Municipio evoluto: " + GameRules.TierName(p[1]) + ".", new Color(255, 230, 128, 255));
+                        if (p[0] == PlayerTeam) { AddLog("Municipio evoluto: " + GameRules.TierName(p[1]) + ".", new Color(255, 230, 128, 255)); Audio.Play(Sfx.Victory, 0.6f); }
                         else AddLog("Il nemico ha raggiunto " + GameRules.TierName(p[1]) + ".", new Color(255, 190, 128, 255));
                         break;
                     case ReplayEventKind.ExtractorUpgraded:
@@ -277,7 +370,8 @@ namespace Vexillum.Desktop
         {
             switch (c.Type)
             {
-                case CommandType.Build: return "Impossibile costruire qui (terreno, distanza, risorse, tier o truppe vicine).";
+                case CommandType.Build: return "Impossibile costruire qui (terreno, distanza, risorse, tier o nessun lavoratore).";
+                case CommandType.TrainWorker: return "Lavoratore non addestrabile (cibo o limite di " + GameRules.MaxWorkers + ").";
                 case CommandType.Train: return "Addestramento non possibile (risorse o tier).";
                 case CommandType.UpgradeTier: return "Evoluzione del Municipio non possibile.";
                 case CommandType.Research:

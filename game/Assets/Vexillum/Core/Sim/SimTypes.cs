@@ -100,6 +100,31 @@ namespace Vexillum.Core.Sim
         public bool HasRally;
         public Vec2 Rally;
         public readonly List<SimRecruit> Queue = new List<SimRecruit>();
+        /// <summary>Lavoratori in coda al Municipio, secondi rimasti per quello in addestramento, lavoratori persi.</summary>
+        public int WorkerQueue;
+        public float WorkerLeft;
+        public int WorkersLost;
+    }
+
+    public enum WorkerState : byte { Idle = 0, Moving = 1, Building = 2 }
+
+    /// <summary>Lavoratore: costruisce e ripara gli edifici della sua squadra. Non combatte.</summary>
+    public sealed class SimWorker
+    {
+        public ushort Id;
+        public int Team;
+        public Vec2 Pos, PrevPos;
+        public float Hp;
+        public WorkerState State;
+        /// <summary>Edificio a cui lavorare (0 = nessuno).</summary>
+        public ushort Site;
+        /// <summary>Destinazione finale e percorso (punti da raggiungere in ordine).</summary>
+        public Vec2 Dest;
+        public readonly List<Vec2> Path = new List<Vec2>();
+        public int PathIndex;
+        /// <summary>Direzione dello sguardo (radianti, per la grafica).</summary>
+        public float Heading;
+        public bool Dead;
     }
 
     public sealed class SimBuilding

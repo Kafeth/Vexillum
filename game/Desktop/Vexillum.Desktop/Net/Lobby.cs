@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Net;
@@ -37,6 +38,8 @@ namespace Vexillum.Desktop.Net
     {
         public readonly HostListener Listener = new HostListener();
         public readonly Cloudflared Tunnel = new Cloudflared();
+        /// <summary>Connessione diretta: porta aperta sul router via UPnP e indirizzo pubblico.</summary>
+        public DirectHost Direct;
         readonly string _map, _civ; readonly bool _battle; readonly int _seed;
         public string Error = "";
         public string GuestInfo = "";
@@ -48,7 +51,30 @@ namespace Vexillum.Desktop.Net
         {
             if (!Listener.Start(7777)) { Error = "Impossibile aprire la porta: " + Listener.Error; return false; }
             if (useTunnel) Tunnel.Start(Listener.Port);
+            Direct = new DirectHost(Listener.Port);
             return true;
+        }
+
+        /// <summary>Tutti gli indirizzi IPv4 di questo computer (rete locale e reti VPN come Radmin, ZeroTier, Tailscale).</summary>
+        public static List<string> LocalAddresses()
+        {
+            var list = new List<string>();
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !ua.Address.ToString().StartsWith("169.254."))
+                        {
+                            string name = ni.Name.ToLowerInvariant() + " " + ni.Description.ToLowerInvariant();
+                            string tag = name.Contains("radmin") ? " (Radmin VPN)" : name.Contains("zerotier") ? " (ZeroTier)" : name.Contains("tailscale") ? " (Tailscale)" : name.Contains("hamachi") ? " (Hamachi)" : "";
+                            list.Add(ua.Address + tag);
+                        }
+                }
+            }
+            catch (Exception) { }
+            return list;
         }
 
         public static string LanAddress(int port)
@@ -97,7 +123,7 @@ namespace Vexillum.Desktop.Net
                             p.Send(ms.ToArray());
                         }
                         Listener.StopListening();
-                        setup.Keep = new IDisposable[] { Tunnel, Listener };
+                        setup.Keep = new IDisposable[] { Tunnel, Listener, Direct };
                         _closed = true;
                         return setup;
                     }
@@ -121,6 +147,7 @@ namespace Vexillum.Desktop.Net
             if (_closed) return; // passato alla partita
             Listener.Peer?.Dispose();
             Tunnel.Dispose();
+            Direct?.Dispose();
             Listener.Dispose();
         }
     }

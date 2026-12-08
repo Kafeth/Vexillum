@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+
+namespace Vexillum.Core.Sim
+{
+    /// <summary>
+    /// Lavoratori: si addestrano al Municipio, camminano fino al cantiere e lo costruiscono. Senza lavoratori un cantiere non avanza.
+    /// Un lavoratore libero cerca da solo il cantiere proprio più vicino (entro <see cref="GameRules.WorkerAutoSeek"/>; l'IA ovunque)
+    /// e ripara gli edifici danneggiati a cui viene mandato. I reggimenti nemici vicini lo feriscono.
+    /// </summary>
+    public sealed partial class SimMatch
+    {
+        public readonly List<SimWorker> Workers = new List<SimWorker>();
+        ushort _nextWorkerId = 1;
+
+        SimWorker AddWorker(int team, Vec2 pos)
+        {
+            var w = new SimWorker { Id = _nextWorkerId++, Team = team, Pos = pos, PrevPos = pos, Hp = GameRules.WorkerHp, Dest = pos, State = WorkerState.Idle };
+            Workers.Add(w);
+            return w;
+        }
+
+        public SimWorker FindWorker(ushort id)
+        {
+            foreach (var w in Workers) if (w.Id == id && !w.Dead) return w;
+            return null;
+        }
+
+        public int WorkerCount(int team)
+        {
+            int n = 0;
+            foreach (var w in Workers) if (w.Team == team && !w.Dead) n++;
+            return n;
+        }
+
+        public int IdleWorkerCount(int team)
+        {
+            int n = 0;
+            foreach (var w in Workers) if (w.Team == team && !w.Dead && w.State == WorkerState.Idle) n++;
+            return n;
+        }
+
+        /// <summary>Lavoratori che in questo momento lavorano all'edificio.</summary>
+        public int WorkersAt(SimBuilding b)
+        {
+            int n = 0;
+            foreach (var w in Workers) if (!w.Dead && w.Site == b.Id && w.State == WorkerState.Building) n++;
+            return n;
+        }
+
+        /// <summary>Lavoratori assegnati all'edificio (anche in cammino).</summary>
+        public int WorkersAssigned(SimBuilding b)
+        {
+            int n = 0;
+            foreach (var w in Workers) if (!w.Dead && w.Site == b.Id) n++;
+            return n;
+        }
+
+        /// <summary>Posizioni iniziali dei lavoratori: davanti al Municipio, verso il nemico.</summary>
+        void PlaceStartWorkers(int t, Vec2 toEnemy)
+        {
+            var right = SideOf(t, toEnemy);
+            var basePos = Teams[t].CapitalPos + toEnemy * (GameRules.MunicipioRadius + 8f);
+            for (int k = 0; k < GameRules.StartWorkers; k++)
+                AddWorker(t, basePos + right * ((k - (GameRules.StartWorkers - 1) * 0.5f) * 4f));
+        }
+
+        /// <summary>Mette in coda (count &gt; 0) o toglie dalla coda (count &lt; 0, con rimborso) lavoratori al Municipio.</summary>
+        public bool TryTrainWorkers(int team, int count)
+        {
+            var td = Teams[team];
+            if (td.Municipio == null || td.Municipio.Destroyed || count == 0) return false;
+            if (count < 0)
+            {
+                int n = Math.Min(-count, td.WorkerQueue);
+                if (n <= 0) return false;
+                td.WorkerQueue -= n;
+                td.Food += n * GameRules.WorkerCostFood;
+                if (td.WorkerQueue == 0) td.WorkerLeft = 0f;
+                return true;
+            }
+            int room = GameRules.MaxWorkers - WorkerCount(team) - td.WorkerQueue;
+            room = Math.Min(room, GameRules.MaxWorkerQueue - td.WorkerQueue);
+            int add = Math.Min(count, Math.Min(room, (int)Math.Floor(td.Food / GameRules.WorkerCostFood + 1e-4f)));
+            if (add <= 0) return false;
+            td.Food -= add * GameRules.WorkerCostFood;
+            if (td.WorkerQueue == 0) td.WorkerLeft = GameRules.WorkerTrainTime;
+            td.WorkerQueue += add;
+            return true;
+        }
+
+        IEnumerable<SimWorker> CommandWorkers(GameCommand c)
+        {
+            foreach (var id in c.Regiments)
+            {
+                var w = FindWorker(id);
+                if (w != null && w.Team == c.Team) yield return w;
+            }
+        }
+
+        void SendWorker(SimWorker w, Vec2 to, ushort site)
+        {
+            w.Site = site;
+            w.Dest = to;
+            w.Path.Clear();
+            w.Path.AddRange(NavFor[w.Team].FindPath(w.Pos, to));
+            w.PathIndex = 0;
+            w.State = WorkerState.Moving;
+        }
+
+        /// <summary>Punto di lavoro: sul bordo dell'edificio dalla parte del lavoratore.</summary>
+        static Vec2 WorkSpot(SimWorker w, SimBuilding b)
+        {
+            var dir = Vec2.NormalizeSafe(w.Pos - b.Pos, new Vec2(1f, 0f));
+            return b.Pos + dir * (b.Radius + 1.5f);
+        }
+
+        bool NeedsWork(SimBuilding b)
+        {
+            return !b.Destroyed && !b.Demolished && (!b.Complete || b.Hp < b.MaxHp - 0.5f);
+        }
+
+        /// <summary>Manda i lavoratori a un edificio proprio da costruire o riparare.</summary>
+        public bool AssignWorkers(int team, IEnumerable<SimWorker> workers, SimBuilding b)
+        {
+            if (b == null || b.Team != team || !NeedsWork(b)) return false;
+            bool any = false;
+            foreach (var w in workers) { SendWorker(w, WorkSpot(w, b), b.Id); any = true; }
+            return any;
+        }
+
+        /// <summary>Il lavoratore libero più vicino; se non ce ne sono, il più vicino che non stia già lavorando a <paramref name="exclude"/>.</summary>
+        SimWorker NearestWorker(int team, Vec2 p, bool idleOnly)
+        {
+            SimWorker best = null; float bd = float.MaxValue;
+            foreach (var w in Workers)
+            {
+                if (w.Dead || w.Team != team || (idleOnly && w.State != WorkerState.Idle)) continue;
+                float d = Vec2.DistanceSq(w.Pos, p);
+                if (d < bd) { bd = d; best = w; }
+            }
+            return best;
+        }
+
+        /// <summary>Comando Costruisci: piazza il cantiere e ci manda i lavoratori indicati, oppure il più vicino libero (o, se nessuno è libero, il più vicino).</summary>
+        bool ApplyBuild(GameCommand c)
+        {
+            if (WorkerCount(c.Team) == 0) return false;
+            var b = TryPlace(c.Team, (BuildingKind)c.Arg, c.Pos);
+            if (b == null) return false;
+            var list = new List<SimWorker>(CommandWorkers(c));
+            if (list.Count == 0)
+            {
+                var w = NearestWorker(c.Team, b.Pos, true) ?? NearestWorker(c.Team, b.Pos, false);
+                if (w != null) list.Add(w);
+            }
+            AssignWorkers(c.Team, list, b);
+            return true;
+        }
+
+        bool ApplyWorkerMove(GameCommand c)
+        {
+            bool any = false;
+            int i = 0;
+            var list = new List<SimWorker>(CommandWorkers(c));
+            foreach (var w in list)
+            {
+                // Piccola griglia attorno al punto, per non ammucchiarli
+                int cols = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(list.Count)));
+                var off = new Vec2((i % cols - (cols - 1) * 0.5f) * 3f, (i / cols - (cols - 1) * 0.5f) * 3f);
+                SendWorker(w, c.Pos + off, 0);
+                i++; any = true;
+            }
+            return any;
+        }
+
+        bool ApplyWorkerBuild(GameCommand c)
+        {
+            var b = Buildings.Find(x => x.Id == c.Building && x.Team == c.Team);
+            return AssignWorkers(c.Team, CommandWorkers(c), b);
+        }
+
+        bool ApplyWorkerStop(GameCommand c)
+        {
+            bool any = false;
+            foreach (var w in CommandWorkers(c)) { w.State = WorkerState.Idle; w.Site = 0; w.Path.Clear(); any = true; }
+            return any;
+        }
+
+        // ───────────────────────── Aggiornamento (ogni passo) ─────────────────────────
+
+        void WorkerUpdate(float dt)
+        {
+            // Addestramento al Municipio
+            for (int t = 0; t < 2; t++)
+            {
+                var td = Teams[t];
+                if (td.WorkerQueue <= 0) continue;
+                var m = td.Municipio;
+                if (m == null || m.Destroyed) { td.WorkerQueue = 0; continue; }
+                td.WorkerLeft -= dt;
+                if (td.WorkerLeft > 0f) continue;
+                td.WorkerQueue--;
+                td.WorkerLeft = td.WorkerQueue > 0 ? GameRules.WorkerTrainTime : 0f;
+                var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                int k = _nextWorkerId % 7;
+                var right = SideOf(t, toEnemy);
+                var w = AddWorker(t, m.Pos + toEnemy * (m.Radius + 5f) + right * ((k - 3) * 3f));
+                if (td.HasRally) SendWorker(w, td.Rally, 0);
+            }
+
+            float speed = GameRules.WorkerSpeed * dt;
+            foreach (var w in Workers)
+            {
+                if (w.Dead) continue;
+                w.PrevPos = w.Pos;
+                SimBuilding site = w.Site != 0 ? FindBuildingById(w.Site) : null;
+                if (w.Site != 0 && (site == null || !NeedsWork(site)))
+                {
+                    // Lavoro finito o edificio perso: si cerca il prossimo cantiere vicino
+                    w.Site = 0;
+                    w.State = WorkerState.Idle;
+                    w.Path.Clear();
+                    site = null;
+                }
+                if (w.State == WorkerState.Idle && (StepCount + w.Id) % 10 == 0)
+                {
+                    var next = NearestSite(w);
+                    if (next != null) { SendWorker(w, WorkSpot(w, next), next.Id); site = next; }
+                }
+                if (w.State == WorkerState.Moving)
+                {
+                    if (site != null && Vec2.Distance(w.Pos, site.Pos) <= site.Radius + GameRules.WorkerReach) { w.State = WorkerState.Building; w.Path.Clear(); }
+                    else if (w.PathIndex >= w.Path.Count)
+                    {
+                        w.State = site != null ? WorkerState.Building : WorkerState.Idle;
+                        if (site != null && Vec2.Distance(w.Pos, site.Pos) > site.Radius + GameRules.WorkerReach + 6f) { w.State = WorkerState.Idle; w.Site = 0; }
+                    }
+                    else
+                    {
+                        var target = w.Path[w.PathIndex];
+                        var d = target - w.Pos;
+                        float len = d.Length;
+                        float slow = 1f - Math.Min(0.4f, Math.Abs(GradeAlong(w.Pos, d, len)) * 0.8f);
+                        float step = speed * slow;
+                        if (len <= step) { w.Pos = target; w.PathIndex++; }
+                        else w.Pos = w.Pos + d * (step / len);
+                        if (len > 1e-3f) w.Heading = (float)Math.Atan2(d.X, d.Y);
+                    }
+                }
+                else if (w.State == WorkerState.Building && site != null)
+                {
+                    var d = site.Pos - w.Pos;
+                    if (d.LengthSq > 1e-4f) w.Heading = (float)Math.Atan2(d.X, d.Y);
+                }
+            }
+
+            // Pericolo: i reggimenti nemici vicini feriscono i lavoratori (ogni 0,5 s)
+            if (StepCount % 5 == 0)
+            {
+                foreach (var w in Workers)
+                {
+                    if (w.Dead) continue;
+                    int near = 0;
+                    foreach (var r in Regiments)
+                    {
+                        if (r.Team == w.Team || r.Alive <= 0 || r.Forming) continue;
+                        float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
+                        if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near++;
+                    }
+                    foreach (var b in Buildings)
+                    {
+                        if (b.Team == w.Team || b.Destroyed || !b.Complete) continue;
+                        if (b.Kind != BuildingKind.Torre && b.Kind != BuildingKind.Castello) continue;
+                        float range = b.Kind == BuildingKind.Castello ? 70f : 55f;
+                        if (Vec2.DistanceSq(b.Pos, w.Pos) <= range * range) near++;
+                    }
+                    if (near == 0) continue;
+                    w.Hp -= GameRules.WorkerDamagePerSecond * 0.5f * near;
+                    if (w.Hp <= 0f) { w.Dead = true; Teams[w.Team].WorkersLost++; }
+                }
+                Workers.RemoveAll(x => x.Dead);
+            }
+        }
+
+        float GradeAlong(Vec2 p, Vec2 d, float len)
+        {
+            if (len < 0.5f) return 0f;
+            var q = p + d * (Math.Min(2f, len) / len);
+            return (Map.HeightAt(q.X, q.Y) - Map.HeightAt(p.X, p.Y)) / Math.Min(2f, len);
+        }
+
+        SimBuilding FindBuildingById(ushort id)
+        {
+            foreach (var b in Buildings) if (b.Id == id) return b;
+            return null;
+        }
+
+        /// <summary>Cantiere proprio non finito più vicino al lavoratore (entro il raggio di ricerca; l'IA cerca ovunque).</summary>
+        SimBuilding NearestSite(SimWorker w)
+        {
+            bool ai = Settings.AiControls(w.Team) && !Settings.NoAi;
+            float max = ai ? float.MaxValue : GameRules.WorkerAutoSeek * GameRules.WorkerAutoSeek;
+            SimBuilding best = null; float bd = max;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != w.Team || b.Destroyed || b.Demolished || b.Complete) continue;
+                float d = Vec2.DistanceSq(b.Pos, w.Pos);
+                // L'IA distribuisce i lavoratori: penalità per i cantieri già serviti
+                if (ai) d *= 1f + WorkersAssigned(b) * 1.5f;
+                if (d < bd) { bd = d; best = b; }
+            }
+            return best;
+        }
+
+        /// <summary>Velocità di costruzione (moltiplicatore del tempo) con n lavoratori al cantiere.</summary>
+        public static float BuildRate(int n) { return n <= 0 ? 0f : 1f + GameRules.WorkerExtraRate * (n - 1); }
+
+        // ───────────────────────── IA ─────────────────────────
+
+        /// <summary>L'IA tiene un numero di lavoratori che cresce col tier.</summary>
+        void AIWorkers(int t, SimTeam td)
+        {
+            int want = Math.Min(12, 3 + 2 * td.Tier);
+            int have = WorkerCount(t) + td.WorkerQueue;
+            if (have < want && td.Food >= GameRules.WorkerCostFood + td.ReserveFood) TryTrainWorkers(t, 1);
+        }
+    }
+}

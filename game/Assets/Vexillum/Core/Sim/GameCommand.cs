@@ -10,6 +10,7 @@ namespace Vexillum.Core.Sim
         Recruit = 7, Build = 8, UpgradeTier = 9, UpgradeExtractor = 10, Research = 11, AutoProduce = 12,
         Train = 13, Group = 14, AutoGroup = 15, ResearchTech = 16, Merge = 17, Trade = 18,
         CancelTrain = 19, Demolish = 20, Rally = 21, Line = 22, Formation = 23,
+        TrainWorker = 24, WorkerMove = 25, WorkerBuild = 26, WorkerStop = 27,
     }
 
     /// <summary>
@@ -36,7 +37,15 @@ namespace Vexillum.Core.Sim
         public static GameCommand Stop(int team, ushort[] regs) { return new GameCommand { Type = CommandType.Stop, Team = team, Regiments = regs }; }
         public static GameCommand Hold(int team, ushort[] regs) { return new GameCommand { Type = CommandType.Hold, Team = team, Regiments = regs }; }
         public static GameCommand Recruit(int team, UnitClass c) { return new GameCommand { Type = CommandType.Recruit, Team = team, Arg = (int)c }; }
-        public static GameCommand Build(int team, BuildingKind k, Vec2 at) { return new GameCommand { Type = CommandType.Build, Team = team, Arg = (int)k, Pos = at }; }
+        /// <summary>Piazza un cantiere; <paramref name="workers"/> sono i lavoratori che ci vanno (vuoto = il più vicino libero).</summary>
+        public static GameCommand Build(int team, BuildingKind k, Vec2 at, ushort[] workers = null) { return new GameCommand { Type = CommandType.Build, Team = team, Arg = (int)k, Pos = at, Regiments = workers ?? Array.Empty<ushort>() }; }
+        /// <summary>Lavoratori al Municipio: count &gt; 0 li mette in coda, count &lt; 0 li toglie (rimborsati).</summary>
+        public static GameCommand TrainWorker(int team, int count) { return new GameCommand { Type = CommandType.TrainWorker, Team = team, Count = count }; }
+        /// <summary>Muove i lavoratori (gli id stanno in <see cref="Regiments"/>).</summary>
+        public static GameCommand WorkerMove(int team, ushort[] workers, Vec2 to) { return new GameCommand { Type = CommandType.WorkerMove, Team = team, Regiments = workers, Pos = to }; }
+        /// <summary>Manda i lavoratori a costruire o riparare un edificio proprio.</summary>
+        public static GameCommand WorkerBuild(int team, ushort[] workers, ushort building) { return new GameCommand { Type = CommandType.WorkerBuild, Team = team, Regiments = workers, Building = building }; }
+        public static GameCommand WorkerStop(int team, ushort[] workers) { return new GameCommand { Type = CommandType.WorkerStop, Team = team, Regiments = workers }; }
         public static GameCommand UpgradeTier(int team) { return new GameCommand { Type = CommandType.UpgradeTier, Team = team }; }
         public static GameCommand UpgradeExtractor(int team, ushort building) { return new GameCommand { Type = CommandType.UpgradeExtractor, Team = team, Arg = building }; }
         public static GameCommand Research(int team, int line) { return new GameCommand { Type = CommandType.Research, Team = team, Arg = line }; }
@@ -102,7 +111,11 @@ namespace Vexillum.Core.Sim
             switch (c.Type)
             {
                 case CommandType.Recruit: return TryRecruit(c.Team, (UnitClass)c.Arg);
-                case CommandType.Build: return TryPlace(c.Team, (BuildingKind)c.Arg, c.Pos) != null;
+                case CommandType.Build: return ApplyBuild(c);
+                case CommandType.TrainWorker: return TryTrainWorkers(c.Team, c.Count);
+                case CommandType.WorkerMove: return ApplyWorkerMove(c);
+                case CommandType.WorkerBuild: return ApplyWorkerBuild(c);
+                case CommandType.WorkerStop: return ApplyWorkerStop(c);
                 case CommandType.UpgradeTier: return TryUpgradeTier(c.Team);
                 case CommandType.Research: return TryResearch(c.Team, c.Arg);
                 case CommandType.ResearchTech: return TryResearchTech(c.Team, c.Arg);

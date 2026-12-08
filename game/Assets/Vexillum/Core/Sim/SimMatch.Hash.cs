@@ -24,6 +24,9 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings) { Mix(b.Id); MixF(b.Hp); MixF(b.Pos.X); MixF(b.Pos.Y); }
             Mix(Regiments.Count);
             foreach (var r in Regiments) { Mix(r.Id); Mix(r.Alive); MixF(r.Centroid.X); MixF(r.Centroid.Y); }
+            Mix(Workers.Count);
+            foreach (var w in Workers) { Mix(w.Id); Mix((int)w.State); Mix(w.Site); MixF(w.Pos.X); MixF(w.Pos.Y); MixF(w.Hp); }
+            for (int t = 0; t < 2; t++) { Mix(Teams[t].WorkerQueue); MixF(Teams[t].WorkerLeft); }
             Mix(SoldierCount);
             for (int i = 0; i < SoldierCount; i++) { Mix(SoldierId(i)); MixF(SoldierX(i)); MixF(SoldierZ(i)); MixF(SoldierHealth(i)); }
             return h;

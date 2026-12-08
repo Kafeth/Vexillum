@@ -77,6 +77,36 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
+        /// <summary>Perché l'edificio non si può piazzare qui (testo per il giocatore), null se si può. Stesse regole di <see cref="CanPlace"/>, più il costo.</summary>
+        public string PlaceProblem(int team, BuildingKind kind, Vec2 pos)
+        {
+            if (kind == BuildingKind.Municipio) return "Il Municipio non si costruisce";
+            var td = Teams[team];
+            if (td.Tier < GameRules.BuildingTier(kind)) return "Richiede il tier " + GameRules.BuildingTier(kind) + " (" + GameRules.TierName(GameRules.BuildingTier(kind)) + ")";
+            GameRules.BuildingCostFull(kind, out float wood, out float gold, out _);
+            if (td.Wood < wood) return "Legno insufficiente (" + wood.ToString("0") + ")";
+            if (td.Gold < gold) return "Oro insufficiente (" + gold.ToString("0") + ")";
+            if (WorkerCount(team) == 0) return "Nessun lavoratore: addestralo dal Municipio";
+            if (CanPlace(team, kind, pos, out _)) return null;
+            if (kind == BuildingKind.Segheria || kind == BuildingKind.Miniera) return kind == BuildingKind.Segheria ? "Va su un giacimento di legno libero" : "Va su un giacimento d'oro libero";
+            int count = 0;
+            foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) count++;
+            if (kind == BuildingKind.Fabbro && count > 0) return "Si può avere un solo Fabbro";
+            if (kind == BuildingKind.Fattoria && count >= GameRules.MaxFarms) return "Numero massimo di fattorie raggiunto";
+            if (kind == BuildingKind.Fattoria && !HasFarmSlot(team, pos)) return "Serve un granaio (o il Municipio) vicino con posti liberi";
+            if (kind == BuildingKind.Granaio && count >= GameRules.MaxGranaries) return "Numero massimo di granai raggiunto";
+            float rad = GameRules.BuildingRadiusOf(kind);
+            if (Map.IsBlockedAt(pos.X, pos.Y)) return "Terreno impraticabile";
+            for (int k = 0; k < 4; k++)
+            {
+                float ax = (k & 1) == 0 ? -rad : rad, az = (k & 2) == 0 ? -rad : rad;
+                if (Map.IsBlockedAt(pos.X + ax, pos.Y + az)) return "Terreno impraticabile";
+            }
+            Map.GradientAt(pos.X, pos.Y, out float gx, out float gz);
+            if (gx * gx + gz * gz > 0.30f * 0.30f) return "Terreno troppo ripido";
+            return "Troppo vicino a un altro edificio";
+        }
+
         static bool IsGranaryBuilding(SimBuilding b) { return !b.Destroyed && (b.Kind == BuildingKind.Municipio || b.Kind == BuildingKind.Granaio); }
 
         /// <summary>Fattorie (anche in costruzione) della squadra entro il raggio di un granaio.</summary>
@@ -405,12 +435,21 @@ namespace Vexillum.Core.Sim
             foreach (var tp in Teams)
                 for (int r = 0; r < 3; r++) tp.Price[r] += (1f - tp.Price[r]) * Math.Min(1f, GameRules.TradeRecover * step);
 
-            // Costruzione: avanza solo se servita, i punti vita crescono fino al massimo
+            // Costruzione: avanza solo con lavoratori al cantiere (più lavoratori, più veloce); i punti vita crescono fino al massimo.
+            // Gli edifici finiti ma danneggiati vengono riparati dai lavoratori che ci lavorano.
             foreach (var b in Buildings)
             {
-                if (b.Destroyed || b.Complete || b.Demolished) continue;
-                if (!IsSupported(b)) continue;
-                float bstep = Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step;
+                if (b.Destroyed || b.Demolished) continue;
+                if (b.Complete)
+                {
+                    if (b.Hp >= b.MaxHp) continue;
+                    int rn = WorkersAt(b);
+                    if (rn > 0) b.Hp = Math.Min(b.MaxHp, b.Hp + rn * GameRules.WorkerRepairRate * b.MaxHp / Math.Max(10f, b.BuildTime) * step);
+                    continue;
+                }
+                int workers = WorkersAt(b);
+                if (workers == 0) continue;
+                float bstep = (Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step) * BuildRate(workers);
                 b.BuildLeft -= bstep;
                 b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * (1f - GameRules.BuildingStartHpFraction) * bstep / b.BuildTime);
                 if (b.BuildLeft <= 0f)

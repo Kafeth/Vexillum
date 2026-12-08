@@ -24,6 +24,7 @@ namespace Vexillum.Desktop
         readonly TerrainMap[] _maps = MapLibrary.All;
         readonly CivDefinition[] _civs = Civilizations.All;
         double _copiedAt;
+        int _copied;
         public NetSetup Result;
 
         public void Reset()
@@ -60,8 +61,8 @@ namespace Vexillum.Desktop
             Raylib.ClearBackground(new Color(14, 16, 22, 255));
             for (int i = 0; i < 8; i++) Raylib.DrawRectangle((int)(w * (0.08f + i * 0.12f)) - 2, 0, 4, h, new Color(24, 28, 38, 255));
             Ui.LabelCenter("MULTIGIOCATORE", w * 0.5f, 40, 40, Ui.Accent);
-            Ui.LabelCenter("Due giocatori, un link Cloudflare", w * 0.5f, 92, 16, Ui.Dim);
-            var r = new Rectangle(w * 0.5f - 330, 140, 660, 500);
+            Ui.LabelCenter("Due giocatori: connessione diretta (uno fa da host) o link Cloudflare", w * 0.5f, 92, 16, Ui.Dim);
+            var r = new Rectangle(w * 0.5f - 350, 124, 700, Math.Min(560, h - 140));
             Raylib.DrawRectangleRec(r, Ui.PanelBg); Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
             var res = OnlineResult.None;
             switch (_mode)
@@ -83,14 +84,14 @@ namespace Vexillum.Desktop
             if (Menu.Selector(new Rectangle(cx, y, cw, 50), "Modalità (la sceglie chi crea la partita)", _battle ? "Battaglia campale" : "Partita completa", ref mode, 2)) _battle = mode == 1; y += 76;
             Ui.Label("Chi crea la partita gioca con i blu; chi entra gioca con i rossi.", cx, y - 14, 13, Ui.Dim);
             y += 14;
-            if (Ui.Button(new Rectangle(cx, y, cw, 50), "Crea una partita e ottieni il link", true, null, 18, new Color(70, 110, 70, 255)))
+            if (Ui.Button(new Rectangle(cx, y, cw, 50), "Crea una partita (fai da host)", true, null, 18, new Color(70, 110, 70, 255)))
             {
                 _host = new HostLobby(_maps[_map].Id, _civs[_civ].Id, _battle, _seed);
                 if (_host.Open()) { _mode = Mode.Host; _message = ""; }
                 else { _message = _host.Error; _host.Dispose(); _host = null; }
             }
             y += 62;
-            if (Ui.Button(new Rectangle(cx, y, cw, 50), "Entra con il link di un amico", true, null, 18, new Color(70, 90, 130, 255))) { _mode = Mode.Join; _message = ""; if (_link == "") _link = ClipLink(); }
+            if (Ui.Button(new Rectangle(cx, y, cw, 50), "Entra nella partita di un amico", true, null, 18, new Color(70, 90, 130, 255))) { _mode = Mode.Join; _message = ""; if (_link == "") _link = ClipLink(); }
             y += 62;
             if (!string.IsNullOrEmpty(_message)) Ui.LabelCenter(_message, r.X + r.Width * 0.5f, y, 14, Ui.Bad);
             if (Ui.Button(new Rectangle(cx, r.Y + r.Height - 58, 160, 38), "Indietro", true, null, 16)) return OnlineResult.Back;
@@ -99,42 +100,70 @@ namespace Vexillum.Desktop
 
         static string ClipLink()
         {
-            try { string c = Raylib.GetClipboardText_() ?? ""; c = c.Trim(); return c.Length < 200 && (c.Contains("trycloudflare") || c.StartsWith("http") || c.StartsWith("ws")) ? c : ""; }
+            try { string c = Raylib.GetClipboardText_() ?? ""; c = c.Trim(); return c.Length < 200 && (c.Contains("trycloudflare") || c.StartsWith("http") || c.StartsWith("ws") || System.Text.RegularExpressions.Regex.IsMatch(c, @"^[0-9a-zA-Z.\-]+:[0-9]{2,5}$")) ? c : ""; }
             catch (Exception) { return ""; }
         }
 
         OnlineResult DrawHost(Rectangle r)
         {
-            float cx = r.X + 30, cw = r.Width - 60, y = r.Y + 24;
+            float cx = r.X + 24, cw = r.Width - 48, y = r.Y + 16;
             var setup = _host.Poll();
             if (setup != null) { Result = setup; _host = null; return OnlineResult.Start; }
-            Ui.Label("Dai questo link al tuo amico:", cx, y, 16, Ui.Text); y += 30;
+            int port = _host.Listener.Port;
+            var direct = _host.Direct;
+
+            // 1) Connessione diretta: indirizzo pubblico e porta
+            Ui.Label("Connessione diretta (senza Cloudflare): dai al tuo amico questo indirizzo", cx, y, 15, Ui.Accent); y += 24;
+            string ip = direct?.PublicIp;
+            string addr = ip != null ? ip + ":" + port : null;
+            var box = new Rectangle(cx, y, cw, 40);
+            Raylib.DrawRectangleRec(box, new Color(34, 38, 48, 255)); Raylib.DrawRectangleLinesEx(box, 1f, addr != null ? Ui.Accent : Ui.PanelEdge);
+            Ui.LabelCenter(addr ?? (direct != null && direct.LookupDone ? "Indirizzo pubblico non trovato: cercalo con «qual è il mio IP» e aggiungi :" + port : "Cerco il tuo indirizzo pubblico…"), box.X + box.Width * 0.5f - 40, box.Y + (addr != null ? 10 : 12), addr != null ? 18 : 14, addr != null ? Ui.Accent : Ui.Dim);
+            if (addr != null && Ui.Button(new Rectangle(box.X + box.Width - 90, box.Y + 4, 84, 32), Raylib.GetTime() - _copiedAt < 1.5 && _copied == 1 ? "Copiato" : "Copia", true, null, 14))
+            { Raylib.SetClipboardText(addr); _copiedAt = Raylib.GetTime(); _copied = 1; }
+            y += 48;
+            if (direct != null)
+            {
+                var col = direct.UpnpState == 1 ? Ui.Good : direct.UpnpState == 2 ? Ui.Bad : Ui.Dim;
+                Ui.Label(direct.Status, cx, y, 13, col); y += 19;
+                if (direct.UpnpState == 2)
+                {
+                    var lan = HostLobby.LocalAddresses();
+                    string me = lan.Count > 0 ? lan[0].Split(' ')[0] : "questo computer";
+                    Ui.Label("Apri a mano sul router la porta TCP " + port + " verso " + me + " (\"port forwarding\" o \"virtual server\").", cx, y, 13, Ui.Text); y += 18;
+                }
+                Ui.Label("Se Windows chiede il permesso del firewall, consenti Vexillum sulle reti private e pubbliche.", cx, y, 12, Ui.Dim); y += 17;
+                if (ip != null && direct.UpnpState == 2)
+                {
+                    Ui.Label("Se non funziona (alcuni operatori non danno un IP pubblico), usate una VPN qui sotto o il link Cloudflare.", cx, y, 12, Ui.Dim); y += 17;
+                }
+            }
+            y += 8;
+
+            // 2) Stessa rete o VPN
+            var addrs = HostLobby.LocalAddresses();
+            Ui.Label("Stessa rete di casa, oppure VPN (Radmin VPN, ZeroTier, Tailscale): l'amico usa uno di questi", cx, y, 14, Ui.Accent); y += 22;
+            string lanText = addrs.Count == 0 ? "localhost:" + port : string.Join("   ", addrs.ConvertAll(a => a.Contains(" ") ? a.Insert(a.IndexOf(' '), ":" + port) : a + ":" + port));
+            Ui.Label(lanText.Length > 110 ? lanText.Substring(0, 110) + "…" : lanText, cx, y, 14, Ui.Text); y += 28;
+
+            // 3) Cloudflare (facoltativo)
             string url = _host.Tunnel.Url;
-            var box = new Rectangle(cx, y, cw, 46);
-            Raylib.DrawRectangleRec(box, new Color(34, 38, 48, 255)); Raylib.DrawRectangleLinesEx(box, 1f, url != null ? Ui.Accent : Ui.PanelEdge);
-            if (url != null) Ui.LabelCenter(url, box.X + box.Width * 0.5f - 40, box.Y + 12, 18, Ui.Accent);
-            else Ui.LabelCenter(_host.Tunnel.Found ? _host.Tunnel.Status : "Nessun tunnel attivo", box.X + box.Width * 0.5f, box.Y + 13, 16, Ui.Dim);
-            if (url != null && Ui.Button(new Rectangle(box.X + box.Width - 90, box.Y + 6, 84, 34), Raylib.GetTime() - _copiedAt < 1.5 ? "Copiato" : "Copia", true, null, 14))
-            { Raylib.SetClipboardText(url); _copiedAt = Raylib.GetTime(); }
-            y += 62;
-            if (!_host.Tunnel.Found)
+            Ui.Label("Alternativa: link Cloudflare (non serve aprire porte)", cx, y, 14, Ui.Accent); y += 22;
+            var cbox = new Rectangle(cx, y, cw, 34);
+            Raylib.DrawRectangleRec(cbox, new Color(34, 38, 48, 255)); Raylib.DrawRectangleLinesEx(cbox, 1f, url != null ? Ui.Accent : Ui.PanelEdge);
+            if (url != null)
             {
-                Ui.Label("cloudflared non è stato trovato. Per avere un link pubblico:", cx, y, 14, Ui.Bad); y += 22;
-                Ui.Label("1) metti cloudflared.exe nella stessa cartella di Vexillum.exe", cx, y, 14, Ui.Text); y += 20;
-                Ui.Label("   (si scarica da github.com/cloudflare/cloudflared/releases)", cx, y, 13, Ui.Dim); y += 20;
-                Ui.Label("2) riapri la partita; oppure avvia a mano e dai il link che stampa:", cx, y, 14, Ui.Text); y += 20;
-                Ui.Label("   cloudflared tunnel --url http://localhost:" + _host.Listener.Port, cx, y, 14, Ui.Accent); y += 30;
+                Ui.LabelCenter(url, cbox.X + cbox.Width * 0.5f - 40, cbox.Y + 8, 15, Ui.Accent);
+                if (Ui.Button(new Rectangle(cbox.X + cbox.Width - 90, cbox.Y + 3, 84, 28), Raylib.GetTime() - _copiedAt < 1.5 && _copied == 2 ? "Copiato" : "Copia", true, null, 13))
+                { Raylib.SetClipboardText(url); _copiedAt = Raylib.GetTime(); _copied = 2; }
             }
-            else
-            {
-                y += 6;
-                Ui.Label("Il tunnel è gratuito e temporaneo: il link vale solo per questa partita.", cx, y, 13, Ui.Dim); y += 30;
-            }
-            Ui.Label("Stessa rete locale (senza Cloudflare): " + HostLobby.LanAddress(_host.Listener.Port), cx, y, 14, Ui.Dim); y += 34;
-            Ui.Label(_maps[_map].Name + " · " + _civs[_civ].Name + " · " + (_battle ? "battaglia campale" : "partita completa"), cx, y, 14, Ui.Text); y += 30;
+            else Ui.LabelCenter(_host.Tunnel.Found ? _host.Tunnel.Status : "cloudflared non trovato accanto a Vexillum.exe: si gioca con la connessione diretta", cbox.X + cbox.Width * 0.5f, cbox.Y + 9, 13, Ui.Dim);
+            y += 46;
+
+            Ui.Label(_maps[_map].Name + " · " + _civs[_civ].Name + " · " + (_battle ? "battaglia campale" : "partita completa"), cx, y, 14, Ui.Text); y += 26;
             string status = string.IsNullOrEmpty(_host.GuestInfo) ? "In attesa dell'altro giocatore…" : _host.GuestInfo;
-            Ui.LabelCenter(status, r.X + r.Width * 0.5f, y + 4, 18, Ui.Good);
-            if (Ui.Button(new Rectangle(cx, r.Y + r.Height - 58, 160, 38), "Annulla", true, null, 16)) { _host.Dispose(); _host = null; _mode = Mode.Choose; }
+            Ui.LabelCenter(status, r.X + r.Width * 0.5f, y, 18, Ui.Good);
+            if (Ui.Button(new Rectangle(cx, r.Y + r.Height - 50, 160, 36), "Annulla", true, null, 16)) { _host.Dispose(); _host = null; _mode = Mode.Choose; }
             return OnlineResult.None;
         }
 
@@ -150,7 +179,7 @@ namespace Vexillum.Desktop
                 return OnlineResult.None;
             }
             Menu.Selector(new Rectangle(cx, y, cw, 50), "La tua civiltà", _civs[_civ].Name, ref _civ, _civs.Length); y += 70;
-            Ui.Label("Link dell'amico (https://….trycloudflare.com oppure indirizzo:porta)", cx, y, 14, Ui.Text); y += 24;
+            Ui.Label("Indirizzo dell'host (es. 93.45.12.7:7777) oppure link Cloudflare (https://….trycloudflare.com)", cx, y, 14, Ui.Text); y += 24;
             var box = new Rectangle(cx, y, cw - 100, 40);
             TextInput(box, ref _link);
             if (Ui.Button(new Rectangle(box.X + box.Width + 8, y, 92, 40), "Incolla", true, null, 14)) _link = ClipLink() != "" ? ClipLink() : _link;

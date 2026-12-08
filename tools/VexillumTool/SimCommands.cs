@@ -1295,6 +1295,45 @@ namespace VexillumTool
                 check(without > 0f && with > without * 1.3f, "caditoie: più danno sotto la torre (" + without.ToString("F0") + " → " + with.ToString("F0") + ")");
             }
 
+            // Lavoratori: si parte con StartWorkers, si addestrano al Municipio, costruiscono (più lavoratori = più veloce), muoiono vicino ai nemici
+            {
+                var wm = Fresh();
+                var wt = wm.Teams[0];
+                check(wm.WorkerCount(0) == GameRules.StartWorkers && wm.WorkerCount(1) == GameRules.StartWorkers, "lavoratori: " + GameRules.StartWorkers + " per squadra all'inizio");
+                wt.Food = 1000f;
+                check(wm.Apply(GameCommand.TrainWorker(0, 2)), "lavoratori: addestramento accettato");
+                check(Math.Abs(wt.Food - (1000f - 2 * GameRules.WorkerCostFood)) < 0.01f, "lavoratori: costo pagato in cibo");
+                for (int i = 0; i < (int)(GameRules.WorkerTrainTime * 2 / 0.1f) + 5; i++) wm.Step();
+                check(wm.WorkerCount(0) == GameRules.StartWorkers + 2, "lavoratori: due nuovi lavoratori (" + wm.WorkerCount(0) + ")");
+                wt.Wood = 5000f;
+                var back = Vec2.NormalizeSafe(wt.CapitalPos - wm.Teams[1].CapitalPos, new Vec2(-1f, 0f));
+                var spot = wt.CapitalPos + back * 60f + Formation.Right(back) * 40f;
+                var one = new ushort[] { wm.Workers.Find(w => w.Team == 0).Id };
+                check(wm.Apply(GameCommand.Build(0, BuildingKind.Caserma, spot, one)), "lavoratori: comando Costruisci con un lavoratore");
+                var site = wm.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma);
+                float t1 = 0f;
+                for (int i = 0; i < 4000 && site != null && !site.Complete; i++) { wm.Step(); t1 += 0.1f; }
+                check(site != null && site.Complete, "lavoratori: un lavoratore completa la caserma (" + t1.ToString("F0") + " s)");
+                var all = new List<ushort>();
+                foreach (var w in wm.Workers) if (w.Team == 0) all.Add(w.Id);
+                check(wm.Apply(GameCommand.Build(0, BuildingKind.Caserma, spot + Formation.Right(back) * 30f, all.ToArray())), "lavoratori: comando Costruisci con tutti");
+                var site2 = wm.Buildings.Find(b => b.Team == 0 && b.Kind == BuildingKind.Caserma && b != site);
+                float t2 = 0f;
+                for (int i = 0; i < 4000 && site2 != null && !site2.Complete; i++) { wm.Step(); t2 += 0.1f; }
+                check(site2 != null && site2.Complete && t2 < t1 * 0.7f, "lavoratori: più lavoratori costruiscono più in fretta (" + t1.ToString("F0") + " s → " + t2.ToString("F0") + " s)");
+                var victim = wm.Workers.Find(w => w.Team == 0);
+                int before = wm.WorkerCount(0);
+                var wfoe = wm.SpawnRegiment(1, UnitClass.FanteriaPesante, victim.Pos + new Vec2(3f, 0f), new Vec2(-1f, 0f), 20);
+                wfoe.Hold = true;
+                check(wm.Apply(GameCommand.WorkerStop(0, new[] { victim.Id })), "lavoratori: fermati");
+                for (int i = 0; i < 60; i++) wm.Step();
+                check(wm.WorkerCount(0) < before && wt.WorkersLost > 0, "lavoratori: un reggimento nemico vicino li uccide");
+                var hm = Fresh();
+                while (hm.WorkerCount(0) > 0) hm.Workers.RemoveAt(0);
+                hm.Teams[0].Wood = 5000f;
+                check(!hm.Apply(GameCommand.Build(0, BuildingKind.Caserma, hm.Teams[0].CapitalPos + back * 60f)), "lavoratori: senza lavoratori non si costruisce");
+            }
+
             // Granai: solo le fattorie attorno a un granaio (o al Municipio) producono cibo
             {
                 var gm = Fresh();
@@ -1307,12 +1346,15 @@ namespace VexillumTool
                 check(g1 != null, "granaio: si costruisce vicino al Municipio");
                 if (g1 != null)
                 {
-                    for (int i = 0; i < 900 && !g1.Complete; i++) gm.Step();
+                    for (int i = 0; i < 300; i++) gm.Step();
+                    check(!g1.Complete && g1.BuildLeft >= g1.BuildTime - 0.01f, "lavoratori: senza lavoratori il cantiere lontano non avanza");
+                    check(gm.AssignWorkers(0, gm.Workers.FindAll(w => w.Team == 0), g1), "lavoratori: si mandano al cantiere");
+                    for (int i = 0; i < 1500 && !g1.Complete; i++) gm.Step();
                     check(g1.Complete, "granaio: si completa");
                     int placed = 0;
                     for (int k = 0; k < 60; k++)
                         if (gm.TryPlace(0, BuildingKind.Fattoria, g1.Pos + new Vec2((float)Math.Cos(k * 0.45f), (float)Math.Sin(k * 0.45f)) * (22f + (k % 3) * 11f)) != null) placed++;
-                    for (int i = 0; i < 600; i++) gm.Step();
+                    for (int i = 0; i < 2400; i++) gm.Step();
                     int serviG = 0, serviM = 0;
                     foreach (var fb in gm.Buildings) if (fb.Team == 0 && fb.Kind == BuildingKind.Fattoria) { if (fb.Granary == g1) serviG++; else if (fb.Granary != null) serviM++; }
                     check(serviG == GameRules.GranaryCapacity && serviM <= GameRules.GranaryCapacity && placed >= GameRules.GranaryCapacity, "granaio: serve al massimo " + GameRules.GranaryCapacity + " fattorie (granaio " + serviG + ", Municipio " + serviM + ")");

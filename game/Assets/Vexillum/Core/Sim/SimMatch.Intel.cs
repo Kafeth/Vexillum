@@ -66,6 +66,12 @@ namespace Vexillum.Core.Sim
                 float v = VisionOfBuilding(b.Kind) + pad;
                 if (Vec2.DistanceSq(b.Pos, p) <= v * v) return true;
             }
+            foreach (var w in Workers)
+            {
+                if (w.Team != team || w.Dead) continue;
+                float v = GameRules.WorkerVision + pad;
+                if (Vec2.DistanceSq(w.Pos, p) <= v * v) return true;
+            }
             return false;
         }
 

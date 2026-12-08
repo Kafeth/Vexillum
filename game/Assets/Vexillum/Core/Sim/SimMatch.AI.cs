@@ -158,6 +158,7 @@ namespace Vexillum.Core.Sim
 
                 if (!Settings.BattleMode)
                 {
+                    AIWorkers(t, td);
                     AIEconomy(t, td, own);
                     AIRecruit(t, td);
                     AITrade(t, td);
