@@ -102,14 +102,14 @@ def sword_r(s=0.62):
 SHIELD_TILT = 1.0
 
 
-def kite_l(s, col, tilt=SHIELD_TILT):
+def kite_l(s, col, tilt=SHIELD_TILT, at=(0.26, 0.36, 1.02), yaw=0.08):
     with hand("L"):
-        mi.kite_shield((0.44, 0.12, 1.0), s, col, rot=(-tilt, 0, -0.25))
+        mi.kite_shield(at, s, col, rot=(-tilt, 0, yaw))
 
 
-def round_l(r, col, tilt=SHIELD_TILT):
+def round_l(r, col, tilt=SHIELD_TILT, at=(0.26, 0.36, 1.02), yaw=0.08):
     with hand("L"):
-        mi.round_shield((0.44, 0.12, 1.0), r, col, rot=(-PI / 2 - tilt, 0, -0.25))
+        mi.round_shield(at, r, col, rot=(-PI / 2 - tilt, 0, yaw))
 
 
 # ───────────── Fanti ─────────────
@@ -281,11 +281,11 @@ def lance_r(length=3.4, back=1.2, th=0.08, tip=STEEL, pennant=False):
 
 
 def _shield_l(kite=True, col=BLUE):
-    # a cavallo la sinistra tiene le redini (avambraccio poco alzato): scudo meno inclinato
+    # a cavallo la sinistra tiene le redini (avambraccio poco alzato): scudo meno inclinato, appeso sul fianco sinistro
     if kite:
-        kite_l(0.6, col, 0.5)
+        kite_l(0.6, col, 0.5, (0.56, 0.08, 1.0), -0.45)
     else:
-        round_l(0.42, col, 0.5)
+        round_l(0.42, col, 0.5, (0.54, 0.06, 1.0), -0.45)
 
 
 def _with_body(f):
