@@ -88,6 +88,7 @@ namespace Vexillum.Core
             {
                 Id = ValleDelFalco, Name = "Valle del Falco",
                 Description = "Una valle tra due catene. Dietro i passi stretti ci sono valli nascoste con l'oro; al centro la Rocca, un'altura con due sole rampe.",
+                Battle = new Vec2(-120f, -260f),
                 Starts = new[] { new[] { P(-540, 40) }, new[] { P(-540, -170), P(-520, 230) }, new[] { P(-560, -320), P(-500, 30), P(-560, 360) }, new[] { P(-590, -400), P(-430, -140), P(-430, 190), P(-590, 440) } },
                 Make = () => new MapSculpt(101u).Base(4f, 260f)
                     .Range(62f, 85f, L(-720, -480, -470, -420, -230, -470, 0, -400), 0.38f, 30f, 6f, 0.9f, 34f, 5f)

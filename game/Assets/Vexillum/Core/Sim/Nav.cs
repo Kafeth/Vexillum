@@ -93,6 +93,19 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>
+        /// Prossima tappa per un soldato rimasto incastrato tra le rocce mentre andava verso <paramref name="to"/>: prima il centro
+        /// della cella libera più vicina (le celle libere hanno 6 m di margine dagli ostacoli), poi il primo punto del percorso da lì.
+        /// </summary>
+        public Vec2 Unstick(Vec2 from, Vec2 to)
+        {
+            NearestFree(from, out int sx, out int sz);
+            var c = new Vec2(Cx(sx), Cz(sz));
+            if (Vec2.Distance(c, from) > 3f) return c;
+            var p = FindPath(c, to);
+            return p.Count > 0 ? p[0] : to;
+        }
+
+        /// <summary>
         /// Il punto stesso se è praticabile, altrimenti il centro della cella libera più vicina: serve a non mandare ancore e
         /// destinazioni dentro le rocce (prima un reggimento poteva entrarci e i suoi soldati non riuscivano più a raggiungerlo).
         /// </summary>

@@ -10,6 +10,8 @@ namespace Vexillum.Core.Sim
         int _n;
         float[] _px = new float[4096], _py = new float[4096];
         float[] _hp = new float[4096], _cd = new float[4096], _run = new float[4096];
+        // Soldati incastrati: secondi senza avanzare, e deviazione in corso (tappa e secondi rimasti)
+        float[] _stk = new float[4096], _dtx = new float[4096], _dty = new float[4096], _dtt = new float[4096];
         int[] _slot = new int[4096], _lastVolley = new int[4096], _cell = new int[4096], _next = new int[4096];
         uint[] _id = new uint[4096];
         SimRegiment[] _reg = new SimRegiment[4096];
@@ -63,6 +65,7 @@ namespace Vexillum.Core.Sim
             Array.Resize(ref _hp, cap); Array.Resize(ref _cd, cap); Array.Resize(ref _run, cap);
             Array.Resize(ref _slot, cap); Array.Resize(ref _lastVolley, cap); Array.Resize(ref _cell, cap); Array.Resize(ref _next, cap);
             Array.Resize(ref _id, cap); Array.Resize(ref _reg, cap);
+            Array.Resize(ref _stk, cap); Array.Resize(ref _dtx, cap); Array.Resize(ref _dty, cap); Array.Resize(ref _dtt, cap);
         }
 
         static int CellOf(float x, float y)
@@ -206,6 +209,24 @@ namespace Vexillum.Core.Sim
                     }
                 }
 
+                // Deviazione: un soldato rimasto dietro una roccia segue il percorso sulla griglia finché non vede di nuovo il suo posto
+                if (_dtt[i] > 0f)
+                {
+                    if (inMelee) _dtt[i] = 0f;
+                    else
+                    {
+                        _dtt[i] -= dt;
+                        float wx = _dtx[i] - px, wy = _dty[i] - py;
+                        if (wx * wx + wy * wy < 6.25f)
+                        {
+                            var here = new Vec2(px, py);
+                            if (NavFor[reg.Team].LineClear(here, desired)) _dtt[i] = 0f;
+                            else { var w = NavFor[reg.Team].Unstick(here, desired); _dtx[i] = w.X; _dty[i] = w.Y; _dtt[i] = 8f; }
+                        }
+                        if (_dtt[i] > 0f) desired = new Vec2(_dtx[i], _dty[i]);
+                    }
+                }
+
                 // Movimento
                 float tx = desired.X - px, ty = desired.Y - py;
                 float toLen = (float)Math.Sqrt(tx * tx + ty * ty);
@@ -239,7 +260,19 @@ namespace Vexillum.Core.Sim
                     // Parete o montagna: scivola lungo un asse se possibile, altrimenti resta
                     if (!Map.IsBlockedAt(nx, py)) ny = py;
                     else if (!Map.IsBlockedAt(px, ny)) nx = px;
-                    else { nx = px; ny = py; }
+                    else
+                    {
+                        // Angolo: prova direzioni ruotate di 45° e 90° (prima i soldati restavano incastrati negli spigoli tra le celle)
+                        float mx = nx - px, my = ny - py;
+                        nx = px; ny = py;
+                        for (int a = 1; a <= 4; a++)
+                        {
+                            float ang = (a & 1) == 1 ? (a + 1) / 2 * 0.785398f : -(a / 2) * 0.785398f;
+                            float ca = (float)Math.Cos(ang), sa = (float)Math.Sin(ang);
+                            float qx = px + mx * ca - my * sa, qy = py + mx * sa + my * ca;
+                            if (!Map.IsBlockedAt(qx, qy)) { nx = qx; ny = qy; break; }
+                        }
+                    }
                 }
                 if (_foeWalls[reg.Team].Count > 0 && WallBlocks(reg.Team, nx, ny) && !WallBlocks(reg.Team, px, py))
                 {
@@ -248,6 +281,18 @@ namespace Vexillum.Core.Sim
                     else if (!WallBlocks(reg.Team, px, ny) && !Map.IsBlockedAt(px, ny)) nx = px;
                     else { nx = px; ny = py; }
                 }
+                // Incastrato: vuole andare lontano ma non si muove (parete concava, rocce sparse)
+                if (!inMelee && toLen > 6f && (nx - px) * (nx - px) + (ny - py) * (ny - py) < 0.04f * speed * speed * dt * dt)
+                {
+                    _stk[i] += dt;
+                    if (_stk[i] > 1.5f)
+                    {
+                        _stk[i] = 0f;
+                        var w = NavFor[reg.Team].Unstick(new Vec2(px, py), _dtt[i] > 0f ? reg.Anchor : desired);
+                        _dtx[i] = w.X; _dty[i] = w.Y; _dtt[i] = 8f;
+                    }
+                }
+                else if (_stk[i] > 0f) _stk[i] = Math.Max(0f, _stk[i] - dt);
                 _px[i] = nx;
                 _py[i] = ny;
                 float vlen = (float)Math.Sqrt(vx * vx + vy * vy);
@@ -281,6 +326,7 @@ namespace Vexillum.Core.Sim
                 {
                     _px[j] = _px[i]; _py[j] = _py[i]; _hp[j] = _hp[i]; _cd[j] = _cd[i]; _run[j] = _run[i];
                     _lastVolley[j] = _lastVolley[i]; _id[j] = _id[i]; _reg[j] = r;
+                    _stk[j] = _stk[i]; _dtx[j] = _dtx[i]; _dty[j] = _dty[i]; _dtt[j] = _dtt[i];
                 }
                 _slot[j] = slot;
                 j++;

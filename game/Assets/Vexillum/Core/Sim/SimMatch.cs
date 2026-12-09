@@ -350,6 +350,7 @@ namespace Vexillum.Core.Sim
                 _hp[k] = st.Health;
                 _cd[k] = Hash.Range(_salt ^ _nextSoldierId, 2u, 0f, st.MeleeInterval);
                 _run[k] = 0f;
+                _stk[k] = 0f; _dtt[k] = 0f;
                 _slot[k] = i;
                 _lastVolley[k] = 0;
                 _id[k] = _nextSoldierId++;

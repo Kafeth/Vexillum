@@ -524,11 +524,16 @@ namespace Vexillum.Core.Sim
         /// <summary>Addestra un esploratore dal Municipio (o dalla Scuderia) quando ne mancano; dopo una perdita aspetta un po'.</summary>
         void AITrainScouts(int t, SimTeam td, int alive)
         {
-            if (Time < 25f || Time - _aiScoutDied[t] < 50f) return;
-            if (alive < _aiScoutSeen[t]) _aiScoutDied[t] = Time;
+            if (alive < _aiScoutSeen[t]) _aiScoutDied[t] = Time; // ne è morto uno: il prossimo parte dopo 50 s
             _aiScoutSeen[t] = alive;
-            if (Time - _aiScoutDied[t] < 50f) return;
-            int pipe = alive + (int)Math.Round(ClassPipeline(t, UnitClass.Esploratore) * GameRules.AiLotFor(td.Civ.Stats(UnitClass.Esploratore)));
+            if (Time < 25f || Time - _aiScoutDied[t] < 50f) return;
+            int pipe = alive + td.Pool[(int)UnitClass.Esploratore];
+            foreach (var b in Buildings)
+            {
+                if (b.Team != t || b.Destroyed) continue;
+                if (b.Training == (int)UnitClass.Esploratore) pipe++;
+                foreach (var q in b.TrainQueue) if (q == UnitClass.Esploratore) pipe++;
+            }
             if (pipe >= ScoutsWanted(t)) return;
             GameRules.UnitCost(td.Civ.Stats(UnitClass.Esploratore), out float f, out _, out _);
             if (td.Food < f + 50f) return;
@@ -1470,6 +1475,7 @@ namespace Vexillum.Core.Sim
             {
                 var st = civ.Stats((UnitClass)c);
                 if (st.Tier > td.Tier) continue;
+                if (GameRules.IsNonCombat((UnitClass)c)) continue; // gli esploratori li addestra AITrainScouts, uno alla volta
                 if (siegeFull && GameRules.IsSiegeClass((UnitClass)c)) continue;
                 float want = wts[c] / weightSum * (total + 1f) - counts[c];
                 if (want > wantedDeficit) { wantedDeficit = want; wanted = c; }
