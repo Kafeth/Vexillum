@@ -222,7 +222,8 @@ namespace Vexillum.Core.Sim
                 int k = _nextWorkerId % 7;
                 var right = SideOf(t, toEnemy);
                 var w = AddWorker(t, m.Pos + toEnemy * (m.Radius + 5f) + right * ((k - 3) * 3f));
-                if (td.HasRally) SendWorker(w, td.Rally, 0);
+                if (m.HasRally) SendWorker(w, m.Rally, 0);
+                else if (td.HasRally) SendWorker(w, td.Rally, 0);
             }
 
             float speed = GameRules.WorkerSpeed * dt;

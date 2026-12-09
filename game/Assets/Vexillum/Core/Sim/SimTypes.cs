@@ -185,6 +185,9 @@ namespace Vexillum.Core.Sim
         public int Training = -1;
         public float TrainLeft;
         public int AutoClass = -1;
+        /// <summary>Punto di raduno di questo edificio: ci vanno solo le unità (o i lavoratori, per il Municipio) che escono da qui.</summary>
+        public bool HasRally;
+        public Vec2 Rally;
     }
 
     public sealed class SimRegiment

@@ -71,6 +71,8 @@ namespace Vexillum.Core.Sim
         public static GameCommand Demolish(int team, ushort building) { return new GameCommand { Type = CommandType.Demolish, Team = team, Building = building }; }
         /// <summary>Punto di raduno dei reggimenti appena formati; <paramref name="on"/> falso lo toglie.</summary>
         public static GameCommand Rally(int team, Vec2 at, bool on = true) { return new GameCommand { Type = CommandType.Rally, Team = team, Pos = at, Arg = on ? 1 : 0 }; }
+        /// <summary>Punto di raduno di un solo edificio: valgono solo le unità che escono da lì (prima il raduno era unico per tutta la squadra).</summary>
+        public static GameCommand Rally(int team, ushort building, Vec2 at, bool on = true) { return new GameCommand { Type = CommandType.Rally, Team = team, Building = building, Pos = at, Arg = on ? 1 : 0 }; }
         /// <summary>Schiera i reggimenti in linea da <paramref name="from"/> a <paramref name="to"/>, fronte perpendicolare alla linea (verso cui si avanzava).</summary>
         public static GameCommand Line(int team, ushort[] regs, Vec2 from, Vec2 to) { return new GameCommand { Type = CommandType.Line, Team = team, Regiments = regs, Pos = from, Pos2 = to }; }
         /// <summary>Cambia la formazione dei reggimenti (quelli che non possono assumerla la ignorano, vedi <see cref="GameRules.FormationAllowed"/>).</summary>
@@ -145,6 +147,13 @@ namespace Vexillum.Core.Sim
                 case CommandType.CancelTrain: return c.Arg > 0 ? TryCancelTrainAt(c.Team, c.Building, c.Arg - 1) : TryCancelTrain(c.Team, c.Building, c.Count);
                 case CommandType.Demolish: return TryDemolish(c.Team, c.Building);
                 case CommandType.Rally:
+                    if (c.Building != 0)
+                    {
+                        var rb = Buildings.Find(x => x.Id == c.Building && x.Team == c.Team && !x.Destroyed);
+                        if (rb == null) return false;
+                        rb.HasRally = c.Arg != 0; rb.Rally = c.Pos;
+                        return true;
+                    }
                     td.HasRally = c.Arg != 0; td.Rally = c.Pos;
                     return true;
                 case CommandType.Line: return ApplyLine(c);

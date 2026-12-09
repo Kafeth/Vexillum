@@ -576,8 +576,10 @@ namespace Vexillum.Desktop
                 var sb = SelectedBuilding != 0 ? FindBuilding(match, SelectedBuilding) : null;
                 if (sb != null && sb.Team == team)
                 {
-                    session.Issue(GameCommand.Rally(team, at));
-                    session.Notify("Punto di raduno fissato.", true);
+                    // Solo per questo edificio (e per gli altri dello stesso tipo presi col riquadro)
+                    var all = SelectedSameKind(match);
+                    foreach (var o in all) session.Issue(GameCommand.Rally(team, o.Id, at));
+                    session.Notify(all.Count > 1 ? "Punto di raduno fissato per " + all.Count + " edifici." : "Punto di raduno fissato per questo edificio.", true);
                     Mark(at, false);
                 }
                 // Niente di proprio selezionato: menu di costruzione accanto al puntatore
