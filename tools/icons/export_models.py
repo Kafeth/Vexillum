@@ -328,6 +328,7 @@ SPECS += [
     ("unit_CavalleriaLeggera", humans.g_cavalleria_leggera, ("k", 1.5)),
     ("unit_ArcieriACavallo", humans.g_arcieri_a_cavallo, ("k", 1.5)),
     ("unit_SpecialeCav", humans.g_speciale_cav, ("k", 1.65)),
+    ("unit_Esploratore", humans.g_esploratore, ("k", 1.5)),
     ("unit_Ariete", humans.g_ariete, ("k", 1.45)),
     ("unit_Mangano", humans.g_mangano, ("k", 1.25)),
     ("unit_Balista", humans.g_balista, ("k", 1.2)),

@@ -93,8 +93,27 @@ namespace Vexillum.Core
         /// Lavoratori: si addestrano al Municipio e sono gli unici che costruiscono. Un cantiere avanza solo se almeno un lavoratore
         /// ci sta lavorando; ogni lavoratore in più aggiunge <see cref="WorkerExtraRate"/> della velocità di uno solo.
         /// </summary>
-        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 40f;
+        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 30f;
         public const int StartWorkers = 3, MaxWorkerQueue = 20;
+
+        // ───────── Visione (dicembre 2026) ─────────
+        // Raggi bassi per soldati ed edifici, alti per esploratori e torri. L'altezza conta: chi sta in alto vede più lontano
+        // (fino a +60% con 30 m di dislivello), chi sta sotto non vede su un'altura (a 10 m di dislivello la vista è già nulla,
+        // salvo il contatto ravvicinato), e il terreno copre la linea di vista. Esploratori, torri e castelli vedono sopra le alture.
+        public const float VisionInfantry = 55f, VisionRanged = 62f, VisionCavalry = 70f, VisionSiege = 40f, VisionScout = 170f;
+        public const float VisionBuilding = 35f, VisionMunicipio = 85f, VisionCastello = 140f, VisionTorre = 190f;
+        /// <summary>Guadagno di raggio guardando in basso: +60% a <see cref="VisionUpRef"/> m di dislivello.</summary>
+        public const float VisionUpGain = 0.6f, VisionUpRef = 30f;
+        /// <summary>Dislivello (m) a cui, guardando in alto, un soldato o un edificio non vede più nulla oltre il contatto.</summary>
+        public const float VisionUphillBlind = 10f;
+        /// <summary>Distanza (m) a cui si vede sempre, anche senza linea di vista (mischia, chi ti sta addosso).</summary>
+        public const float VisionContact = 16f;
+        /// <summary>Lato (m) delle celle della griglia di visione.</summary>
+        public const float VisionCell = 8f;
+        /// <summary>Ogni quanto (s di partita) si ricalcola la visione.</summary>
+        public const float VisionTick = 0.5f;
+        /// <summary>Gittata in più per metro di dislivello sul bersaglio (tiratori e assedio in alto), fino a 25 m.</summary>
+        public const float HeightRangeGain = 0.012f;
         /// <summary>Non c'è più un limite ai lavoratori (dicembre 2026): resta solo per i testi, come valore molto alto.</summary>
         public const int MaxWorkers = 9999;
         /// <summary>Lavoratori ai giacimenti: il primo aggiunge il 50% della resa di base, ogni altro l'80% del precedente (tetto teorico ×3,5).</summary>
@@ -178,6 +197,7 @@ namespace Vexillum.Core
             switch (c)
             {
                 case UnitClass.FanteriaLeggera:
+                case UnitClass.Esploratore:
                 case UnitClass.Arcieri: return 1;
                 case UnitClass.FanteriaPesante:
                 case UnitClass.Picchieri:
@@ -363,6 +383,7 @@ namespace Vexillum.Core
                 case UnitClass.Mangano:
                 case UnitClass.Balista: return k == BuildingKind.LaboratorioAssedio;
                 case UnitClass.Speciale: return k == BuildingKind.Castello;
+                case UnitClass.Esploratore: return k == BuildingKind.Municipio || k == BuildingKind.Scuderia;
                 default: return false;
             }
         }
@@ -381,6 +402,7 @@ namespace Vexillum.Core
                 case UnitClass.CavalleriaLeggera:
                 case UnitClass.ArcieriACavallo: return BuildingKind.Scuderia;
                 case UnitClass.Speciale: return BuildingKind.Castello;
+                case UnitClass.Esploratore: return BuildingKind.Municipio;
                 default: return BuildingKind.LaboratorioAssedio;
             }
         }
@@ -755,6 +777,9 @@ namespace Vexillum.Core
         /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
         public static bool IsSiegeClass(UnitClass c) { return c == UnitClass.Ariete || c == UnitClass.Mangano || c == UnitClass.Balista; }
 
+        /// <summary>Esploratori: non attaccano e non scelgono bersagli, servono solo a vedere.</summary>
+        public static bool IsNonCombat(UnitClass c) { return c == UnitClass.Esploratore; }
+
         public static string ClassName(UnitClass c)
         {
             switch (c)
@@ -770,6 +795,7 @@ namespace Vexillum.Core
                 case UnitClass.Ariete: return "ariete";
                 case UnitClass.Mangano: return "mangano";
                 case UnitClass.Balista: return "balista";
+                case UnitClass.Esploratore: return "esploratore";
                 default: return "speciale";
             }
         }

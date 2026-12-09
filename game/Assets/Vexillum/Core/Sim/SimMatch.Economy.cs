@@ -249,7 +249,7 @@ namespace Vexillum.Core.Sim
             SimBuilding best = null; int bestLoad = int.MaxValue;
             foreach (var b in Buildings)
             {
-                if (b.Team != team || !IsProducer(b) || !GameRules.CanTrain(b.Kind, cls)) continue;
+                if (b.Team != team || !IsUnitTrainer(b) || !GameRules.CanTrain(b.Kind, cls)) continue;
                 int load = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
                 if (load < bestLoad) { bestLoad = load; best = b; }
             }
@@ -731,6 +731,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Edificio che addestra: il Municipio o una Caserma completa.</summary>
         public static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && GameRules.IsTrainingBuilding(b.Kind); }
 
+        /// <summary>Edificio con una coda di unità: quelli militari e il Municipio (che oltre ai lavoratori addestra gli esploratori).</summary>
+        public static bool IsUnitTrainer(SimBuilding b) { return IsProducer(b) || (!b.Destroyed && b.Complete && b.Kind == BuildingKind.Municipio); }
+
         /// <summary>La squadra ha un edificio completo che addestra questa classe?</summary>
         public bool HasProducer(int team, UnitClass cls)
         {
@@ -742,7 +745,7 @@ namespace Vexillum.Core.Sim
         public bool TryTrain(int team, ushort building, UnitClass cls, int n)
         {
             var b = Buildings.Find(x => x.Id == building && x.Team == team);
-            if (b == null || !IsProducer(b) || n <= 0 || !GameRules.CanTrain(b.Kind, cls)) return false;
+            if (b == null || !IsUnitTrainer(b) || n <= 0 || !GameRules.CanTrain(b.Kind, cls)) return false;
             if (Teams[team].Civ.Stats(cls).Tier > Teams[team].Tier) return false;
             if (b.TrainQueue.Count + n > 2000) return false;
             for (int i = 0; i < n; i++) b.TrainQueue.Add(cls);
@@ -883,7 +886,7 @@ namespace Vexillum.Core.Sim
                 for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
                 foreach (var b in Buildings)
                 {
-                    if (b.Team != t || !IsProducer(b)) continue;
+                    if (b.Team != t || !IsUnitTrainer(b)) continue;
                     // Più unità nello stesso passo se il tempo per unità è inferiore al passo (il tempo residuo si riporta)
                     float time = dt;
                     for (int guard = 0; guard < 40; guard++)

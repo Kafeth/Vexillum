@@ -50,6 +50,8 @@ namespace Vexillum.Core.Sim
         public bool BattleMode;
         /// <summary>Se true l'IA non decide nulla: serve alle prove, dove i reggimenti ricevono solo gli ordini dati a mano.</summary>
         public bool NoAi;
+        /// <summary>Solo per le prove dei ruoli delle unità: tutti vedono tutto (niente nebbia, niente bisogno di vedette per i tiratori).</summary>
+        public bool RevealAll;
         /// <summary>Squadre comandate da un giocatore umano: l'IA non le tocca e i gruppi non si raggruppano da soli.</summary>
         public bool HumanA, HumanB;
         /// <summary>L'IA comanda questa squadra?</summary>

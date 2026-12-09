@@ -667,7 +667,7 @@ namespace Vexillum.Desktop
                 y += 18;
             }
             if (b.Kind == BuildingKind.Municipio && td.WorkerQueue > 0) y = WorkerQueueRow(session, td, box, y);
-            if (b.Complete && SimMatch.IsProducer(b)) y = TrainQueueRow(session, match, td, b, box, y);
+            if (b.Complete && SimMatch.IsUnitTrainer(b) && (SimMatch.IsProducer(b) || b.TrainQueue.Count > 0 || b.Training >= 0)) y = TrainQueueRow(session, match, td, b, box, y);
             if (b.Kind == BuildingKind.Fabbro && b.Complete && td.ResearchLine >= 0)
             {
                 Lbl(Fit("Ricerca: " + Ui.Cap(GameRules.UpgradeName(td.ResearchLine)) + " " + (td.Upgrade[td.ResearchLine] + 1) + " · " + Pct(1f - td.ResearchLeft / Math.Max(1f, td.ResearchTotal)), box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
@@ -891,6 +891,21 @@ namespace Vexillum.Desktop
                     session.Issue(GameCommand.TrainWorker(Session.PlayerTeam, sh ? 5 : 1));
                 }
                 if (td.WorkerQueue > 0 && Icn(Nx(box), "@undo", true, "Annulla un lavoratore\nToglie l'ultimo dalla coda e rimborsa il cibo.")) session.Issue(GameCommand.TrainWorker(Session.PlayerTeam, -1));
+                // Esploratore: anche dal Municipio (oltre che dalla Scuderia)
+                var town = td.Municipio;
+                if (town != null && town.Complete && !town.Destroyed)
+                {
+                    var sc = UnitClass.Esploratore;
+                    var sst = td.Civ.Stats(sc);
+                    GameRules.UnitCost(sst, out float sf, out float sw, out float sg);
+                    bool sok = sst.Tier <= td.Tier && td.Food >= sf && td.Wood >= sw && td.Gold >= sg;
+                    string stip = td.Civ.UnitName(sc) + "\n" + Ui.Cost(sf, sw, sg) + " · " + (GameRules.UnitTrainTime(sst) * match.TrainTimeMul(td.Index, sc)).ToString("0") + " s\nA cavallo, non combatte: vede lontano e sopra le alture. Clic: 1 · Maiusc+clic: 5";
+                    if (Icn(Nx(box), "@unit:" + sc, sok, stip, null, town.Training == (int)sc))
+                    {
+                        bool sh = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+                        session.Issue(GameCommand.Train(Session.PlayerTeam, town.Id, sc, sh ? 5 : 1));
+                    }
+                }
             }
             if (td.Tier < GameRules.MaxTier && td.TierTimeLeft <= 0f)
             {

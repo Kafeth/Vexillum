@@ -343,6 +343,28 @@ def g_arcieri_a_cavallo():
     rider(BLUE, green, (0.36, 0.30, 0.22), hair=None, head=head, left=bow)
 
 
+def g_esploratore():
+    """Esploratore: cavallo leggero pezzato, cavaliere con cappuccio e mantello del colore di squadra, corno da caccia al
+    fianco e un'asta con la fiamma di squadra al posto delle armi (non combatte)."""
+    horse((0.74, 0.70, 0.64), mane=(0.32, 0.28, 0.24), sock=(0.92, 0.9, 0.86))
+    cloak = (0.30, 0.34, 0.24)
+    def head():
+        with body():
+            sphere((0, -0.04, 1.9), 0.25, BLUE_D, (1.0, 1.05, 1.15))       # cappuccio
+            cone((0, -0.24, 1.98), 0.11, 0.3, BLUE_D, 8, rot=(-1.9, 0, 0))  # punta del cappuccio
+            box((0, -0.2, 1.32), (0.62, 0.12, 0.72), cloak, 0.03, rot=(0.12, 0, 0))  # mantello sulle spalle
+            # corno da caccia a tracolla
+            beam((0.24, 0.02, 1.08), (0.3, -0.12, 0.92), 0.06, (0.9, 0.86, 0.74))
+            cone((0.3, -0.16, 0.9), 0.07, 0.14, GOLD, 8, rot=(2.4, 0, 0))
+            beam((-0.18, 0.12, 1.62), (0.28, 0.0, 1.06), 0.025, LEATHER)  # tracolla
+    def staff():
+        h = hand_pos("R")
+        with hand("R"):
+            beam((h[0], h[1] - 0.05, h[2] - 0.7), (h[0], h[1] + 0.05, h[2] + 1.5), 0.05, WOOD)
+            poly([(0, 0), (0.0, -0.32), (0.6, -0.16)], 0.02, BLUE, 0.0, "XZ", (h[0], h[1] + 0.05, h[2] + 1.42))
+    rider(BLUE, cloak, (0.36, 0.30, 0.22), hair=None, head=head, right=staff)
+
+
 def g_speciale_cav():
     horse((0.93, 0.91, 0.88), barding=GOLD)
     rider(GOLD, DSTEEL, DSTEEL, (0.3, 0.3, 0.34),

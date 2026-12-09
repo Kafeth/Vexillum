@@ -84,6 +84,7 @@ namespace Vexillum.Core
                 case UnitClass.FanteriaLeggera: return UnitClass.FanteriaPesante;
                 case UnitClass.Balestrieri: return UnitClass.Arcieri;
                 case UnitClass.CavalleriaLeggera:
+                case UnitClass.Esploratore:
                 case UnitClass.ArcieriACavallo: return UnitClass.CavalleriaPesante;
                 default: return c;
             }
@@ -143,6 +144,14 @@ namespace Vexillum.Core
                         Speed = 8.5f, BonusVsCavalry = 1f, RecruitTime = 28f, Armor = 0.05f,
                         RangedDamage = 8f, RangedRange = 70f, RangedInterval = 3.0f, Spread = 0.09f,
                         CostFood = 80f, CostWood = 60f, CostGold = 50f, UpkeepFood = 0.003f,
+                    };
+                case UnitClass.Esploratore:
+                    // Uno per addestramento (16 "uomini" = una figura): 80 cibo, 20 s, veloce, nessun attacco
+                    return new UnitStats
+                    {
+                        RegimentSize = 16, Health = 55f, MeleeDamage = 0f, MeleeInterval = 2f, MeleeRange = 1.6f,
+                        Speed = 10.5f, BonusVsCavalry = 1f, RecruitTime = 2.5f, Armor = 0.05f,
+                        CostFood = 80f / GameRules.UnitCostScale, CostWood = 0f, CostGold = 0f, UpkeepFood = 0.002f,
                     };
                 case UnitClass.Picchieri:
                     return new UnitStats
@@ -218,7 +227,7 @@ namespace Vexillum.Core
             for (int i = 0; i < UnitClasses.BaseCount; i++) civ.Units[i] = BaseStats((UnitClass)i);
             // Armi d'assedio: uguali per tutte le civiltà, con nomi propri
             // Varianti leggere e balestrieri: statistiche base comuni, nomi propri
-            foreach (var nc in new[] { UnitClass.FanteriaLeggera, UnitClass.Balestrieri, UnitClass.CavalleriaLeggera, UnitClass.ArcieriACavallo })
+            foreach (var nc in new[] { UnitClass.FanteriaLeggera, UnitClass.Balestrieri, UnitClass.CavalleriaLeggera, UnitClass.ArcieriACavallo, UnitClass.Esploratore })
                 civ.Units[(int)nc] = BaseStats(nc);
             civ.Units[(int)UnitClass.Ariete] = SiegeStats(UnitClass.Ariete);
             civ.Units[(int)UnitClass.Mangano] = SiegeStats(UnitClass.Mangano);
@@ -234,6 +243,7 @@ namespace Vexillum.Core
                 full[(int)UnitClass.Balestrieri] = "Balestrieri";
                 full[(int)UnitClass.CavalleriaLeggera] = "Cavalleria leggera";
                 full[(int)UnitClass.ArcieriACavallo] = "Arcieri a cavallo";
+                full[(int)UnitClass.Esploratore] = "Esploratori";
                 civ.UnitNames = full;
             }
             return civ;

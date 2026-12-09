@@ -580,7 +580,8 @@ namespace VexillumTool
     {
         static SimMatch Fresh(int seed = 1)
         {
-            var m = new SimMatch(new SimSettings { Seed = seed, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 600f, NoAi = true });
+            // Prove dei ruoli: tutti vedono tutto, così i tiratori a lunga gittata non hanno bisogno di vedette (la visione ha le sue prove)
+            var m = new SimMatch(new SimSettings { Seed = seed, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 600f, NoAi = true, RevealAll = true });
             foreach (var t in m.Teams) { t.Tier = 4; t.Food = 5000f; t.Wood = 5000f; t.Gold = 5000f; }
             return m;
         }
@@ -1568,8 +1569,92 @@ namespace VexillumTool
             check(c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] == poolOff || c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] < poolOff + 1, "autoproduzione: spenta");
         }
 
+        /// <summary>Visione: raggi, altezza, linea di vista, esploratori che vedono sopra le alture e non combattono, l'IA che li addestra.</summary>
+        static void VisionTests(Action<bool, string> check)
+        {
+            SimMatch Probe(string map) { return new SimMatch(new SimSettings { Seed = 3, MapId = map, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, NoAi = true, MaxSeconds = 600f }); }
+
+            // In piano: un fante vede a 40 m ma non a 80 m
+            var m = Probe(MapLibrary.ValleDelFalco);
+            var basePos = new Vec2(m.Map.StartX[0], m.Map.StartZ[0]);
+            m.Step();
+            check(!m.IsVisibleTo(0, basePos + new Vec2(GameRules.VisionMunicipio + 30f, 0f)), "visione: il Municipio non vede oltre il suo raggio");
+            var me = m.SpawnRegiment(0, UnitClass.FanteriaPesante, basePos + new Vec2(160f, 0f), new Vec2(1f, 0f), 1);
+            for (int i = 0; i < 6; i++) m.Step();
+            check(m.IsVisibleTo(0, me.Centroid + new Vec2(40f, 0f)), "visione: un fante vede a 40 m");
+            check(!m.IsVisibleTo(0, me.Centroid + new Vec2(85f, 0f)) || m.Map.HeightAt(me.Centroid.X, me.Centroid.Y) > m.Map.HeightAt(me.Centroid.X + 85f, me.Centroid.Y) + 3f, "visione: un fante in piano non vede a 85 m");
+
+            // Altura: il bordo dell'Altopiano. Sotto il bordo non si vede chi sta sopra; da sopra si vede chi sta sotto;
+            // l'esploratore vede sopra l'altura dallo stesso punto
+            var a = Probe(MapLibrary.Altopiano);
+            Vec2 low = Vec2.Zero, top = Vec2.Zero; bool found = false;
+            for (int k = 0; k < 64 && !found; k++)
+            {
+                float ang = k * 6.2831853f / 64f;
+                var dir = new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang));
+                for (float rr = 150f; rr < 420f && !found; rr += 4f)
+                {
+                    var p = dir * rr;
+                    if (a.Map.IsBlockedAt(p.X, p.Y) || a.Map.HeightAt(p.X, p.Y) > 6f) continue;
+                    var t = p - dir * 48f;
+                    if (a.Map.HeightAt(t.X, t.Y) < 20f || a.Map.IsBlockedAt(t.X, t.Y)) break;
+                    // Bordo a strapiombo tra i due punti (non una rampa)
+                    bool cliff = false;
+                    for (float f = 0.1f; f < 0.9f; f += 0.05f) { var q = p - dir * (48f * f); if (a.Map.IsBlockedAt(q.X, q.Y)) cliff = true; }
+                    if (cliff) { low = p; top = t; found = true; }
+                }
+            }
+            check(found, "visione: trovato un bordo a strapiombo sull'Altopiano");
+            if (found)
+            {
+                var below = a.SpawnRegiment(0, UnitClass.FanteriaPesante, low, Vec2.NormalizeSafe(top - low, new Vec2(1f, 0f)), 1);
+                var above = a.SpawnRegiment(1, UnitClass.Arcieri, top, Vec2.NormalizeSafe(low - top, new Vec2(1f, 0f)), 1);
+                a.Step();
+                check(!a.IsVisibleTo(0, above.Centroid, 4f), $"visione: dal basso non si vede chi sta sull'altura ({a.Map.HeightAt(low.X, low.Y):F0} m contro {a.Map.HeightAt(top.X, top.Y):F0} m)");
+                check(a.IsVisibleTo(1, below.Centroid, 4f), "visione: dall'altura si vede chi sta sotto");
+                for (int i = 0; i < 3; i++) a.Step();
+                check(below.Enemy == null, "visione: chi sta sotto non sceglie come bersaglio chi non vede sull'altura");
+                check(above.Enemy == below, "visione: dall'altura i tiratori prendono di mira chi sta sotto");
+                var scout = a.SpawnRegiment(0, UnitClass.Esploratore, low + Vec2.NormalizeSafe(low - top, new Vec2(1f, 0f)) * 6f, new Vec2(1f, 0f), 1);
+                for (int i = 0; i < 6; i++) a.Step();
+                check(a.IsVisibleTo(0, above.Centroid, 4f), "visione: l'esploratore vede sopra l'altura");
+            }
+
+            // Esploratore: dal Municipio e dalla Scuderia, tier 1, non combatte
+            check(GameRules.CanTrain(BuildingKind.Municipio, UnitClass.Esploratore) && GameRules.CanTrain(BuildingKind.Scuderia, UnitClass.Esploratore)
+                  && !GameRules.CanTrain(BuildingKind.Caserma, UnitClass.Esploratore) && GameRules.TierOf(UnitClass.Esploratore) == 1, "esploratore: Municipio e Scuderia, tier 1");
+            var e = Probe(MapLibrary.ValleDelFalco);
+            check(e.TryTrain(0, e.Teams[0].Municipio.Id, UnitClass.Esploratore, 1), "esploratore: si addestra al Municipio");
+            for (int i = 0; i < 260; i++) e.Step();
+            bool trained = false;
+            foreach (var r in e.Regiments) if (r.Team == 0 && r.Class == UnitClass.Esploratore && r.Alive > 0) trained = true;
+            foreach (var t in e.Teams) if (t.Pool[(int)UnitClass.Esploratore] > 0) trained = true;
+            check(trained, "esploratore: uscito dal Municipio dopo l'addestramento");
+            var sp = new Vec2(e.Map.StartX[0] + 150f, e.Map.StartZ[0]);
+            var sc = e.SpawnRegiment(0, UnitClass.Esploratore, sp, new Vec2(1f, 0f), 1);
+            var foe = e.SpawnRegiment(1, UnitClass.FanteriaLeggera, sp + new Vec2(4f, 0f), new Vec2(-1f, 0f), 3);
+            sc.Order = new SimOrder { Active = true, Target = foe };
+            for (int i = 0; i < 60; i++) e.Step();
+            check(sc.DamageDealt == 0f && sc.Enemy == null, "esploratore: non attacca nemmeno con un ordine d'attacco");
+            check(SimMatch.VisionOfRegiment(sc) >= 2.5f * SimMatch.VisionOfRegiment(foe), "esploratore: vede molto più lontano di un fante");
+
+            // L'IA addestra un esploratore nei primi minuti e lo manda in giro
+            var ai = new SimMatch(new SimSettings { Seed = 7, MapId = MapLibrary.PassoDelCorvo, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, MaxSeconds = 400f });
+            bool aiScout = false; float far = 0f;
+            for (int i = 0; i < 2400 && !ai.Over; i++)
+            {
+                ai.Step();
+                if (i % 50 != 0) continue;
+                foreach (var r in ai.Regiments)
+                    if (r.Class == UnitClass.Esploratore && r.Alive > 0) { aiScout = true; far = Math.Max(far, Vec2.Distance(r.Centroid, ai.Teams[r.Team].CapitalPos)); }
+            }
+            check(aiScout, "IA: addestra un esploratore entro 4 minuti");
+            check(far > 300f, $"IA: l'esploratore va in ricognizione lontano dalla base ({far:F0} m)");
+        }
+
         public static void Run(Action<bool, string> check)
         {
+            VisionTests(check);
             // Determinismo: stesso seme, stesso risultato
             var a = new SimMatch(new SimSettings { Seed = 5, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, BattleMode = true, BattleRegiments = 8, MaxSeconds = 400f }).Run();
             var b = new SimMatch(new SimSettings { Seed = 5, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, BattleMode = true, BattleRegiments = 8, MaxSeconds = 400f }).Run();

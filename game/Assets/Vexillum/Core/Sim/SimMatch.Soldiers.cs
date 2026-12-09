@@ -134,6 +134,7 @@ namespace Vexillum.Core.Sim
                         }
                 }
 
+                if (enemy >= 0 && GameRules.IsNonCombat(reg.Class)) enemy = -1; // gli esploratori non combattono
                 if (enemy >= 0)
                 {
                     float ex = _px[enemy] - px, ey = _py[enemy] - py;

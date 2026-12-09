@@ -44,6 +44,18 @@ namespace VexillumTool
                     return 0;
                 case "info": return Info(args[1]);
                 case "map": return PrintMap(args.Length > 1 ? args[1] : MapLibrary.ValleDelFalco);
+                case "pathdebug":
+                {
+                    var pm = MapLibrary.Get(args[1]);
+                    var nav = new Vexillum.Core.Sim.NavGrid(pm);
+                    var to = new Vec2(float.Parse(args[2]), float.Parse(args[3]));
+                    var reach = nav.Reachable(new Vec2(pm.StartX[0], pm.StartZ[0]));
+                    Console.WriteLine($"raggiungibile (riempimento): {nav.ReachableAt(reach, to.X, to.Y)} bloccato {pm.IsBlockedAt(to.X, to.Y)}");
+                    var cur = new Vec2(pm.StartX[0], pm.StartZ[0]);
+                    foreach (var p in nav.FindPath(cur, to)) { Console.WriteLine($"  {p.X:F0},{p.Y:F0} libero {nav.LineClear(cur, p)}"); cur = p; }
+                    return 0;
+                }
+                case "mapdump": return DumpMap(args[1], args.Length > 2 ? int.Parse(args[2]) : 1, args.Length > 3 ? args[3] : args[1] + ".bin");
                 case "digest": return Digest(args[1]);
                 case "docs": return DocCommands.Units(args);
                 case "evolve": return EvolveCommands.Run(args);
@@ -116,6 +128,27 @@ namespace VexillumTool
                     Console.WriteLine(string.Format(ci, "E {0} {1} {2}", Ms(e.Time), (int)e.Kind, ps));
                 }
             }
+            return 0;
+        }
+
+        /// <summary>
+        /// Esporta una mappa in binario per le anteprime (tools/maps/render.py): grid (i32), size (f32), altezze (f32), bloccato (u8),
+        /// numero di giacimenti (i32) con tipo (u8), x, z (f32), numero di basi (i32) con x, z (f32).
+        /// </summary>
+        static int DumpMap(string id, int per, string path)
+        {
+            var map = MapLibrary.Get(id, per);
+            using (var w = new BinaryWriter(File.Create(path)))
+            {
+                w.Write(map.Grid); w.Write(map.Size);
+                foreach (var h in map.Height) w.Write(h);
+                foreach (var b in map.Blocked) w.Write((byte)(b ? 1 : 0));
+                w.Write(map.Deposits.Length);
+                foreach (var d in map.Deposits) { w.Write((byte)d.Kind); w.Write(d.X); w.Write(d.Z); }
+                w.Write(map.StartX.Length);
+                for (int i = 0; i < map.StartX.Length; i++) { w.Write(map.StartX[i]); w.Write(map.StartZ[i]); }
+            }
+            Console.WriteLine($"{map.Name}: {map.Deposits.Length} giacimenti, {map.StartX.Length} basi -> {path}");
             return 0;
         }
 
@@ -299,7 +332,8 @@ namespace VexillumTool
                 for (int i = 0; i < UnitClasses.Count; i++)
                 {
                     var s = civ.Units[i];
-                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && s.MeleeDamage > 0 && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
+                    bool nonCombat = GameRules.IsNonCombat((UnitClass)i);
+                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && (s.MeleeDamage > 0) != nonCombat && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
                     bool earlyCav = civ.Id == Civilizations.Grifone && (UnitClass)i == UnitClass.CavalleriaLeggera; // eccezione voluta: cavalleggeri del Grifone al tier 1
                     Check(s.Tier == (earlyCav ? 1 : GameRules.TierOf((UnitClass)i)), $"tier coerente {civ.Id}/{i}");
                     Check((int)s.Archetype < UnitClasses.BaseCount, $"archetipo base {civ.Id}/{i}");

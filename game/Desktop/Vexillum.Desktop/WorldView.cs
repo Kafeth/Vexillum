@@ -216,7 +216,7 @@ namespace Vexillum.Desktop
             _camCenterX = float.NaN;
             if (match == null) return;
             BuildMinimapTexture(match.Map);
-            _fogN = Math.Max(32, (int)(match.Map.Size / 5f));
+            _fogN = Math.Clamp((int)(match.Map.Size / 5f), 32, 254); // il rilievo ha un vertice per angolo di cella: (n+1)² < 65536 (indici a 16 bit)
             _fogPixels = new Color[_fogN * _fogN];
             var img = Raylib.GenImageColor(_fogN, _fogN, Color.Black);
             _fog = Raylib.LoadTextureFromImage(img);
@@ -456,20 +456,11 @@ namespace Vexillum.Desktop
             if (!FogActive) { Array.Fill(visible, true); }
             else
             {
-                void Reveal(Vec2 c, float rad)
-                {
-                    int x0 = Math.Max(0, (int)((c.X - rad + match.Map.Half) / cell)), x1 = Math.Min(_fogN - 1, (int)((c.X + rad + match.Map.Half) / cell));
-                    int y0 = Math.Max(0, (int)((c.Y - rad + match.Map.Half) / cell)), y1 = Math.Min(_fogN - 1, (int)((c.Y + rad + match.Map.Half) / cell));
-                    for (int iy = y0; iy <= y1; iy++)
-                        for (int ix = x0; ix <= x1; ix++)
-                        {
-                            float wx = -match.Map.Half + (ix + 0.5f) * cell - c.X, wz = -match.Map.Half + (iy + 0.5f) * cell - c.Y;
-                            if (wx * wx + wz * wz <= rad * rad) visible[iy * _fogN + ix] = true;
-                        }
-                }
-                foreach (var r in match.Regiments) if (Session.Friendly(match, r.Team) && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
-                foreach (var b in match.Buildings) if (Session.Friendly(match, b.Team) && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
-                foreach (var w in match.Workers) if (Session.Friendly(match, w.Team) && !w.Dead) Reveal(w.Pos, GameRules.WorkerVision);
+                // La visibilità viene dalla griglia del simulatore (raggi, altezza e linea di vista): la stessa che usa l'IA
+                int team = Session.PlayerTeam;
+                for (int iy = 0; iy < _fogN; iy++)
+                    for (int ix = 0; ix < _fogN; ix++)
+                        visible[iy * _fogN + ix] = match.IsPointVisible(team, -match.Map.Half + (ix + 0.5f) * cell, -match.Map.Half + (iy + 0.5f) * cell);
             }
             // Bordo sfumato: media 3×3 della visibilità
             for (int iy = 0; iy < _fogN; iy++)
@@ -1034,7 +1025,7 @@ namespace Vexillum.Desktop
         static float ModelScale(UnitClass c, UnitClass archetype)
         {
             if (GameRules.IsSiegeClass(c)) return 1.15f;
-            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || archetype == UnitClass.CavalleriaPesante) return 1.3f;
+            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || c == UnitClass.Esploratore || archetype == UnitClass.CavalleriaPesante) return 1.3f;
             return 1.7f;
         }
 
@@ -1130,7 +1121,7 @@ namespace Vexillum.Desktop
         {
             switch (r.Class)
             {
-                case UnitClass.CavalleriaPesante: case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: return 1;
+                case UnitClass.CavalleriaPesante: case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: case UnitClass.Esploratore: return 1;
                 case UnitClass.Ariete: case UnitClass.Mangano: case UnitClass.Balista: return 2;
                 case UnitClass.Speciale: return r.Archetype == UnitClass.CavalleriaPesante ? 1 : 0;
                 default: return 0;
@@ -1436,6 +1427,7 @@ namespace Vexillum.Desktop
                 case UnitClass.Ariete: return "AT";
                 case UnitClass.Mangano: return "MG";
                 case UnitClass.Balista: return "BL";
+                case UnitClass.Esploratore: return "ES";
                 default: return "??";
             }
         }
@@ -1505,7 +1497,7 @@ namespace Vexillum.Desktop
         static Models.HumanPose GalleryPose(UnitClass cls, UnitClass arch)
         {
             var p = new Models.HumanPose();
-            bool mounted = cls == UnitClass.CavalleriaPesante || cls == UnitClass.CavalleriaLeggera || cls == UnitClass.ArcieriACavallo
+            bool mounted = cls == UnitClass.CavalleriaPesante || cls == UnitClass.CavalleriaLeggera || cls == UnitClass.ArcieriACavallo || cls == UnitClass.Esploratore
                 || (cls == UnitClass.Speciale && arch == UnitClass.CavalleriaPesante);
             if (mounted)
             {

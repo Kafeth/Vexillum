@@ -544,6 +544,7 @@ void main()
         {
             string name = specialCav ? "unit_SpecialeCav" : "unit_" + cls;
             var m = LoadVxm(name);
+            if (m == null && cls == UnitClass.Esploratore) m = LoadVxm("unit_CavalleriaLeggera");
             if (m == null) return null;
             var b = new MeshBuilder();
             float[] scales; float spread = 1.5f; float[] yaws = { 0f, -0.12f, 0.12f };
@@ -569,7 +570,7 @@ void main()
                 case UnitClass.Ariete: b.BlobShadow(0, 0, 3.8f, 6.5f, 100); break;
                 case UnitClass.Mangano: b.BlobShadow(0, 0, 4.2f, 5.0f, 100); break;
                 case UnitClass.Balista: b.BlobShadow(0, 0, 3.4f, 4.0f, 100); break;
-                case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: b.BlobShadow(0, 0, 2.6f, 3.8f); break;
+                case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: case UnitClass.Esploratore: b.BlobShadow(0, 0, 2.6f, 3.8f); break;
                 default: b.BlobShadow(0, 0, 3.0f, 4.2f); break;
             }
             Add(b, m, team);
@@ -862,6 +863,11 @@ void main()
                     b.BlobShadow(0, 0, 2.6f, 3.8f);
                     Horse(b, new Color(168, 128, 84, 255), new Color(0, 0, 0, 0), false, 1.0f);
                     Man(b, 0f, 0f, cloth, false, false, Weapon.Bow, 1.0f, 2.45f);
+                    break;
+                case UnitClass.Esploratore:
+                    b.BlobShadow(0, 0, 2.6f, 3.8f);
+                    Horse(b, new Color(196, 190, 178, 255), new Color(0, 0, 0, 0), false, 1.0f);
+                    Man(b, 0f, 0f, cloth, false, false, Weapon.None, 1.0f, 2.45f);
                     break;
                 case UnitClass.Ariete:
                     b.BlobShadow(0, 0, 3.8f, 6.5f, 100);

@@ -43,6 +43,7 @@ Economia: cibo ×1.05.
 | Balestrieri del Grifone | 2 | 8 | 1200 | 75 / 1.4 | 240 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0675 |
 | Cavalleggeri dell'Ordine | 1 | 6 | 1667 | 200 / 1.3 | — | 10.45 m/s | 85 / 0 / 34 | 22 s | 0.15 |
 | Arcieri a cavallo dell'Ordine | 3 | 6 | 1200 | 90 / 1.4 | 120 a 70 m / 3 | 9.35 m/s | 80 / 60 / 43 | 28 s | 0.135 |
+| Esploratori | 1 | 1 | 880 | 0 / 2 | — | 10.5 m/s | 12 / 0 / 0 | 3 s | 0.096 |
 
 Schede:
 
@@ -58,6 +59,7 @@ Schede:
 - **Balestrieri del Grifone** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 427 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cavalleggeri dell'Ordine** (tier 1): comportamento da cavalleria pesante; carica +75% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
 - **Arcieri a cavallo dell'Ordine** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 386 danni/s; corazza 5%; potenza a distanza teorica 240 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Esploratori** (tier 1): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 0 danni/s; corazza 5%.
 
 ## Lega dei Liberi Comuni
 
@@ -77,6 +79,7 @@ Schede:
 | Balestrieri comunali | 2 | 8 | 1200 | 75 / 1.4 | 240 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 23 s | 0.0675 |
 | Cavalleggeri cittadini | 2 | 6 | 1667 | 160 / 1.3 | — | 9.5 m/s | 102 / 0 / 48 | 21 s | 0.15 |
 | Arcieri a cavallo comunali | 3 | 6 | 1200 | 72 / 1.4 | 120 a 70 m / 3 | 8.5 m/s | 96 / 72 / 60 | 27 s | 0.135 |
+| Esploratori | 1 | 1 | 880 | 0 / 2 | — | 10.5 m/s | 12 / 0 / 0 | 2 s | 0.096 |
 
 Schede:
 
@@ -92,6 +95,7 @@ Schede:
 - **Balestrieri comunali** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 427 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cavalleggeri cittadini** (tier 2): comportamento da cavalleria pesante; carica +60% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 738 danni/s; corazza 10%.
 - **Arcieri a cavallo comunali** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 309 danni/s; corazza 5%; potenza a distanza teorica 240 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Esploratori** (tier 1): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 0 danni/s; corazza 5%.
 
 ## Clan di Selvascura
 
@@ -113,6 +117,7 @@ Economia: legno ×1.2.
 | Balestrieri del clan | 2 | 8 | 1200 | 75 / 1.4 | 264 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0675 |
 | Cavalleggeri del clan | 2 | 6 | 1333 | 200 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.15 |
 | Arcieri a cavallo del clan | 3 | 7 | 1280 | 96 / 1.4 | 140.8 a 88 m / 2.61 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.144 |
+| Esploratori | 1 | 1 | 880 | 0 / 2 | — | 10.5 m/s | 12 / 0 / 0 | 3 s | 0.096 |
 
 Schede:
 
@@ -128,6 +133,7 @@ Schede:
 - **Balestrieri del clan** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 469 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cavalleggeri del clan** (tier 2): comportamento da cavalleria pesante; carica +60% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
 - **Arcieri a cavallo del clan** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 480 danni/s; corazza 5%; potenza a distanza teorica 378 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Esploratori** (tier 1): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 0 danni/s; corazza 5%.
 
 ## Corona di Aldria
 
@@ -147,6 +153,7 @@ Schede:
 | Balestrieri regi | 2 | 8 | 1200 | 75 / 1.4 | 240 a 75 m / 4.5 | 3 m/s | 100 / 80 / 50 | 24 s | 0.0675 |
 | Cavalleria leggera regia | 2 | 6 | 1667 | 200 / 1.3 | — | 9.5 m/s | 85 / 0 / 40 | 22 s | 0.15 |
 | Arcieri a cavallo regi | 3 | 6 | 1200 | 90 / 1.4 | 120 a 70 m / 3 | 8.5 m/s | 80 / 60 / 50 | 28 s | 0.135 |
+| Esploratori | 1 | 1 | 880 | 0 / 2 | — | 10.5 m/s | 12 / 0 / 0 | 3 s | 0.096 |
 
 Schede:
 
@@ -162,6 +169,7 @@ Schede:
 - **Balestrieri regi** (tier 2): comportamento da arcieri; potenza di mischia teorica del reggimento 429 danni/s; corazza 10%; perforante (ignora 35% di corazza); potenza a distanza teorica 427 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
 - **Cavalleria leggera regia** (tier 2): comportamento da cavalleria pesante; carica +60% al primo colpo dopo una corsa; potenza di mischia teorica del reggimento 923 danni/s; corazza 10%.
 - **Arcieri a cavallo regi** (tier 3): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 386 danni/s; corazza 5%; potenza a distanza teorica 240 danni/s a bersaglio centrato (le frecce si disperdono con la distanza).
+- **Esploratori** (tier 1): comportamento da cavalleria pesante; potenza di mischia teorica del reggimento 0 danni/s; corazza 5%.
 
 ## Evoluzione del Municipio
 
@@ -178,11 +186,11 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | Edificio | Punti vita | Costo | Costruzione | Produzione |
 |---|---|---|---|---|---|
 | municipio | 10000 | — | — | base 1.5 cibo, 0.8 legno, 0.6 oro al secondo; addestra fanteria leggera e evolve |
-| fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 6 |
+| fattoria | 800 | 60 legno | 30 s | 1 cibo/s, solo se entro 55 m da un granaio o dal Municipio che ne serve al massimo 8 |
 | segheria | 1500 | 80 legno | 20 s | 0.45 legno/s (su un giacimento di legno) |
 | miniera | 1500 | 100 legno | 20 s | 0.35 oro/s (su un giacimento d'oro) |
 | torre | 1800 | 120 legno + 40 oro | 25 s | tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m |
-| muro | 3000 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
+| muro | 4500 | 30 legno (tier 2) | 6 s | sbarra il passo ai nemici (non ai propri soldati); si abbatte con gli arieti |
 | castello | 9000 | 500 legno + 400 oro (tier 3) | 90 s | 8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro 110 m |
 | fabbro | 2500 | 150 legno + 50 oro (tier 2) | 30 s | sblocca i potenziamenti di attacco e armatura (uno per giocatore) |
 | caserma | 3000 | 150 legno | 30 s | addestra fanteria leggera, fanteria pesante e picchieri (una unità alla volta, con coda e autoproduzione) |
@@ -190,7 +198,7 @@ Sblocchi: tier 1 fanteria leggera e arcieri; tier 2 fanteria pesante, picchieri,
 | scuderia | 3000 | 175 legno + 25 oro | 35 s | addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo |
 | laboratorio d'assedio | 3000 | 200 legno + 50 oro (tier 2) | 40 s | costruisce arieti, mangani e baliste |
 | università | 3500 | 250 legno + 150 oro (tier 3) | 60 s | ricerca le tecnologie maggiori (una alla volta, ciascuna una volta sola) |
-| granaio | 2500 | 120 legno | 50 s | centro del cibo: serve fino a 6 fattorie entro 55 m (massimo 5 granai) |
+| granaio | 2500 | 120 legno | 50 s | centro del cibo: serve fino a 8 fattorie entro 55 m (massimo 5 granai) |
 
 L'unità unica di ogni civiltà (classe Speciale) si addestra solo nel Castello.
 

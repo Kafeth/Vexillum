@@ -158,11 +158,14 @@ namespace Vexillum.Core.Sim
                 // Si vede solo ciò che sta nel raggio di visione (vedi SimMatch.Intel.cs)
                 var enemies = new List<SimRegiment>(_visibleEnemies[t]);
                 enemies.RemoveAll(e => e.Alive <= 0);
+                var scouts = new List<SimRegiment>();
                 foreach (var r in Regiments)
-                    if (r.Alive > 0 && r.Team == t && !r.Forming) own.Add(r);
+                    if (r.Alive > 0 && r.Team == t && !r.Forming) (r.Class == UnitClass.Esploratore ? scouts : own).Add(r);
 
                 if (!Settings.BattleMode)
                 {
+                    AITrainScouts(t, td, scouts.Count);
+                    AIScouts(t, scouts, own);
                     AIWorkers(t, td);
                     AIEconomy(t, td, own);
                     AIRecruit(t, td);
@@ -509,8 +512,146 @@ namespace Vexillum.Core.Sim
         /// Esploratore: il reggimento più veloce gira tra la zona del Municipio nemico (a 110 m, entro la sua visione) e i giacimenti della metà avversaria.
         /// Se muore ne parte un altro dopo una pausa.
         /// </summary>
+        // ───────── Esploratori ─────────
+        readonly float[] _aiScoutDied = PerPlayer(-1e9f);
+        readonly int[] _aiScoutSeen = new int[SimSettings.MaxPlayers];
+        readonly int[] _aiScoutWp = new int[SimSettings.MaxPlayers];
+        List<Vec2> _vantage;
+
+        /// <summary>Quanti esploratori tiene l'IA: uno ai livelli facile e medio, due al difficile.</summary>
+        int ScoutsWanted(int t) { return Settings.LevelOf(t) == AiLevel.Difficile ? 2 : 1; }
+
+        /// <summary>Addestra un esploratore dal Municipio (o dalla Scuderia) quando ne mancano; dopo una perdita aspetta un po'.</summary>
+        void AITrainScouts(int t, SimTeam td, int alive)
+        {
+            if (Time < 25f || Time - _aiScoutDied[t] < 50f) return;
+            if (alive < _aiScoutSeen[t]) _aiScoutDied[t] = Time;
+            _aiScoutSeen[t] = alive;
+            if (Time - _aiScoutDied[t] < 50f) return;
+            int pipe = alive + (int)Math.Round(ClassPipeline(t, UnitClass.Esploratore) * GameRules.AiLotFor(td.Civ.Stats(UnitClass.Esploratore)));
+            if (pipe >= ScoutsWanted(t)) return;
+            GameRules.UnitCost(td.Civ.Stats(UnitClass.Esploratore), out float f, out _, out _);
+            if (td.Food < f + 50f) return;
+            TryRecruit(t, UnitClass.Esploratore, 1, false, true);
+        }
+
+        /// <summary>
+        /// Punti panoramici della mappa: cime praticabili che dominano i dintorni (almeno 7 m sopra la media a 80 m), ordinati
+        /// dal più alto. Servono agli esploratori per vedere lontano e oltre le alture.
+        /// </summary>
+        List<Vec2> Vantage()
+        {
+            if (_vantage != null) return _vantage;
+            var pts = new List<KeyValuePair<float, Vec2>>();
+            for (float z = -Map.Half + 60f; z < Map.Half - 60f; z += 40f)
+                for (float x = -Map.Half + 60f; x < Map.Half - 60f; x += 40f)
+                {
+                    if (Map.IsBlockedAt(x, z)) continue;
+                    float h = Map.HeightAt(x, z), around = 0f;
+                    for (int k = 0; k < 8; k++) around += Map.HeightAt(x + 80f * (float)Math.Cos(k * 0.785f), z + 80f * (float)Math.Sin(k * 0.785f));
+                    float gain = h - around / 8f;
+                    if (gain >= 7f) pts.Add(new KeyValuePair<float, Vec2>(gain, new Vec2(x, z)));
+                }
+            pts.Sort((a, b) => b.Key.CompareTo(a.Key));
+            _vantage = new List<Vec2>();
+            foreach (var p in pts)
+            {
+                bool near = false;
+                foreach (var q in _vantage) if (Vec2.DistanceSq(p.Value, q) < 120f * 120f) { near = true; break; }
+                if (!near && NavFor[0].ReachableAt(_reachAll ?? (_reachAll = NavFor[0].Reachable(Teams[0].CapitalPos)), p.Value.X, p.Value.Y)) _vantage.Add(p.Value);
+            }
+            return _vantage;
+        }
+        bool[] _reachAll;
+
+        /// <summary>
+        /// Guida gli esploratori: il primo gira tra la base nemica, i suoi giacimenti e i punti panoramici; il secondo si mette sul
+        /// punto panoramico più vicino all'esercito o al suo obiettivo, o gli cavalca davanti. Se un nemico si avvicina, scappano.
+        /// </summary>
+        void AIScouts(int t, List<SimRegiment> scouts, List<SimRegiment> own)
+        {
+            if (scouts.Count == 0) return;
+            var td = Teams[t];
+            var enemies = _visibleEnemies[t];
+            for (int k = 0; k < scouts.Count; k++)
+            {
+                var sc = scouts[k];
+                // Fuga: nemico combattente vicino
+                SimRegiment threat = null; float td2 = 75f * 75f;
+                foreach (var e in enemies)
+                {
+                    if (e.Alive <= 0 || GameRules.IsNonCombat(e.Class)) continue;
+                    float d2 = Vec2.DistanceSq(e.Centroid, sc.Centroid);
+                    if (d2 < td2) { td2 = d2; threat = e; }
+                }
+                if (threat != null)
+                {
+                    var away = Vec2.NormalizeSafe(sc.Centroid - threat.Centroid, Vec2.NormalizeSafe(td.CapitalPos - sc.Centroid, new Vec2(1f, 0f)));
+                    var home = Vec2.NormalizeSafe(td.CapitalPos - sc.Centroid, away);
+                    var dest = NavFor[t].FreePoint(sc.Centroid + Vec2.NormalizeSafe(away + home, home) * 140f);
+                    sc.Order = new SimOrder { Active = true, Destination = dest };
+                    continue;
+                }
+                Vec2 wp;
+                if (k == 1 && own.Count > 0)
+                {
+                    // Vedetta dell'esercito: punto panoramico vicino all'esercito, altrimenti 70 m davanti a lui verso il nemico
+                    var c = Vec2.Zero; foreach (var r in own) c += r.Centroid; c = c / own.Count;
+                    var toE = Vec2.NormalizeSafe(Teams[PrimaryFoe(t)].CapitalPos - c, new Vec2(1f, 0f));
+                    wp = NavFor[t].FreePoint(c + toE * 70f);
+                    float best = 200f * 200f;
+                    foreach (var v in Vantage())
+                    {
+                        float d2 = Vec2.DistanceSq(v, c + toE * 60f);
+                        if (d2 < best) { best = d2; wp = v; }
+                    }
+                }
+                else
+                {
+                    var wl = ScoutRoute(t);
+                    int idx = _aiScoutWp[t] % wl.Count;
+                    wp = wl[idx];
+                    if (Vec2.Distance(sc.Centroid, wp) < 30f || (!sc.Order.Active && sc.Mode == RegimentMode.Fermo && Vec2.Distance(sc.Centroid, wp) < 80f)) { _aiScoutWp[t]++; wp = wl[_aiScoutWp[t] % wl.Count]; }
+                }
+                if (!sc.Order.Active || Vec2.Distance(sc.Order.Destination, wp) > 5f)
+                    sc.Order = new SimOrder { Active = true, Destination = wp };
+            }
+        }
+
+        /// <summary>Giro dell'esploratore: davanti alla base nemica, i giacimenti dalla sua parte, i punti panoramici.</summary>
+        List<Vec2> ScoutRoute(int t)
+        {
+            if (_aiScoutPts[t] != null) return _aiScoutPts[t];
+            var pts = new List<Vec2>();
+            var ec = Teams[PrimaryFoe(t)].CapitalPos;
+            var toUs = Vec2.NormalizeSafe(Teams[t].CapitalPos - ec, new Vec2(-1f, 0f));
+            var p0 = NavFor[t].FreePoint(ec + toUs * 120f);
+            var vant = Vantage();
+            var near = new List<KeyValuePair<float, Vec2>>();
+            float side = Math.Sign(ec.X);
+            foreach (var d in Map.Deposits)
+            {
+                if (Math.Sign(d.X) != side) continue;
+                var dp = new Vec2(d.X, d.Z);
+                near.Add(new KeyValuePair<float, Vec2>(Vec2.Distance(dp, ec), NavFor[t].FreePoint(dp + toUs * 20f)));
+            }
+            near.Sort((a, b) => a.Key.CompareTo(b.Key));
+            if (vant.Count > 0) pts.Add(vant[0]);
+            pts.Add(p0);
+            for (int i = 0; i < near.Count && i < 6; i++)
+            {
+                pts.Add(near[i].Value);
+                if (i % 2 == 1 && vant.Count > 1 + i / 2) pts.Add(vant[1 + i / 2]);
+            }
+            pts.Add(p0);
+            _aiScoutPts[t] = pts;
+            return pts;
+        }
+
         void AIScout(int t, List<SimRegiment> own)
         {
+            // Con un esploratore vero non si stacca un reggimento dall'esercito
+            foreach (var r in Regiments) if (r.Team == t && r.Alive > 0 && r.Class == UnitClass.Esploratore) { _aiScout[t] = -1; return; }
             SimRegiment scout = null;
             if (_aiScout[t] >= 0)
             {

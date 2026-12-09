@@ -48,7 +48,11 @@ Incursioni e assedio: le unità normali abbattono gli edifici comuni (fattorie, 
 
 ## Unità
 
-Ogni addestramento produce un solo soldato, che esce dall'edificio, è subito selezionabile e va al punto di raduno, come negli RTS classici (per esempio fanteria pesante 60 cibo e 30 oro, circa 12 s; arieti e altre macchine invariati). Più soldati si possono unire in un blocco con **M**. L'acqua profonda non si attraversa (l'acqua bassa ai bordi è un guado). `VexillumTool costs` elenca costi e tempi di ogni unità.
+Ogni addestramento produce un solo soldato, che esce dall'edificio, è subito selezionabile e va al punto di raduno, come negli RTS classici (per esempio fanteria pesante 60 cibo e 30 oro, circa 12 s; arieti e altre macchine invariati). Più soldati si possono unire in un blocco con **M**. L'acqua profonda (mare, laghi, fiumi) non si attraversa; guadi, lingue di sabbia e rive sì. `VexillumTool costs` elenca costi e tempi di ogni unità.
+
+**Esploratore** (Municipio, tasto W nel suo pannello, e Scuderia; 80 cibo, 20 s): a cavallo, veloce, non combatte (un ordine d'attacco diventa uno spostamento). Vede a 170 m e sopra le alture.
+
+**Visione.** La nebbia segue raggi bassi (fanti 55 m, tiratori 62, cavalleria 70, assedio 40, lavoratori 30, edifici 35, Municipio 85) e alti per esploratori (170), torri (190) e castelli (140). Dall'alto si vede più lontano (fino a +60%); dal basso non si vede chi sta su un'altura (a 10 m di dislivello la vista è nulla oltre i 16 m), e creste e bordi coprono la linea di vista; esploratori, torri e castelli vedono sopra le alture. Le unità attaccano da sole solo i nemici che si vedono: chi tiene un'altura colpisce chi sta sotto senza essere visto, e dall'alto i tiratori tirano più lontano.
 
 ## Opzioni
 

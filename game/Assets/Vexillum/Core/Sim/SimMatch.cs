@@ -125,7 +125,8 @@ namespace Vexillum.Core.Sim
                 var toEnemy = ToEnemy(t);
                 if (settings.BattleMode)
                 {
-                    var armyCenter = new Vec2(capPos.X > 0f ? 100f : -100f, np == 2 ? 0f : capPos.Y * 0.8f);
+                    // Campo di battaglia della mappa (sulle mappe con acqua o catene il centro non è sempre praticabile)
+                    var armyCenter = new Vec2(capPos.X > 0f ? -Map.BattleX : Map.BattleX, np == 2 ? Map.BattleZ : capPos.Y * 0.8f);
                     DeployBattleArmy(t, civ, Math.Max(4, settings.BattleRegiments), armyCenter, toEnemy);
                 }
                 else

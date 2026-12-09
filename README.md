@@ -1,6 +1,6 @@
 # Vexillum
 
-RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità simulate una per una (ogni unità vale 16 uomini; nessun tetto, in un 1 contro 1 restano sotto il migliaio in totale), reggimenti comandati come unità, costruzione libera su mappe progettate a mano, simmetriche e con alture e montagne. Più un visualizzatore di replay che funziona senza il gioco.
+RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità simulate una per una (ogni unità vale 16 uomini; nessun tetto, in un 1 contro 1 restano sotto il migliaio in totale), reggimenti comandati come unità, costruzione libera su mappe disegnate e scolpite, simmetriche, con alture a strapiombo, passi stretti, mare, laghi e fiumi. Più un visualizzatore di replay che funziona senza il gioco.
 
 | Cartella | Contenuto |
 |---|---|
@@ -21,7 +21,8 @@ RTS medievale su larga scala nello spirito di *Ashes of the Singularity*: unità
 - **Partite a squadre 2 contro 2, 3 contro 3, 4 contro 4** (contro l'IA o in multigiocatore diretto con un amico alleato o avversario, gli altri posti all'IA): basi distribuite sui due lati della mappa, visione condivisa fra alleati, chi perde il Municipio esce dalla partita, vince il lato che distrugge tutti i Municipi avversari.
 - **Mura**: 4.500 punti vita, le armi non d'assedio fanno solo il 40% del danno; ogni segmento si migliora in muro di pietra (tier 2, +50% punti vita) e in mura merlate (tier 3, punti vita doppi e arcieri sui camminamenti). I propri soldati e quelli alleati passano, i nemici no.
 - **Tutorial** guidato dal menu (12 passi, avversario facile); gruppi di controllo (Ctrl+numero), coda di addestramento, punto di raduno e nebbia di guerra.
-- **Mappe fisse e simmetriche** (specchio sull'asse centrale) con colline, valli, mesas e montagne impraticabili: Valle del Falco, Passo del Corvo, Altopiano, Tre Strade, L'Anello, Rocce Sparse. Pendenza e altura contano (±15% di danno).
+- **Dieci mappe fisse e simmetriche** da 1,4 km, scolpite dal rumore su un disegno (non figure geometriche): Valle del Falco, Passo del Corvo, Altopiano, Tre Strade, L'Anello, Rocce Sparse e quattro con l'acqua (Il Golfo, Lo Stretto, Il Fiume, I Laghi). Catene con passi stretti, alture a strapiombo con poche rampe, acqua profonda invalicabile con guadi e lingue di sabbia; 50–58 giacimenti per mappa. Pendenza e altura contano (±15% di danno, più gittata dall'alto).
+- **Visione con le alture**: raggi bassi per soldati ed edifici, alti per esploratori e torri; dall'alto si vede di più, dal basso non si vede chi sta sull'altura (salvo esploratori e torri), il terreno copre la linea di vista. Si bersaglia solo ciò che si vede. **Esploratore**: a cavallo, non combatte, dal Municipio e dalla Scuderia; l'IA lo usa per la ricognizione e come vedetta.
 - **Municipio a 4 tier**, uguale per tutte le civiltà: tier 1 fanteria e arcieri, tier 2 picchieri, tier 3 cavalleria, tier 4 l'unità speciale della civiltà.
 - **4 civiltà**: Ordine del Grifone (cavalleria), Lega dei Liberi Comuni (fanteria), Clan di Selvascura (arcieri), Corona di Aldria (polivalente).
 - Nessun morale e nessuna rete di rifornimento: un reggimento combatte finché non è annientato. IA a regole, due modalità (partita libera e battaglia campale).
