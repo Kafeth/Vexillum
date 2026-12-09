@@ -1282,6 +1282,10 @@ namespace Vexillum.Desktop
                 p.ShL = 0.4f * sw; p.ShR = -0.4f * sw;
                 p.ElL = -0.3f - 0.15f * Math.Max(0f, -sw); p.ElR = -0.3f - 0.15f * Math.Max(0f, sw);
                 p.Lean = 0.1f;
+                // in marcia lo scudo resta davanti al corpo e la picca dritta
+                if (shield) { p.ShL = -0.3f + 0.08f * sw; p.ElL = -0.7f; }
+                if (r.Class == UnitClass.Picchieri) { p.ShR = -0.05f * sw; p.ElR = -0.58f; }
+                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
             }
             else
             {
@@ -1289,7 +1293,11 @@ namespace Vexillum.Desktop
                 float b = MathF.Sin(time * 1.3f + id * 1.7f);
                 p.Lean = 0.02f * b; p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f;
                 p.ShL = 0.03f * b; p.ShR = -0.03f * b; p.ElL = -0.2f; p.ElR = -0.2f;
-                if (shield) { p.ShL = -0.25f; p.ElL = -0.7f; }
+                // scudo verticale davanti al fianco (spalla + gomito = -1, vedi SHIELD_TILT in humans.py); picca in verticale
+                if (shield) { p.ShL = -0.3f; p.ElL = -0.7f; }
+                if (r.Class == UnitClass.Picchieri) { p.ShR = 0f; p.ElR = -0.58f; }
+                // balestra imbracciata bassa davanti al corpo, non trascinata per terra
+                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
             }
             if (!fight) return;
             if (!moving) { p.HipL = -0.35f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.35f; p.Lean = 0.12f; }
@@ -1319,8 +1327,9 @@ namespace Vexillum.Desktop
                 {
                     float q = Frac(time * 1.0f + id * 0.37f);
                     float a = q < 0.5f ? -Smooth(q / 0.5f) : q < 0.62f ? -1f + 2f * Smooth((q - 0.5f) / 0.12f) : 1f - Smooth((q - 0.62f) / 0.38f);
-                    p.ShR = -0.15f - 0.4f * a; p.ElR = -0.35f;
-                    p.ShL = -0.6f - 0.4f * a; p.ElL = -0.6f;
+                    // picca abbassata in orizzontale sotto il braccio, la sinistra davanti la guida; l'affondo è il passo del corpo
+                    p.ShR = 0.9f - 0.15f * a; p.ElR = 0f;
+                    p.ShL = -0.6f - 0.2f * a; p.ElL = -0.6f;
                     p.Lean = 0.15f + 0.15f * a;
                     lunge = a > 0f ? a * 1.0f : a * 0.3f;
                     break;
@@ -1334,7 +1343,7 @@ namespace Vexillum.Desktop
                     else if (q < 0.58f) { float k = Smooth((q - 0.45f) / 0.13f); sh = Lerp(-2.6f, -0.5f, k); el = Lerp(-0.6f, -0.1f, k); lean = Lerp(-0.05f, 0.4f, k); a = -1f + 2f * k; }
                     else { float k = Smooth((q - 0.58f) / 0.42f); sh = Lerp(-0.5f, -0.7f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.4f, 0.12f, k); a = 1f - k; }
                     p.ShR = sh; p.ElR = el; p.Lean = lean;
-                    if (shield) { p.ShL = -0.55f; p.ElL = -1.0f; }
+                    if (shield) { p.ShL = -0.45f; p.ElL = -0.6f; }
                     else { p.ShL = -0.1f; p.ElL = -0.2f; }
                     if (!moving) { p.HipL = -0.35f - 0.25f * Math.Max(0f, a); p.KneeL = 0.3f + 0.2f * Math.Max(0f, a); }
                     lunge = a > 0f ? a * 1.2f : a * 0.3f;
@@ -1479,8 +1488,10 @@ namespace Vexillum.Desktop
                     float x = -66f + c * 12f, z = t * 16f;
                     var cls = (UnitClass)c;
                     var arch = cls == UnitClass.Speciale ? UnitClass.CavalleriaPesante : cls;
+                    Models.SetPose(GalleryPose(cls, arch));
                     Models.Draw(Models.Unit(cls, arch, t), Place(x, GroundY(x, z), z, 0.4f, ModelScale(cls, arch)), Color.White);
                 }
+            Models.SetPose(default);
             int k = 0;
             foreach (BuildingKind bk in Enum.GetValues(typeof(BuildingKind)))
             {
@@ -1488,6 +1499,24 @@ namespace Vexillum.Desktop
                 Models.Draw(Models.Building(bk, 0), Place(x, GroundY(x, z), z, 0.5f, 1f), Color.White);
                 k++;
             }
+        }
+
+        /// <summary>Posa a riposo per la galleria dei modelli (la stessa di un reparto fermo fuori combattimento).</summary>
+        static Models.HumanPose GalleryPose(UnitClass cls, UnitClass arch)
+        {
+            var p = new Models.HumanPose();
+            bool mounted = cls == UnitClass.CavalleriaPesante || cls == UnitClass.CavalleriaLeggera || cls == UnitClass.ArcieriACavallo
+                || (cls == UnitClass.Speciale && arch == UnitClass.CavalleriaPesante);
+            if (mounted)
+            {
+                p.ShL = -0.15f; p.ElL = -0.35f; p.ShR = -0.1f; p.ElR = cls == UnitClass.ArcieriACavallo ? -0.4f : -1.2f; p.Neck = 0.06f;
+                return p;
+            }
+            p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f; p.ElL = -0.2f; p.ElR = -0.2f;
+            if (cls == UnitClass.FanteriaPesante || cls == UnitClass.FanteriaLeggera) { p.ShL = -0.3f; p.ElL = -0.7f; }
+            if (cls == UnitClass.Picchieri) { p.ShR = 0f; p.ElR = -0.58f; }
+            if (cls == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+            return p;
         }
 
         // ───── Anteprima di costruzione ─────

@@ -649,35 +649,67 @@ def s_demolish():
 
 
 def res_wheat():
+    """Covone di grano legato con lo spago: fascio di steli che si apre in basso e in alto, spighe grandi a ventaglio."""
+    straw, straw_d, ear, ear_d = (0.90, 0.74, 0.36), (0.78, 0.60, 0.26), (0.96, 0.80, 0.38), (0.86, 0.64, 0.24)
     with Rec() as r:
-        cyl((0, 0, 0.0), 0.05, 1.6, (0.8, 0.65, 0.25), 8, rough=1)
-        for i in range(7):
-            a = i * 2 * PI / 7
-            x, y = math.cos(a) * 0.3, math.sin(a) * 0.3
-            beam((0, 0, -0.5), (x, y, 0.9), 0.08, (0.85, 0.7, 0.28))
-            sphere((x * 1.4, y * 1.4, 1.1), 0.12, (0.95, 0.78, 0.3), (0.8, 0.8, 1.9), 0.8)
-        beam((0, 0, 0.1), (0, 0, 0.1), 0.01, WHITE)
-        cyl((0, 0, 0.0), 0.25, 0.14, RED, 14)
+        cyl((0, 0, -0.75), 0.5, 0.9, straw_d, 16, r2=0.28, rough=0.9)
+        cyl((0, 0, 0.2), 0.28, 0.75, straw, 16, r2=0.42, rough=0.9)
+        n = 7
+        for i in range(n):
+            a = i * 2 * PI / n + 0.2
+            dx, dy = math.cos(a), math.sin(a)
+            lean = 0.45 + 0.1 * (i % 3)
+            base = (dx * 0.3, dy * 0.3, 0.5)
+            tip = (dx * (0.3 + lean), dy * (0.3 + lean), 1.35 - 0.1 * (i % 2))
+            beam(base, tip, 0.11, straw, 6, rough=0.9)
+            ax = (tip[0] - base[0], tip[1] - base[1], tip[2] - base[2])
+            l = math.sqrt(sum(v * v for v in ax)); ax = tuple(v / l for v in ax)
+            c = (tip[0] + ax[0] * 0.32, tip[1] + ax[1] * 0.32, tip[2] + ax[2] * 0.32)
+            o = sphere((0, 0, 0), 0.22, ear if i % 2 else ear_d, (0.75, 0.75, 1.9), 0.7)
+            group([o], c, tuple(Vector((0, 0, 1)).rotation_difference(Vector(ax)).to_euler()))
+        sphere((0, 0, 1.45), 0.22, ear, (0.75, 0.75, 1.9), 0.7)
+        cyl((0, 0, -0.08), 0.27, 0.16, (0.55, 0.36, 0.18), 20, rough=0.9)
     return r.get()
 
 
 def res_logs():
+    """Catasta di tre tronchi: corteccia bruna, testate chiare con il midollo scuro."""
+    bark, bark_d = (0.24, 0.12, 0.05), (0.19, 0.10, 0.04)
+    heart, pith = (0.90, 0.72, 0.46), (0.70, 0.50, 0.28)
     with Rec() as r:
-        for k in range(3):
-            for j in range(3 - k):
-                x = (j - (2 - k) / 2) * 0.62
-                cyl((x, 0, 0.3 + k * 0.53), 0.3, 1.6, (0.55, 0.37, 0.2), 14, rot=(PI / 2, 0, 0), rough=0.9)
-                cyl((x, 0.81, 0.3 + k * 0.53), 0.22, 0.02, (0.85, 0.7, 0.45), 14, rot=(PI / 2, 0, 0), rough=0.9)
+        for (x, z, rad, ln, col) in ((-0.46, 0.0, 0.44, 2.0, bark), (0.46, 0.0, 0.44, 2.1, bark_d), (0.0, 0.78, 0.44, 1.9, bark)):
+            cyl((x, 0, z + 0.44), rad, ln, col, 14, rot=(PI / 2, 0, 0), rough=0.95)
+            for sgn in (-1, 1):
+                y = sgn * ln / 2
+                cyl((x, y, z + 0.44), rad * 0.84, 0.05, heart, 18, rot=(PI / 2, 0, 0), rough=0.9)
+                cyl((x, y + sgn * 0.02, z + 0.44), rad * 0.22, 0.05, pith, 12, rot=(PI / 2, 0, 0), rough=0.9)
+    return r.get()
+
+
+def _coin(c, rot=(0, 0, 0), scale=1.0):
+    with Rec() as r:
+        cyl((0, 0, 0), 0.6, 0.14, (0.86, 0.64, 0.16), 32, rough=0.28, metal=1.0)
+        cyl((0, 0, 0.02), 0.5, 0.14, (0.98, 0.80, 0.30), 32, rough=0.22, metal=1.0)
+        box((0, 0, 0.09), (0.12, 0.42, 0.03), (0.86, 0.64, 0.16), 0.0, rough=0.3, metal=1.0)
+        box((0, 0.06, 0.09), (0.34, 0.1, 0.03), (0.86, 0.64, 0.16), 0.0, rough=0.3, metal=1.0)
+    group(r.get(), c, rot, scale)
     return r.get()
 
 
 def res_gold():
+    """Pila di monete d'oro con il bordo rilevato, una moneta appoggiata in piedi e due sparse."""
     with Rec() as r:
-        for i in range(4):
-            cyl((0.0, 0, 0.1 + i * 0.2), 0.6, 0.17, GOLD, 28, rough=0.3, metal=0.9)
-        cyl((0.15, 0.95, 0.75), 0.6, 0.15, GOLD, 28, rot=(PI / 2 - 0.35, 0, 0), rough=0.3, metal=0.9)
-        cyl((0.15, 1.0, 0.76), 0.4, 0.17, (0.85, 0.62, 0.12), 28, rot=(PI / 2 - 0.35, 0, 0), rough=0.3, metal=0.9)
+        for i in range(11):
+            _coin((-0.42 + 0.04 * math.sin(i * 1.7), -0.2 + 0.03 * math.cos(i * 2.3), 0.07 + i * 0.15), (0, 0, i * 0.4))
+        for i in range(7):
+            _coin((0.5 + 0.04 * math.sin(i * 2.1), -0.35, 0.07 + i * 0.15), (0, 0, i * 0.5))
+        _coin((0.05, 0.6, 0.78), (-(PI / 2 - 0.15), 0, 0.1), 1.3)  # moneta in piedi davanti, con il volto ben visibile
     return r.get()
+
+
+def res_icon(k):
+    objs = RES[k]()
+    group(objs, (0, 0, 0), (0, 0, 0), 1.0)
 
 
 RES = {"f": res_wheat, "l": res_logs, "o": res_gold}
@@ -817,6 +849,8 @@ ICONS += [
 ]
 for k in ("linea", "colonna", "quadrato", "cuneo", "sparso"):
     ICONS.append(("fmt_" + k, (lambda k=k: s_fmt(k)), "iso", 1.12))
+for k in "flo":
+    ICONS.append(("res_" + k, (lambda k=k: res_icon(k)), "front", 1.02))
 for a, b in (("f", "l"), ("l", "o"), ("o", "f")):
     ICONS.append(("trade_%s_%s" % (a, b), (lambda a=a, b=b: s_trade(a, b)), "front", 1.12))
 for n in range(5):

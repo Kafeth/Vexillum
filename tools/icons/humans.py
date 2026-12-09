@@ -34,7 +34,8 @@ BOOT = (0.22, 0.15, 0.10)
 
 
 def sx(s):
-    return 1.0 if s == "L" else -1.0
+    # la figura guarda +Y con Z in alto: la sua destra è +X
+    return -1.0 if s == "L" else 1.0
 
 
 def hand_pos(s):
@@ -88,10 +89,38 @@ def human(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, skin=SKIN, belt=LEATH
 
 
 def sword_r(s=0.62):
-    """Spada nella mano destra, lama in avanti e un po' in alto (impugnatura nella mano)."""
+    """Spada nella mano destra, a riposo con la punta in basso e un po' in avanti, lungo la gamba;
+    alzando il braccio in guardia la lama si porta in avanti, sopra la testa nel caricare il fendente.
+    La lama è girata di taglio: il filo va verso il nemico, il piatto verso i lati."""
     h = hand_pos("R")
+    a = 0.35
+    d = (0.0, math.sin(a), -math.cos(a))
     with hand("R"):
-        mi.sword((h[0], h[1] + 0.2, h[2] + 0.05), s, rot=(-PI / 2 + 0.25, 0, 0))
+        objs = mi.sword((0, 0, 0), s, rot=(0, 0, PI / 2))
+        group(objs, (h[0], h[1] + 0.15 * d[1], h[2] + 0.15 * d[2]), (-(PI - a), 0, 0))
+
+
+# Lo scudo è legato all'avambraccio sinistro, sul lato esterno: la faccia con l'emblema guarda di lato (un po' in avanti)
+# e la sua lunghezza segue l'avambraccio. È costruito inclinato all'indietro di SHIELD_TILT, così quando la posa alza
+# l'avambraccio in guardia (spalla + gomito = -SHIELD_TILT) resta dritto con la punta in basso.
+SHIELD_TILT = 1.0
+SHIELD_OUT = PI / 2 - 0.35  # quanto la faccia guarda di lato invece che in avanti
+
+
+def _shield_at(objs, at, tilt):
+    group(objs, at, (-tilt, 0, 0))
+
+
+def kite_l(s, col, tilt=SHIELD_TILT, at=None):
+    at = at or (sx("L") * (ELB_X + 0.1), 0.02, 1.0)
+    with hand("L"):
+        _shield_at(mi.kite_shield((0, 0, 0), s, col, rot=(0, 0, -sx("L") * SHIELD_OUT)), at, tilt)
+
+
+def round_l(r, col, tilt=SHIELD_TILT, at=None):
+    at = at or (sx("L") * (ELB_X + 0.1), 0.02, 1.0)
+    with hand("L"):
+        _shield_at(mi.round_shield((0, 0, 0), r, col, rot=(-PI / 2, 0, -sx("L") * SHIELD_OUT)), at, tilt)
 
 
 # ───────────── Fanti ─────────────
@@ -102,8 +131,7 @@ def g_fanteria_leggera():
     with body():
         sphere((0, -0.02, 1.93), 0.215, BLUE_D, (1, 1, 0.62))
         cyl((0, 0, 1.88), 0.225, 0.05, LEATHER, 12)
-    with hand("L"):
-        mi.round_shield((0.52, 0.06, 1.0), 0.42, BLUE, rot=(-PI / 2, 0, -0.6))
+    round_l(0.42, BLUE)
     sword_r(0.6)
 
 
@@ -130,8 +158,7 @@ def g_fanteria_pesante():
         box((0, 0.27, 1.12), (0.34, 0.05, 0.7), BLUE, 0)  # sopravveste
         box((0, 0.29, 1.3), (0.06, 0.02, 0.4), GOLD, 0)
         mi.helmet((0, 0, 1.87), STEEL, mi.CREST, True, 0.62)
-    with hand("L"):
-        mi.kite_shield((0.55, 0.1, 1.0), 0.62, BLUE, rot=(0, 0, -0.6))
+    kite_l(0.62, BLUE)
     sword_r(0.68)
 
 
@@ -156,11 +183,12 @@ def g_balestrieri():
         box((0.3, -0.25, 1.0), (0.18, 0.14, 0.4), DWOOD, 0.02)  # borsa dei dardi
     # balestra lungo l'avambraccio destro: alzando il braccio in avanti punta al bersaglio
     h = hand_pos("R")
+    cx = -sx("R") * 0.12  # verso il corpo
     with hand("R"):
-        box((h[0] + 0.12, h[1], h[2] - 0.35), (0.1, 0.1, 0.9), WOOD, 0.02)
-        beam((h[0] + 0.12 - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + 0.12 + 0.45, h[1] + 0.12, h[2] - 0.72), 0.07, DWOOD)
-        beam((h[0] + 0.12 - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + 0.12, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
-        beam((h[0] + 0.12 + 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + 0.12, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
+        box((h[0] + cx, h[1], h[2] - 0.35), (0.1, 0.1, 0.9), WOOD, 0.02)
+        beam((h[0] + cx - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx + 0.45, h[1] + 0.12, h[2] - 0.72), 0.07, DWOOD)
+        beam((h[0] + cx - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
+        beam((h[0] + cx + 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
 
 
 def g_speciale():
@@ -265,11 +293,11 @@ def lance_r(length=3.4, back=1.2, th=0.08, tip=STEEL, pennant=False):
 
 
 def _shield_l(kite=True, col=BLUE):
-    with hand("L"):
-        if kite:
-            mi.kite_shield((0.55, 0.1, 1.0), 0.6, col, rot=(0, 0, -0.6))
-        else:
-            mi.round_shield((0.52, 0.06, 1.0), 0.42, col, rot=(-PI / 2, 0, -0.6))
+    # a cavallo la sinistra tiene le redini (avambraccio poco alzato): scudo meno inclinato, appeso sul fianco sinistro
+    if kite:
+        kite_l(0.6, col, 0.5)
+    else:
+        round_l(0.42, col, 0.5)
 
 
 def _with_body(f):
