@@ -21,6 +21,7 @@ import lib
 from lib import *  # noqa
 import make_icons as mi
 import game_buildings as gb
+import humans
 
 # Dettaglio basso: ogni soldato del gioco è una piccola mesh, ce ne sono centinaia a schermo.
 lib.SEG, lib.RING, lib.MAXV, lib.BEVEL = 8, 5, 8, False
@@ -90,6 +91,9 @@ def collect(jitter=0.0):
         normals = me.corner_normals
         tag = int(o.get("part", 0))
         piv = tuple(mw @ Vector(o["pivot"])) if tag else (0.0, 0.0, 0.0)
+        piv2 = tuple(mw @ Vector(o.get("pivot2", o["pivot"]))) if tag else (0.0, 0.0, 0.0)
+        if tag and "pivot_w" in o:
+            piv, piv2 = tuple(o["pivot_w"]), tuple(o["pivot2_w"])
         for p in me.polygons:
             li = list(p.loop_indices)
             col = cols[min(p.material_index, len(cols) - 1)]
@@ -98,7 +102,7 @@ def collect(jitter=0.0):
                     v = mw @ me.vertices[me.loops[l].vertex_index].co
                     n = (nm @ normals[l].vector).normalized()
                     verts.append(((v.x, v.y, v.z), (n.x, n.y, n.z), col))
-                    PARTS.append((tag, piv))
+                    PARTS.append((tag, piv, piv2))
         oe.to_mesh_clear()
     return verts
 
@@ -209,12 +213,14 @@ def write_vxm(path, verts, scale, anchors=(), parts=None):
         for (kind, p, size) in anchors:
             x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
             out += struct.pack("<B4f", kind, -x, z, y, size * sx)
-    if parts and len(parts) == len(verts) and any(t for t, _ in parts):
-        # "PRT1", int32 numero di vertici, poi per ognuno: 1 byte parte animata, 3 float perno (assi del gioco)
-        out += b"PRT1" + struct.pack("<i", len(parts))
-        for (t, p) in parts:
+    if parts and len(parts) == len(verts) and any(pt[0] for pt in parts):
+        # "PRT2", int32 numero di vertici, poi per ognuno: 1 byte parte animata, 3 float perno, 3 float secondo perno
+        # (ginocchio o gomito per stinchi e avambracci), in assi del gioco
+        out += b"PRT2" + struct.pack("<i", len(parts))
+        for (t, p, q) in parts:
             x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
-            out += struct.pack("<B3f", t, -x, z, y)
+            x2, y2, z2 = q[0] * sx, q[1] * sy, q[2] * sz - zmin
+            out += struct.pack("<B6f", t, -x, z, y, -x2, z2, y2)
     with open(path, "wb") as f:
         f.write(out)
 
@@ -315,7 +321,7 @@ def w_banner():
 #   "bld":      il raggio nominale dell'edificio
 SPECS = []
 for k in ("FanteriaPesante", "Picchieri", "Arcieri", "Balestrieri", "FanteriaLeggera", "Speciale"):
-    SPECS.append(("unit_" + k, mi.UNITS[k], ("k", 1.3)))
+    SPECS.append(("unit_" + k, humans.UNITS[k], ("k", 1.3)))
 SPECS += [
     ("unit_CavalleriaPesante", mi.u_cavalleria_pesante, ("k", 1.6)),
     ("unit_CavalleriaLeggera", mi.u_cavalleria_leggera, ("k", 1.5)),

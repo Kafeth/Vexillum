@@ -17,6 +17,8 @@ namespace Vexillum.Desktop
         readonly List<ushort> _idx = new List<ushort>();
         /// <summary>Dati di animazione per vertice (texcoords2), solo se un modello ne ha: vedi AppendModel.</summary>
         readonly List<Vector2> _anim = new List<Vector2>();
+        /// <summary>Secondo perno e vita delle figure articolate (tangenti): vedi AppendModel.</summary>
+        readonly List<Vector4> _anim2 = new List<Vector4>();
         Matrix4x4 _x = Matrix4x4.Identity;
         readonly Stack<Matrix4x4> _stack = new Stack<Matrix4x4>();
 
@@ -169,10 +171,14 @@ namespace Vexillum.Desktop
 
         /// <summary>Disco piatto scuro semitrasparente a terra: ombra morbida sotto la figura.</summary>
         /// <summary>Aggiunge triangoli non indicizzati di un modello esterno (.vxm). Alfa 250 = colore di squadra, con R come luminosità.</summary>
-        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team, byte[] parts = null, Vector3[] pivots = null)
+        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team, byte[] parts = null, Vector3[] pivots = null,
+            Vector3[] pivots2 = null, Vector3 waist = default)
         {
             bool anim = parts != null && pivots != null && parts.Length == p.Length && pivots.Length == p.Length;
+            bool anim2 = anim && pivots2 != null && pivots2.Length == p.Length;
             if (anim) while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
+            if (anim2) while (_anim2.Count < _pos.Count) _anim2.Add(Vector4.Zero);
+            var wv = Vector3.Transform(waist, _x);
             for (int i = 0; i + 2 < p.Length; i += 3)
             {
                 int k = _pos.Count;
@@ -185,6 +191,12 @@ namespace Vexillum.Desktop
                         // parte animata e perno (Y, Z) per lo shader: x = perno Y + 100 × parte, y = perno Z
                         var pv = Vector3.Transform(pivots[i + j], _x);
                         _anim.Add(parts[i + j] == 0 ? Vector2.Zero : new Vector2(pv.Y + 100f * parts[i + j], pv.Z));
+                        if (anim2)
+                        {
+                            // tangente: secondo perno (Y, Z) e vita (Y, Z)
+                            var q = Vector3.Transform(pivots2[i + j], _x);
+                            _anim2.Add(new Vector4(q.Y, q.Z, wv.Y, wv.Z));
+                        }
                     }
                     _pos.Add(Vector3.Transform(p[i + j], _x));
                     _nor.Add(Vector3.Normalize(Vector3.TransformNormal(n[i + j], _x)));
@@ -239,6 +251,16 @@ namespace Vexillum.Desktop
                 while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
                 mesh.TexCoords2 = (float*)Raylib.MemAlloc((uint)(_pos.Count * 2 * sizeof(float)));
                 for (int i = 0; i < _pos.Count; i++) { mesh.TexCoords2[i * 2] = _anim[i].X; mesh.TexCoords2[i * 2 + 1] = _anim[i].Y; }
+            }
+            if (_anim2.Count > 0)
+            {
+                while (_anim2.Count < _pos.Count) _anim2.Add(Vector4.Zero);
+                mesh.Tangents = (float*)Raylib.MemAlloc((uint)(_pos.Count * 4 * sizeof(float)));
+                for (int i = 0; i < _pos.Count; i++)
+                {
+                    mesh.Tangents[i * 4] = _anim2[i].X; mesh.Tangents[i * 4 + 1] = _anim2[i].Y;
+                    mesh.Tangents[i * 4 + 2] = _anim2[i].Z; mesh.Tangents[i * 4 + 3] = _anim2[i].W;
+                }
             }
             Raylib.UploadMesh(ref mesh, dynamic);
             return mesh;

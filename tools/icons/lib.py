@@ -50,21 +50,24 @@ def mat(col, rough=0.55, metal=0.0):
 # (1/2 gamba sinistra/destra, 3 arma, 4/5 coppie di zampe del cavallo), ruotando attorno al perno (coordinate di creazione).
 TAG = 0
 PIVOT = None
+PIVOT2 = None
+WORLD = False
 
 
 class part:
-    def __init__(self, tag, pivot):
-        self.t, self.p = tag, pivot
+    def __init__(self, tag, pivot, pivot2=None, world=False):
+        # world=True: i perni restano fissi nelle coordinate finali anche se l'oggetto viene poi spostato da group()
+        self.t, self.p, self.p2, self.w = tag, pivot, pivot2, world
 
     def __enter__(self):
-        global TAG, PIVOT
-        self.old = (TAG, PIVOT)
-        TAG, PIVOT = self.t, self.p
+        global TAG, PIVOT, PIVOT2, WORLD
+        self.old = (TAG, PIVOT, PIVOT2, WORLD)
+        TAG, PIVOT, PIVOT2, WORLD = self.t, self.p, self.p2, self.w
         return self
 
     def __exit__(self, *a):
-        global TAG, PIVOT
-        TAG, PIVOT = self.old
+        global TAG, PIVOT, PIVOT2, WORLD
+        TAG, PIVOT, PIVOT2, WORLD = self.old
 
 
 def _fin(o, col, bevel=0.0, smooth=True, rough=0.55, metal=0.0):
@@ -73,6 +76,10 @@ def _fin(o, col, bevel=0.0, smooth=True, rough=0.55, metal=0.0):
         bpy.context.view_layer.update()
         o["part"] = TAG
         o["pivot"] = list(o.matrix_world.inverted() @ Vector(PIVOT))
+        o["pivot2"] = list(o.matrix_world.inverted() @ Vector(PIVOT2 if PIVOT2 is not None else PIVOT))
+        if WORLD:
+            o["pivot_w"] = list(PIVOT)
+            o["pivot2_w"] = list(PIVOT2 if PIVOT2 is not None else PIVOT)
     o.data.materials.append(mat(col, rough, metal))
     if smooth:
         for p in o.data.polygons:
