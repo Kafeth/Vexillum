@@ -612,17 +612,43 @@ namespace Vexillum.Desktop
                 if (!InView(x, z, 4f)) continue;
                 float y = GroundY(x, z);
                 var m = Matrix4x4.CreateScale(1.7f);
-                if (w.State == WorkerState.Moving) y += MathF.Abs(MathF.Sin(time * 10f + w.Id)) * 0.25f;
+                // Arnese e posa: martello al cantiere, ascia alla segheria, piccone alla miniera; gambe e braccio ruotano nello shader
+                int tool = 0;
+                float legs = 0f, arm = 0f, ph = w.Id * 0.37f;
+                if (w.State == WorkerState.Moving)
+                {
+                    float st = MathF.Sin(time * 9f + ph * 6f);
+                    legs = 0.55f * st;
+                    arm = 0.35f * st;   // il braccio con l'arnese oscilla col passo
+                    y += MathF.Abs(MathF.Cos(time * 9f + ph * 6f)) * 0.12f;
+                }
                 else if (w.State == WorkerState.Building)
                 {
-                    // Martellate: il busto si piega avanti e indietro
-                    float swing = MathF.Max(0f, MathF.Sin(time * 7f + w.Id * 1.3f));
-                    m *= Matrix4x4.CreateRotationX(0.35f * swing);
+                    var site = w.Site != 0 ? Controls.FindBuilding(match, w.Site) : null;
+                    bool gather = site != null && site.Complete && SimMatch.IsGatherSite(site);
+                    if (gather) tool = site.Kind == BuildingKind.Miniera ? 2 : 1;
+                    // Colpo: alza lentamente (70% del ciclo), poi cala di scatto; chi raccoglie ha un ritmo più lento e un colpo più ampio
+                    float rate = gather ? 0.9f : 1.6f;
+                    float c = (time * rate + ph) % 1f;
+                    float lift = c < 0.7f ? c / 0.7f : 1f - (c - 0.7f) / 0.3f;
+                    lift = lift * lift * (3f - 2f * lift);
+                    // angolo negativo = testa dell'arnese dietro la spalla (carica), positivo = avanti e in basso (colpo)
+                    arm = gather ? 0.75f - 2.2f * lift : 0.6f - 1.8f * lift;
+                    legs = gather ? 0.12f : 0f;   // gambe un po' divaricate
+                    // il busto accompagna il colpo
+                    m *= Matrix4x4.CreateRotationX((gather ? 0.28f : 0.18f) * (1f - lift));
+                }
+                else
+                {
+                    // A riposo: respiro e un piccolo movimento del braccio
+                    arm = 0.08f * MathF.Sin(time * 1.3f + ph * 5f);
                 }
                 m *= Matrix4x4.CreateRotationY(w.Heading) * Matrix4x4.CreateTranslation(x, y, z);
-                Models.Draw(Models.Worker(w.Team), m, Color.White);
+                Models.SetAnim(legs, arm);
+                Models.Draw(Models.Worker(w.Team, tool), m, Color.White);
                 if (controls.SelectedWorkers.Contains(w.Id)) GroundRing(x, z, 1.8f, 2.6f, Ui.Accent, 20);
             }
+            Models.SetAnim(0f, 0f);
             // Linee verso il cantiere dei lavoratori selezionati
             foreach (var id in controls.SelectedWorkers)
             {
@@ -1137,9 +1163,21 @@ namespace Vexillum.Desktop
                 float rr = 2f + 6f * k;
                 GroundRing(controls.OrderMark.X, controls.OrderMark.Y, rr, rr + 1.2f, col, 28, 0.9f);
             }
-            var td = match.Teams[Session.PlayerTeam];
-            if (td.HasRally && Session.Human(match))
-                Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
+            // Raduno: si vede solo quello degli edifici selezionati, con una linea tratteggiata dall'edificio alla bandiera
+            if (Session.Human(match))
+                foreach (var rb in controls.SelectedSameKind(match))
+                {
+                    if (!rb.HasRally || rb.Team != Session.PlayerTeam) continue;
+                    var rp = rb.Rally;
+                    Models.Draw(Models.Banner(Session.PlayerTeam), Place(rp.X, GroundY(rp.X, rp.Y), rp.Y, 0f, 1.2f), Color.White);
+                    float len = Vec2.Distance(rb.Pos, rp);
+                    int seg = Math.Max(1, (int)(len / 3f));
+                    for (int s = 0; s < seg; s += 2)
+                    {
+                        var a = rb.Pos + (rp - rb.Pos) * (s / (float)seg); var e = rb.Pos + (rp - rb.Pos) * Math.Min(1f, (s + 1) / (float)seg);
+                        Raylib.DrawLine3D(new Vector3(a.X, GroundY(a.X, a.Y) + 0.3f, a.Y), new Vector3(e.X, GroundY(e.X, e.Y) + 0.3f, e.Y), new Color(120, 255, 140, 200));
+                    }
+                }
         }
 
         public static string ClassTag(UnitClass c)

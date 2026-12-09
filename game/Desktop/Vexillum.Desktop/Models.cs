@@ -34,7 +34,7 @@ namespace Vexillum.Desktop
         readonly static Mesh[,] _units = new Mesh[UnitClasses.Count + 1, ColorSlots];
         readonly static Mesh[,] _buildings = new Mesh[14, ColorSlots];
         readonly static Mesh[] _banner = new Mesh[ColorSlots];
-        readonly static Mesh[] _worker = new Mesh[ColorSlots];
+        readonly static Mesh[,] _worker = new Mesh[3, ColorSlots];
         readonly static bool[] _built = new bool[ColorSlots];
         static int Slot(int team) { int t = Math.Clamp(team, 0, ColorSlots - 1); if (!_built[t]) BuildColor(t); return t; }
         readonly static FxAnchor[][] _anchors = new FxAnchor[14][];
@@ -51,7 +51,8 @@ namespace Vexillum.Desktop
         }
         public static Mesh Building(BuildingKind k, int team) { return _buildings[(int)k, Slot(team)]; }
         public static Mesh Banner(int team) { return _banner[Slot(team)]; }
-        public static Mesh Worker(int team) { return _worker[Slot(team)]; }
+        /// <summary>Lavoratore con l'arnese: 0 martello (cantiere, riparazione, a riposo), 1 ascia (segheria), 2 piccone (miniera).</summary>
+        public static Mesh Worker(int team, int tool = 0) { int s = Slot(team); return _worker[Math.Clamp(tool, 0, 2), s]; }
 
         /// <summary>Prepara i modelli dei primi <paramref name="n"/> colori (all'inizio di una partita a squadre, per non costruirli durante il gioco).</summary>
         public static void EnsureColors(int n) { for (int t = 0; t < Math.Min(n, ColorSlots); t++) Slot(t); }
@@ -63,7 +64,7 @@ namespace Vexillum.Desktop
             for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
             _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
             for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
-            _worker[t] = BuildWorker(team);
+            for (int k = 0; k < 3; k++) _worker[k, t] = BuildWorker(team, k);
             var bm = LoadVxm("banner");
             if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
         }
@@ -480,21 +481,49 @@ void main()
         static Color Mix(Color a, Color b, float t) { return MeshBuilder.Mix(a, b, t); }
 
         /// <summary>Lavoratore: tunica di lana col cappuccio del colore della squadra, martello in mano e gerla sulle spalle.</summary>
-        static Mesh BuildWorker(Color team)
+        /// <summary>
+        /// Lavoratore con parti animate (come le unità Blender): gambe 1 e 2 dall'anca, braccio destro con l'arnese (3) dalla spalla.
+        /// Lo shader le ruota: cammina, martella al cantiere, spacca legna o picchia la roccia.
+        /// </summary>
+        static Mesh BuildWorker(Color team, int tool)
         {
             var b = new MeshBuilder();
             b.BlobShadow(0f, 0f, 0.9f, 0.9f);
-            Man(b, 0f, 0f, Mix(new Color(150, 120, 80, 255), team, 0.35f), false, false, Weapon.None);
+            var tunic = Mix(new Color(150, 120, 80, 255), team, 0.35f);
+            // Gambe, ciascuna col suo perno all'anca
+            b.BeginPart(1, new Vector3(-0.22f, 1.0f, 0f)); b.Box(-0.22f, 0f, 0f, 0.36f, 1.0f, 0.4f, Leather); b.Box(-0.22f, 0f, 0.08f, 0.38f, 0.22f, 0.55f, Darker(Leather, 0.3f));
+            b.BeginPart(2, new Vector3(0.22f, 1.0f, 0f)); b.Box(0.22f, 0f, 0f, 0.36f, 1.0f, 0.4f, Leather); b.Box(0.22f, 0f, 0.08f, 0.38f, 0.22f, 0.55f, Darker(Leather, 0.3f));
+            b.EndPart();
+            // Busto, cintura, braccio sinistro, testa
+            b.Frustum(0f, 1.0f, 0f, 1.0f, 0.62f, 0.86f, 0.5f, 1.0f, tunic);
+            b.Box(0f, 1.0f, 0f, 1.04f, 0.16f, 0.66f, Darker(Leather, 0.1f));
+            b.Box(-0.62f, 1.18f, 0.05f, 0.28f, 0.8f, 0.3f, Darker(tunic, 0.15f));
+            b.Sphere(0f, 2.28f, 0f, 0.34f, Skin, 3, 8);
             // Cappuccio e mantellina del colore della squadra (si riconosce da lontano)
             b.Cylinder(0f, 2.36f, 0f, 0.42f, 0.2f, 0.55f, 8, team);
             b.Frustum(0f, 1.72f, 0f, 1.2f, 0.8f, 0.7f, 0.5f, 0.28f, team);
-            // Martello
-            b.Beam(new Vector3(0.7f, 0.9f, 0.2f), new Vector3(0.7f, 1.9f, 0.75f), 0.09f, Wood);
-            b.Box(0.7f, 1.85f, 0.78f, 0.22f, 0.25f, 0.42f, DarkSteel);
             // Gerla con assi
             b.Box(0f, 1.2f, -0.55f, 0.75f, 0.9f, 0.4f, Thatch);
             b.Box(0.05f, 2.0f, -0.6f, 0.12f, 0.9f, 0.12f, Wood);
             b.Box(-0.15f, 2.0f, -0.62f, 0.12f, 0.8f, 0.12f, Wood);
+            // Braccio destro con l'arnese: ruota attorno alla spalla
+            b.BeginPart(3, new Vector3(0.62f, 1.9f, 0.05f));
+            b.Box(0.62f, 1.18f, 0.05f, 0.28f, 0.8f, 0.3f, Darker(tunic, 0.15f));
+            b.Sphere(0.66f, 1.12f, 0.12f, 0.15f, Skin, 2, 6);
+            b.Beam(new Vector3(0.7f, 0.9f, 0.2f), new Vector3(0.7f, 1.9f, 0.75f), 0.09f, Wood);
+            if (tool == 1)
+            {
+                // Ascia: lama larga di lato
+                b.Box(0.7f, 1.6f, 0.95f, 0.08f, 0.45f, 0.42f, Steel);
+            }
+            else if (tool == 2)
+            {
+                // Piccone: punte in avanti e indietro
+                b.Beam(new Vector3(0.7f, 1.95f, 0.35f), new Vector3(0.7f, 1.7f, 1.25f), 0.08f, DarkSteel);
+                b.Beam(new Vector3(0.7f, 1.95f, 0.35f), new Vector3(0.7f, 1.55f, 0.05f), 0.08f, DarkSteel);
+            }
+            else b.Box(0.7f, 1.85f, 0.78f, 0.22f, 0.25f, 0.42f, DarkSteel);   // martello
+            b.EndPart();
             return b.Build();
         }
 

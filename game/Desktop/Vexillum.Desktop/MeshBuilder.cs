@@ -18,11 +18,21 @@ namespace Vexillum.Desktop
         /// <summary>Dati di animazione per vertice (texcoords2), solo se un modello ne ha: vedi AppendModel.</summary>
         readonly List<Vector2> _anim = new List<Vector2>();
         Matrix4x4 _x = Matrix4x4.Identity;
+        /// <summary>Parte animata corrente per le primitive (0 = fissa) e il suo perno, già trasformato: vedi <see cref="BeginPart"/>.</summary>
+        byte _part;
+        Vector3 _pivot;
         readonly Stack<Matrix4x4> _stack = new Stack<Matrix4x4>();
 
         public int VertexCount { get { return _pos.Count; } }
 
         // ───────────── Trasformazioni ─────────────
+
+        /// <summary>
+        /// Le primitive seguenti fanno parte di una parte animata dallo shader: 1 e 2 = gambe (in controfase), 3 = braccio con l'arnese,
+        /// che ruotano attorno all'asse X passante per <paramref name="pivot"/>. <see cref="EndPart"/> torna alle parti fisse.
+        /// </summary>
+        public void BeginPart(byte part, Vector3 pivot) { _part = part; _pivot = Vector3.Transform(pivot, _x); }
+        public void EndPart() { _part = 0; }
 
         public void Push() { _stack.Push(_x); }
         public void Pop() { _x = _stack.Pop(); }
@@ -47,6 +57,13 @@ namespace Vexillum.Desktop
             var wp = Vector3.Transform(p, _x);
             var wn = Vector3.Normalize(Vector3.TransformNormal(n, _x));
             _pos.Add(wp); _nor.Add(wn); _col.Add(Shade(c, wn));
+            if (_part != 0 || _anim.Count > 0)
+            {
+                // Stesso formato dei modelli Blender: x = perno Y + 100 × parte, y = perno Z (lo shader ruota attorno all'asse X)
+                while (_anim.Count < _pos.Count - 1) _anim.Add(Vector2.Zero);
+                if (_part == 0) _anim.Add(Vector2.Zero);
+                else _anim.Add(new Vector2(_pivot.Y + 100f * _part, _pivot.Z));
+            }
             return _pos.Count - 1;
         }
 

@@ -711,8 +711,13 @@ namespace Vexillum.Desktop
                     i++;
                 }
             }
-            if (td.HasRally && Icn(Nx(box), "@rallyoff", true, "Togli il punto di raduno\nLe nuove unità resteranno presso l'edificio.")) session.Issue(GameCommand.Rally(Session.PlayerTeam, td.Rally, false));
-            if (td.HasRally) i++;
+            bool rallies = SimMatch.IsProducer(b) || b.Kind == BuildingKind.Municipio;
+            if (rallies && b.HasRally && Icn(Nx(box), "@rallyoff", true, "Togli il punto di raduno di questo edificio\nLe nuove unità resteranno accanto all'edificio."))
+            {
+                if (_sameKind.Count > 1) { foreach (var o in _sameKind) session.Issue(GameCommand.Rally(Session.PlayerTeam, o.Id, o.Rally, false)); }
+                else session.Issue(GameCommand.Rally(Session.PlayerTeam, b.Id, b.Rally, false));
+            }
+            if (rallies && b.HasRally) i++;
             if (b.Kind != BuildingKind.Municipio)
             {
                 if (Icn(Nx(box), "@demolish", true, "Demolisci (" + Settings.KeyName(Settings.Key(KeyAction.Demolish)) + ")\nRimborso del 75% se il cantiere non è finito."))
@@ -721,7 +726,7 @@ namespace Vexillum.Desktop
                 }
                 i++;
             }
-            Lbl("Clic destro sul terreno: punto di raduno" + (td.HasRally ? " (attivo)" : ""), box.X + 10, y, 11, Ui.Dim);
+            if (rallies) Lbl("Clic destro sul terreno: punto di raduno di questo edificio" + (b.HasRally ? " (attivo)" : ""), box.X + 10, y, 11, Ui.Dim);
             y += 16;
             return y;
         }
@@ -1196,7 +1201,7 @@ namespace Vexillum.Desktop
                 ("Costruisci una Caserma", "Lavoratore selezionato: " + G(1) + " (edifici militari), poi " + G(0) + " per la Caserma. Addestra fanteria e picchieri.",
                     Has(BuildingKind.Caserma, true)),
                 ("Punto di raduno", "Seleziona la Caserma e fai clic destro sul terreno: le nuove truppe andranno lì da sole.",
-                    td.HasRally),
+                    match.Buildings.Exists(x => x.Team == team && x.HasRally && !x.Destroyed)),
                 ("Addestra soldati", "Seleziona la Caserma e premi " + G(0) + ": ogni pressione addestra un soldato (Maiusc: 5), che esce e va al punto di raduno.",
                     ArmyUnits(match, team) > 0),
                 ("Gruppo di controllo", "Seleziona i soldati (clic o riquadro) e premi Ctrl+1: poi il tasto 1 li riseleziona, due volte li centra.",

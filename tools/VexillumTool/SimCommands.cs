@@ -1085,6 +1085,29 @@ namespace VexillumTool
                 check(g != null && Vec2.Distance(g.Centroid, rally) < 15f, "raduno: il reggimento arriva al punto (" + (g != null ? Vec2.Distance(g.Centroid, rally).ToString("F0") : "-") + " m)");
             }
 
+            // Raduno per edificio: va al punto solo chi esce dall'edificio su cui è impostato
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                var c1 = Barracks(m);
+                var c2 = m.AddBuildingForTest(0, BuildingKind.Caserma, td.CapitalPos + new Vec2(td.CapitalPos.X < 0f ? -25f : 25f, 45f));
+                var rally = td.CapitalPos + new Vec2(td.CapitalPos.X < 0f ? 120f : -120f, 0f);
+                check(m.Apply(GameCommand.Rally(0, c1.Id, rally)) && c1.HasRally && !c2.HasRally && !td.HasRally, "raduno per edificio: impostato solo sulla prima caserma");
+                check(!m.Apply(GameCommand.Rally(1, c1.Id, rally)), "raduno per edificio: non sull'edificio avversario");
+                int before = m.Regiments.Count;
+                m.Apply(GameCommand.Train(0, c1.Id, UnitClass.FanteriaLeggera, 1));
+                m.Apply(GameCommand.Train(0, c2.Id, UnitClass.FanteriaLeggera, 1));
+                var stl = td.Civ.Stats(UnitClass.FanteriaLeggera);
+                for (float t0 = 0f; t0 < GameRules.UnitTrainTime(stl) + 1f; t0 += 0.1f) m.Step();
+                int toRally = 0, idle = 0;
+                for (int i = before; i < m.Regiments.Count; i++)
+                {
+                    var r = m.Regiments[i];
+                    if (r.Team != 0) continue;
+                    if (r.Order.Active && Vec2.Distance(r.Order.Destination, rally) < 1e-3f) toRally++; else idle++;
+                }
+                check(toRally == 1 && idle == 1, "raduno per edificio: va al raduno solo l'unità della caserma che lo ha (" + toRally + " al raduno, " + idle + " ferme)");
+            }
+
             // Schieramento in linea: ordine lungo la linea, fronte perpendicolare, reggimenti affiancati
             {
                 var m = Fresh();

@@ -814,7 +814,7 @@ namespace Vexillum.Core.Sim
         /// Una unità appena addestrata compare accanto all'edificio come unità a sé (reggimento di un soldato), subito selezionabile,
         /// e va al punto di raduno se c'è. Si possono unire in blocchi col comando Unisci.
         /// </summary>
-        void AddRecruit(int team, UnitClass cls, Vec2 from, float radius = 6f)
+        void AddRecruit(int team, UnitClass cls, Vec2 from, float radius = 6f, SimBuilding src = null)
         {
             var td = Teams[team];
             var toEnemy = ToEnemy(team);
@@ -825,7 +825,9 @@ namespace Vexillum.Core.Sim
             if (Map.IsBlockedAt(pos.X, pos.Y)) pos = from + toEnemy * (radius + 2f);
             var reg = SpawnRegiment(team, cls, pos, toEnemy, 1);
             _px[_n - 1] = from.X + toEnemy.X * radius; _py[_n - 1] = from.Y + toEnemy.Y * radius;
-            SendToRally(td, reg);
+            // Il raduno dell'edificio da cui esce; senza, quello generale della squadra (solo comandi vecchi o IA)
+            if (src != null && src.HasRally) reg.Order = new SimOrder { Active = true, Destination = src.Rally };
+            else SendToRally(td, reg);
         }
 
         /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
@@ -846,7 +848,7 @@ namespace Vexillum.Core.Sim
                         if (b.Training >= 0)
                         {
                             if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
-                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos, b.Radius); b.Training = -1;
+                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos, b.Radius, b); b.Training = -1;
                         }
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;
