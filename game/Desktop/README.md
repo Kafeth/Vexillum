@@ -40,6 +40,8 @@ Si parte con 3 lavoratori; altri si addestrano al Municipio (50 cibo, 12 s, senz
 
 I soldati non escono dal Municipio: i fanti si addestrano alla Caserma, gli arcieri al Tiro con l'arco, la cavalleria alla Scuderia, l'assedio al Laboratorio d'assedio. Ogni edificio ha il suo punto di raduno (clic destro sul terreno con l'edificio selezionato): ci vanno solo le unità che escono da lì. Il pannello dell'edificio mostra la coda di produzione: la prima icona è l'unità in addestramento con la barra di avanzamento, poi quelle in coda; un clic su un'icona la annulla (quella in corso è rimborsata). Un riquadro trascinato che contiene solo edifici li seleziona; se ne prende più d'uno dello stesso tipo, l'addestramento si distribuisce fra tutti.
 
+Selezione dei lavoratori: nelle opzioni (Gioco) si sceglie se il riquadro prende i lavoratori insieme all'esercito oppure mai; tenendo Alt mentre si trascina il riquadro si prendono solo i lavoratori. Doppio clic su un lavoratore inattivo: tutti gli inattivi sullo schermo; su uno che lavora: quelli sullo schermo che lavorano allo stesso edificio.
+
 Incursioni e assedio: le unità normali abbattono gli edifici comuni (fattorie, segherie, miniere, granai, caserme e simili) con metà del danno, mentre contro Municipio, torri, mura e castello fanno solo il 4%: per quelli servono arieti, mangani e baliste. Sulla minimappa ogni giacimento è sempre segnato (triangolo verde il legno, rombo giallo l'oro), con un anello del colore della squadra che ci ha costruito sopra.
 
 ## Unità

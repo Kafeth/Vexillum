@@ -67,6 +67,8 @@ namespace Vexillum.Desktop
         public static int DefaultSpeedIndex = 1;
         public static bool PauseWhenUnfocused;
         public static bool ConfirmDemolish = true;
+        /// <summary>Riquadro: true = i lavoratori si selezionano insieme all'esercito; false = mai, solo tenendo Alt (come in AoE2).</summary>
+        public static bool WorkersInBox = true;
         public static bool Hints = true;
         public static bool AutoGroup;
         public static bool AttackAlerts = true;
@@ -284,6 +286,7 @@ namespace Vexillum.Desktop
                         case "velocita_partita": DefaultSpeedIndex = Int(v, DefaultSpeedIndex, 0, Session.Speeds.Length - 1); break;
                         case "pausa_in_background": PauseWhenUnfocused = Bool(v, PauseWhenUnfocused); break;
                         case "conferma_demolizione": ConfirmDemolish = Bool(v, ConfirmDemolish); break;
+                        case "lavoratori_nel_riquadro": WorkersInBox = Bool(v, WorkersInBox); break;
                         case "consigli": Hints = Bool(v, Hints); break;
                         case "raggruppa_da_solo": AutoGroup = Bool(v, AutoGroup); break;
                         case "avvisi_attacco": AttackAlerts = Bool(v, AttackAlerts); break;
@@ -314,7 +317,7 @@ namespace Vexillum.Desktop
                 P("dettaglio_truppe", UnitDetail); B("effetti_edifici", BuildingEffects);
                 P("volume_generale", MasterVolume); P("volume_musica", MusicVolume); P("volume_effetti", SfxVolume); P("volume_avvisi", AlertVolume); B("muto_in_background", MuteWhenUnfocused);
                 B("scorrimento_bordi", EdgeScroll); P("velocita_telecamera", CameraSpeed); P("velocita_bordi", EdgeScrollSpeed); P("velocita_rotazione", RotateSpeed); P("velocita_zoom", ZoomSpeed); B("trascina_invertito", InvertDrag);
-                P("velocita_partita", DefaultSpeedIndex); B("pausa_in_background", PauseWhenUnfocused); B("conferma_demolizione", ConfirmDemolish); B("consigli", Hints); B("raggruppa_da_solo", AutoGroup); B("avvisi_attacco", AttackAlerts);
+                P("velocita_partita", DefaultSpeedIndex); B("pausa_in_background", PauseWhenUnfocused); B("conferma_demolizione", ConfirmDemolish); B("lavoratori_nel_riquadro", WorkersInBox); B("consigli", Hints); B("raggruppa_da_solo", AutoGroup); B("avvisi_attacco", AttackAlerts);
                 if (LastMap != null) P("ultima_mappa", LastMap);
                 if (LastCiv != null) P("ultima_civilta", LastCiv);
                 if (LastEnemy != null) P("ultimo_nemico", LastEnemy);

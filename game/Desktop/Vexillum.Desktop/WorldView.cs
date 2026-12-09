@@ -1029,8 +1029,18 @@ namespace Vexillum.Desktop
             return 1.7f;
         }
 
+        // Stato visivo per soldato (posizione e direzione levigate, "in marcia" con isteresi): toglie scatti e rotazioni nervose in mischia
+        struct SoldierLook { public float X, Z, Yaw, Move; public int Frame; }
+        readonly Dictionary<uint, SoldierLook> _look = new Dictionary<uint, SoldierLook>();
+        int _lookFrame;
+
+        static float WrapAngle(float a) { while (a > MathF.PI) a -= MathF.PI * 2f; while (a < -MathF.PI) a += MathF.PI * 2f; return a; }
+
         void DrawSoldiers(SimMatch match, float alpha, Controls controls)
         {
+            _lookFrame++;
+            float fdt = Math.Clamp(Raylib.GetFrameTime(), 0f, 0.1f);
+            float kPos = 1f - MathF.Exp(-fdt * 14f), kMove = 1f - MathF.Exp(-fdt * 5f);
             int n = Math.Min(_curN, match.SoldierCount);
             int prevCursor = 0;
             float time = (float)Raylib.GetTime();
@@ -1057,11 +1067,30 @@ namespace Vexillum.Desktop
                     if (Settings.UnitDetail == 1 && ppmD < 0.9f && (id & 1) == 1) continue;
                     if (Settings.UnitDetail == 0 && ppmD < 1.6f && id % 3 != 0) continue;
                 }
-                float yaw;
                 float sp2 = mvx * mvx + mvz * mvz;
-                bool moving = sp2 > 0.0025f;
-                if (moving) yaw = MathF.Atan2(mvx, mvz);
-                else yaw = MathF.Atan2(r.Facing.X, r.Facing.Y);
+                bool has = _look.TryGetValue(id, out var lk);
+                if (!has || MathF.Abs(lk.X - x) + MathF.Abs(lk.Z - z) > 6f) lk = new SoldierLook { X = x, Z = z, Yaw = MathF.Atan2(r.Facing.X, r.Facing.Y), Move = sp2 > 0.0025f ? 1f : 0f };
+                // Posizione levigata: le piccole spinte fra vicini non si vedono più come scatti
+                lk.X += (x - lk.X) * kPos; lk.Z += (z - lk.Z) * kPos;
+                x = lk.X; z = lk.Z;
+                // In marcia solo se si muove davvero per un po' (isteresi): niente gambe che partono e si fermano in mischia
+                lk.Move += ((sp2 > 0.004f ? 1f : 0f) - lk.Move) * kMove;
+                bool moving = lk.Move > 0.5f;
+                // Direzione: verso il nemico vicino in combattimento, altrimenti verso dove si cammina o il fronte del reggimento;
+                // gira a velocità limitata invece di saltare da un vicino all'altro
+                float want;
+                var foe = r.Enemy != null && r.Enemy.Alive > 0 ? r.Enemy : null;
+                var eb = r.EnemyBuilding != null && !r.EnemyBuilding.Destroyed ? r.EnemyBuilding : null;
+                if (foe != null && Vec2.DistanceSq(foe.Centroid, new Vec2(x, z)) < 18f * 18f) want = MathF.Atan2(foe.Centroid.X - x, foe.Centroid.Y - z);
+                else if (eb != null && Vec2.Distance(eb.Pos, new Vec2(x, z)) < eb.Radius + 6f) want = MathF.Atan2(eb.Pos.X - x, eb.Pos.Y - z);
+                else if (moving && sp2 > 1e-6f) want = MathF.Atan2(mvx, mvz);
+                else want = MathF.Atan2(r.Facing.X, r.Facing.Y);
+                float turn = WrapAngle(want - lk.Yaw);
+                float maxTurn = 4.5f * fdt;
+                lk.Yaw = WrapAngle(lk.Yaw + Math.Clamp(turn, -maxTurn, maxTurn));
+                lk.Frame = _lookFrame;
+                _look[id] = lk;
+                float yaw = lk.Yaw;
                 float y = map.HeightAt(x, z);
                 bool human = IsHuman(r);
                 if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (human ? 0.12f : r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
@@ -1082,6 +1111,13 @@ namespace Vexillum.Desktop
             }
             Models.SetAnim(0f, 0f);
             Models.SetPose(default);
+            // Pulizia dei soldati non più disegnati (morti o fuori vista da un po')
+            if ((_lookFrame & 255) == 0)
+            {
+                var gone = new List<uint>();
+                foreach (var kv in _look) if (_lookFrame - kv.Value.Frame > 120) gone.Add(kv.Key);
+                foreach (var g in gone) _look.Remove(g);
+            }
         }
 
         /// <summary>Fanti con figura umana articolata (anche, ginocchia, spalle, gomiti, busto): vedi tools/icons/humans.py.</summary>

@@ -220,6 +220,7 @@ namespace Vexillum.Desktop
             Check(body, "Consigli per iniziare (obiettivi della prima partita)", ref Settings.Hints);
             Check(body, "Le reclute formano da sole un reggimento quando sono abbastanza", ref Settings.AutoGroup);
             Check(body, "Chiedi conferma prima di demolire", ref Settings.ConfirmDemolish);
+            Check(body, "Riquadro: lavoratori insieme all'esercito (spento: solo con Alt premuto)", ref Settings.WorkersInBox);
             Check(body, "Pausa quando la finestra non è in primo piano (non online)", ref Settings.PauseWhenUnfocused);
         }
 
@@ -255,7 +256,7 @@ namespace Vexillum.Desktop
                     Settings.Keys.Clear();
                     break;
                 case Tab.Gioco:
-                    Settings.DefaultSpeedIndex = 1; Settings.AttackAlerts = true; Settings.Hints = true; Settings.AutoGroup = false; Settings.ConfirmDemolish = true; Settings.PauseWhenUnfocused = false;
+                    Settings.DefaultSpeedIndex = 1; Settings.AttackAlerts = true; Settings.Hints = true; Settings.AutoGroup = false; Settings.ConfirmDemolish = true; Settings.WorkersInBox = true; Settings.PauseWhenUnfocused = false;
                     break;
                 case Tab.Interfaccia:
                     Settings.TextScaleIndex = -1; Settings.ShowFps = false; Settings.ShowLog = true; Settings.Tooltips = true; Settings.RegimentTags = 0; Settings.ColorblindTeams = false;

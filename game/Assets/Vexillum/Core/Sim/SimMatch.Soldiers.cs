@@ -216,8 +216,16 @@ namespace Vexillum.Core.Sim
                     vx = tx / toLen * v0;
                     vy = ty / toLen * v0;
                 }
-                vx += sepX * 3f;
-                vy += sepY * 3f;
+                // Separazione: una piccola sovrapposizione si ignora e in mischia la spinta è debole, così chi combatte resta al suo posto
+                // invece di scostarsi a scatti a ogni passo (prima i soldati in mischia si agitavano di continuo)
+                float sepL2 = sepX * sepX + sepY * sepY;
+                float dead = reg.Spacing * 0.12f;
+                if (sepL2 > dead * dead)
+                {
+                    float sk = inMelee ? 0.8f : 3f;
+                    vx += sepX * sk;
+                    vy += sepY * sk;
+                }
                 float vl0 = (float)Math.Sqrt(vx * vx + vy * vy);
                 if (vl0 > 1e-4f)
                 {

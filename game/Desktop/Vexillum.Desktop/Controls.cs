@@ -406,11 +406,15 @@ namespace Vexillum.Desktop
             {
                 if (_lastClickWorker == wk.Id && Raylib.GetTime() - _lastClickTime < 0.35)
                 {
-                    // Doppio clic: tutti i lavoratori propri sullo schermo
+                    // Doppio clic su un lavoratore inattivo: tutti gli inattivi sullo schermo. Su uno che lavora (o va a lavorare):
+                    // quelli sullo schermo impegnati nello stesso edificio (cantiere, riparazione, segheria o miniera).
+                    bool idle = wk.State == WorkerState.Idle || wk.Site == 0;
                     if (!shift) ClearSelection();
                     foreach (var o in match.Workers)
                     {
                         if (o.Team != Session.PlayerTeam || o.Dead) continue;
+                        bool oIdle = o.State == WorkerState.Idle || o.Site == 0;
+                        if (idle ? !oIdle : (oIdle || o.Site != wk.Site)) continue;
                         var sp = view.ToScreen(o.Pos);
                         if (sp.X < 0 || sp.Y < 0 || sp.X > Raylib.GetScreenWidth() || sp.Y > Raylib.GetScreenHeight()) continue;
                         if (!SelectedWorkers.Contains(o.Id)) SelectedWorkers.Add(o.Id);
@@ -475,11 +479,15 @@ namespace Vexillum.Desktop
             if (!shift) { Selected.Clear(); SelectedWorkers.Clear(); }
             SelectedBuilding = 0; SameBuildings.Clear();
             Inspected = 0;
-            foreach (var r in match.Regiments)
-            {
-                if (r.Team != Session.PlayerTeam || r.Alive <= 0 || r.Forming) continue;
-                if (Ui.Contains(rect, view.ToScreen(r.Centroid)) && !Selected.Contains(r.Id)) Selected.Add(r.Id);
-            }
+            // Alt: solo i lavoratori. Senza Alt, i lavoratori entrano nel riquadro solo se l'opzione lo permette (altrimenti mai, come in AoE2)
+            bool alt = Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt);
+            if (!alt)
+                foreach (var r in match.Regiments)
+                {
+                    if (r.Team != Session.PlayerTeam || r.Alive <= 0 || r.Forming) continue;
+                    if (Ui.Contains(rect, view.ToScreen(r.Centroid)) && !Selected.Contains(r.Id)) Selected.Add(r.Id);
+                }
+            if (alt || Settings.WorkersInBox)
             foreach (var w in match.Workers)
             {
                 if (w.Team != Session.PlayerTeam || w.Dead) continue;
