@@ -50,9 +50,9 @@ def body():
     return part(BODY, WAIST)
 
 
-def human(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, skin=SKIN, belt=LEATHER, skirt=True, hair=HAIR, face=True):
+def human(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, skin=SKIN, belt=LEATHER, skirt=True, hair=HAIR, face=True, legs=True):
     sleeves = sleeves or tunic
-    for s in "LR":
+    for s in ("LR" if legs else ""):
         x = sx(s) * HIP_X
         hip, knee = (x, 0, HIP_Z), (x, 0.02, KNEE_Z)
         with part(THIGH[s], hip):
@@ -176,7 +176,240 @@ def g_speciale():
     sword_r(0.7)
 
 
+# ───────────── Spostare una figura costruita all'origine ─────────────
+
+def shift(objs, off):
+    """Sposta gli oggetti di una figura (cavaliere sulla sella, serventi dietro la macchina) insieme ai loro perni fissi."""
+    group(objs, off)
+    for o in objs:
+        for k in ("pivot_w", "pivot2_w"):
+            if k in o.keys():
+                v = list(o[k])
+                o[k] = [v[0] + off[0], v[1] + off[1], v[2] + off[2]]
+
+
+# ───────────── Cavalli e cavalieri ─────────────
+
+# zampe: anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra
+H_UP = {"FL": 17, "FR": 18, "BL": 19, "BR": 20}
+H_LOW = {"FL": 21, "FR": 22, "BL": 23, "BR": 24}
+NECK = 25
+SEAT = (0.0, -0.1, 0.74)  # spostamento del cavaliere costruito a terra: anche sulla sella
+
+
+def horse(col=(0.55, 0.36, 0.22), mane=DWOOD, barding=None, sock=None):
+    """Cavallo con zampe articolate (spalla o anca, ginocchio o garretto, zoccolo) e collo che annuisce."""
+    dark = tuple(c_ * 0.8 for c_ in col)
+    sphere((0, 0, 1.3), 0.6, col, (0.68, 1.3, 0.62), 0.7)  # tronco
+    sphere((0, 0.62, 1.38), 0.5, col, (0.66, 0.7, 0.72), 0.7)  # petto
+    sphere((0, -0.62, 1.36), 0.5, col, (0.7, 0.72, 0.66), 0.7)  # groppa
+    for key, x, y in (("FL", 0.24, 0.68), ("FR", -0.24, 0.68), ("BL", 0.24, -0.72), ("BR", -0.24, -0.72)):
+        front = key[0] == "F"
+        top, knee, hoof = (x, y, 1.15), (x, y + (0.02 if front else -0.1), 0.58), (x, y, 0.1)
+        with part(H_UP[key], top):
+            beam((x, y, 1.25), knee, 0.3 if front else 0.36, col, 8)
+        with part(H_LOW[key], top, knee):
+            sphere(knee, 0.11, dark)
+            beam(knee, (x, y, 0.16), 0.15, sock or col, 8)
+            cyl((x, y + 0.02, 0.07), 0.12, 0.14, DARK, 8)
+    with part(NECK, (0, 0.85, 1.45)):
+        beam((0, 0.82, 1.45), (0, 1.32, 2.15), 0.42, col, 10)
+        sphere((0, 1.48, 2.22), 0.26, col, (0.78, 1.55, 0.85))  # testa
+        sphere((0, 1.78, 2.12), 0.15, dark)  # muso
+        for ex in (-0.13, 0.13):
+            box((ex, 1.55, 2.3), (0.03, 0.06, 0.05), DARK, 0)
+            cone((ex * 0.8, 1.32, 2.48), 0.06, 0.2, col, 6)  # orecchie
+        box((0, 1.12, 2.05), (0.05, 0.62, 0.18), mane, 0.01, rot=(-0.85, 0, 0))  # criniera
+        beam((0.2, 1.75, 2.1), (0.18, 0.95, 1.85), 0.025, LEATHER)  # redini
+        beam((-0.2, 1.75, 2.1), (-0.18, 0.95, 1.85), 0.025, LEATHER)
+    beam((0, -1.15, 1.5), (0, -1.4, 0.75), 0.13, mane)  # coda
+    box((0, -0.05, 1.68), (0.62, 0.7, 0.08), LEATHER, 0.03)  # sella
+    if barding:
+        box((0, -0.05, 1.6), (1.0, 1.6, 0.12), barding, 0.04)
+        for sx_ in (-0.43, 0.43):
+            box((sx_, -0.05, 1.3), (0.06, 1.5, 0.6), barding, 0.02)
+        box((0.0, 0.95, 1.65), (0.75, 0.4, 0.4), barding, 0.04)
+
+
+def rider(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, hair=HAIR, head=None, left=None, right=None):
+    """Cavaliere: busto e braccia articolati, gambe a cavalcioni ferme; costruito a terra e poi messo in sella."""
+    with Rec() as r:
+        human(tunic, sleeves, trousers, boots, hair=hair, skirt=False, legs=False)
+        for s in "LR":
+            x = sx(s)
+            beam((x * 0.14, 0.05, 1.0), (x * 0.4, 0.42, 0.78), 0.24, trousers, 8)
+            beam((x * 0.4, 0.42, 0.78), (x * 0.46, 0.2, 0.25), 0.19, boots, 8)
+            box((x * 0.46, 0.28, 0.2), (0.15, 0.3, 0.1), boots, 0)
+        if head:
+            head()
+        if left:
+            left()
+        if right:
+            right()
+    shift(r.get(), SEAT)
+
+
+def lance_r(length=3.4, back=1.2, th=0.08, tip=STEEL, pennant=False):
+    """Lancia nella destra, quasi orizzontale a braccio disteso: il gioco la alza a riposo e la abbassa in carica."""
+    h = hand_pos("R")
+    a0 = -0.1
+    d = (0.0, math.cos(a0), math.sin(a0))
+    a = (h[0], h[1] - back * d[1], h[2] - back * d[2])
+    b = (h[0], h[1] + length * d[1], h[2] + length * d[2])
+    with hand("R"):
+        beam(a, b, th, WOOD)
+        cone((b[0], b[1] + 0.2, b[2] - 0.02), th * 1.4, 0.45, tip, 8, rot=(-PI / 2 - a0, 0, 0))
+        cyl((h[0], h[1] + 0.25, h[2] - 0.02), th * 1.6, 0.18, DSTEEL, 8, rot=(-PI / 2 - a0, 0, 0))  # guardamano
+        if pennant:
+            poly([(0, 0), (0.0, -0.3), (0.55, -0.15)], 0.02, BLUE, 0.0, "YZ" if False else "XZ", (h[0], b[1] - 0.5, b[2] + 0.05))
+
+
+def _shield_l(kite=True, col=BLUE):
+    with hand("L"):
+        if kite:
+            mi.kite_shield((0.55, 0.1, 1.0), 0.6, col, rot=(0, 0, -0.6))
+        else:
+            mi.round_shield((0.52, 0.06, 1.0), 0.42, col, rot=(-PI / 2, 0, -0.6))
+
+
+def _with_body(f):
+    def g():
+        with body():
+            f()
+    return g
+
+
+def g_cavalleria_pesante():
+    horse((0.78, 0.76, 0.72), barding=BLUE)
+    rider(STEEL, DSTEEL, DSTEEL, (0.3, 0.3, 0.34),
+          head=_with_body(lambda: mi.helmet((0, 0, 1.87), STEEL, mi.CREST, True, 0.62)),
+          left=lambda: _shield_l(True),
+          right=lambda: lance_r(3.6, 1.2, 0.09))
+
+
+def g_cavalleria_leggera():
+    horse((0.62, 0.45, 0.3), sock=(0.85, 0.82, 0.78))
+    def head():
+        with body():
+            sphere((0, -0.02, 1.93), 0.215, BLUE_D, (1, 1, 0.62))
+            cyl((0, 0, 1.88), 0.225, 0.05, LEATHER, 12)
+    rider(BLUE, (0.62, 0.45, 0.3), (0.35, 0.3, 0.28), head=head,
+          left=lambda: _shield_l(False),
+          right=lambda: lance_r(2.6, 0.7, 0.06))
+
+
+def g_arcieri_a_cavallo():
+    horse((0.5, 0.36, 0.26))
+    green, dgreen = (0.24, 0.50, 0.28), (0.17, 0.38, 0.21)
+    def head():
+        with body():
+            sphere((0, -0.03, 1.86), 0.225, dgreen, (1, 1.05, 1.08))
+            box((0, -0.06, 1.47), (0.62, 0.5, 0.12), dgreen, 0)
+            cyl((0.12, -0.32, 1.32), 0.11, 0.7, LEATHER, 8, rot=(0.25, 0, -0.3))
+            for i in range(3):
+                beam((0.08 + i * 0.05, -0.38, 1.6), (0.15 + i * 0.05, -0.45, 1.9), 0.035, RED)
+    def bow():
+        h = hand_pos("L")
+        with hand("L"):
+            mi.bow((h[0] + 0.03, h[1] + 0.05, h[2] + 0.42), 0.8, rot=(-PI / 2, PI / 2, 0))
+    rider(BLUE, green, (0.36, 0.30, 0.22), hair=None, head=head, left=bow)
+
+
+def g_speciale_cav():
+    horse((0.93, 0.91, 0.88), barding=GOLD)
+    rider(GOLD, DSTEEL, DSTEEL, (0.3, 0.3, 0.34),
+          head=_with_body(lambda: (mi.helmet((0, 0, 1.87), GOLD, BLUE, True, 0.62), box((0, -0.3, 1.1), (0.6, 0.06, 0.9), BLUE, 0))),
+          left=lambda: _shield_l(True),
+          right=lambda: lance_r(3.6, 1.2, 0.09, GOLD))
+
+
+# ───────────── Macchine d'assedio con i serventi ─────────────
+
+WHEEL, ARM = 15, 16
+
+
+def wheel(c, r_, w=0.18, col=DWOOD):
+    """Ruota a raggi che gira attorno al suo asse (parte 15)."""
+    with part(WHEEL, c):
+        cyl(c, r_, w, col, 14, rot=(0, PI / 2, 0))
+        cyl(c, r_ * 0.3, w + 0.08, DSTEEL, 8, rot=(0, PI / 2, 0))
+        for i in range(3):
+            a = i * PI / 3
+            beam((c[0] + 0.02 * (1 if c[0] > 0 else -1), c[1] + r_ * 0.95 * math.cos(a), c[2] + r_ * 0.95 * math.sin(a)),
+                 (c[0] + 0.02 * (1 if c[0] > 0 else -1), c[1] - r_ * 0.95 * math.cos(a), c[2] - r_ * 0.95 * math.sin(a)), 0.07, WOOD)
+
+
+def crew(off, tunic=(0.55, 0.42, 0.3)):
+    """Servente: figura articolata in camicia e berretto, costruita a terra e messa al suo posto."""
+    with Rec() as r:
+        human(tunic, BLUE, DWOOD)
+        with body():
+            sphere((0, -0.02, 1.93), 0.215, BLUE_D, (1, 1, 0.62))
+    shift(r.get(), off)
+
+
+def g_ariete():
+    for sx_ in (-0.85, 0.85):
+        for sy in (-0.9, 0.9):
+            wheel((sx_, sy, 0.42), 0.42)
+    box((0, 0, 0.6), (1.7, 3.0, 0.2), WOOD, 0.03)
+    for sx_ in (-0.75, 0.75):
+        for sy in (-1.3, 1.3):
+            box((sx_, sy, 1.35), (0.15, 0.15, 1.5), WOOD, 0.02)
+    prism_gable((0, 0, 2.05), 1.7, 3.2, 0.75, BLUE, over=0.15)
+    # trave sospesa: oscilla attorno alle corde (parte 16)
+    with part(ARM, (0, 0.3, 6.5)):  # perno alto: la trave va avanti e indietro quasi in piano
+        cyl((0, 0.2, 1.1), 0.27, 4.1, DWOOD, 14, rot=(PI / 2, 0, 0))
+        sphere((0, 2.3, 1.1), 0.34, DSTEEL, (1, 1.3, 1), 0.35, 0.85)
+        cone((0, 2.55, 1.1), 0.26, 0.5, STEEL, 12, rot=(-PI / 2, 0, 0), rough=0.35, metal=0.8)
+        beam((0, -0.4, 1.95), (0, -0.4, 1.05), 0.05, LEATHER)
+        beam((0, 1.0, 1.95), (0, 1.0, 1.05), 0.05, LEATHER)
+    for x in (-0.5, 0.5):
+        crew((x, -2.15, 0.0))
+
+
+def g_mangano():
+    box((0, 0, 0.2), (2.0, 3.4, 0.28), DWOOD, 0.04)
+    for sx_ in (-0.85, 0.85):
+        beam((sx_, -0.7, 0.25), (sx_ * 0.12, 0, 2.7), 0.2, WOOD)
+        beam((sx_, 0.7, 0.25), (sx_ * 0.12, 0, 2.7), 0.2, WOOD)
+    beam((-0.9, 0, 2.7), (0.9, 0, 2.7), 0.2, DWOOD)
+    # braccio con contrappeso e fionda: ruota attorno all'asse in cima ai cavalletti (parte 16)
+    with part(ARM, (0, 0, 2.6)):
+        beam((0, -1.9, 0.95), (0, 1.7, 3.9), 0.2, WOOD)
+        box((0, -1.9, 0.75), (0.95, 0.85, 0.95), BLUE, 0.05, rough=0.4, metal=0.5)
+        beam((0, 1.7, 3.9), (0, 2.4, 1.9), 0.05, LEATHER)
+        sphere((0, 2.4, 1.75), 0.3, STONE, rough=0.9)
+    for sx_ in (-1.0, 1.0):
+        wheel((sx_, 1.2, 0.35), 0.35)
+        wheel((sx_, -1.2, 0.35), 0.35)
+    crew((1.55, -0.6, 0.0))
+    crew((-1.55, -0.6, 0.0))
+
+
+def g_balista():
+    for sx_ in (-0.9, 0.9):
+        wheel((sx_, -0.7, 0.4), 0.4)
+        wheel((sx_, 0.7, 0.4), 0.4)
+    box((0, 0, 0.55), (1.5, 2.2, 0.2), WOOD, 0.03)
+    beam((0, -0.2, 0.6), (0, 0.2, 1.3), 0.25, DWOOD)
+    # telaio con archi, corda e dardo: si inclina per mirare e rincula (parte 16)
+    with part(ARM, (0, 0.2, 1.3)):
+        box((0, 0.2, 1.3), (0.28, 2.6, 0.26), WOOD, 0.04)
+        beam((0.0, 1.2, 1.35), (1.7, 0.7, 1.45), 0.2, DWOOD)
+        beam((0.0, 1.2, 1.35), (-1.7, 0.7, 1.45), 0.2, DWOOD)
+        beam((1.7, 0.7, 1.45), (0, -0.7, 1.45), 0.05, WHITE)
+        beam((-1.7, 0.7, 1.45), (0, -0.7, 1.45), 0.05, WHITE)
+        beam((0, -0.7, 1.58), (0, 2.1, 1.58), 0.1, DWOOD)
+        cone((0, 2.35, 1.58), 0.14, 0.55, STEEL, 12, rot=(-PI / 2, 0, 0), rough=0.3, metal=0.8)
+    box((0, -0.2, 0.9), (1.5, 1.4, 0.25), BLUE, 0.03)
+    crew((0.0, -1.75, 0.0))
+
+
 UNITS = {
     "FanteriaLeggera": g_fanteria_leggera, "Arcieri": g_arcieri, "FanteriaPesante": g_fanteria_pesante,
     "Picchieri": g_picchieri, "Balestrieri": g_balestrieri, "Speciale": g_speciale,
+    "CavalleriaPesante": g_cavalleria_pesante, "CavalleriaLeggera": g_cavalleria_leggera,
+    "ArcieriACavallo": g_arcieri_a_cavallo, "SpecialeCav": g_speciale_cav,
+    "Ariete": g_ariete, "Mangano": g_mangano, "Balista": g_balista,
 }
