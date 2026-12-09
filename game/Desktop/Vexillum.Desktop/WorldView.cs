@@ -1063,15 +1063,123 @@ namespace Vexillum.Desktop
                 if (moving) yaw = MathF.Atan2(mvx, mvz);
                 else yaw = MathF.Atan2(r.Facing.X, r.Facing.Y);
                 float y = map.HeightAt(x, z);
-                if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
+                bool human = IsHuman(r);
+                if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (human ? 0.12f : r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
                 float s = ModelScale(r.Class, r.Archetype);
-                UnitPose(r, id, moving, time, out float legs, out float weapon, out float lunge);
+                float lunge;
+                if (human)
+                {
+                    HumanPose(r, id, moving, time, out var pose, out lunge);
+                    Models.SetPose(pose);
+                }
+                else
+                {
+                    UnitPose(r, id, moving, time, out float legs, out float weapon, out lunge);
+                    Models.SetAnim(legs, weapon);
+                }
                 if (lunge != 0f) { x += MathF.Sin(yaw) * lunge; z += MathF.Cos(yaw) * lunge; }
-                Models.SetAnim(legs, weapon);
                 Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
             }
             Models.SetAnim(0f, 0f);
+            Models.SetPose(default);
         }
+
+        /// <summary>Fanti con figura umana articolata (anche, ginocchia, spalle, gomiti, busto): vedi tools/icons/humans.py.</summary>
+        static bool IsHuman(SimRegiment r)
+        {
+            switch (r.Class)
+            {
+                case UnitClass.FanteriaPesante: case UnitClass.FanteriaLeggera: case UnitClass.Picchieri:
+                case UnitClass.Arcieri: case UnitClass.Balestrieri: return true;
+                case UnitClass.Speciale: return r.Archetype != UnitClass.CavalleriaPesante;
+                default: return false;
+            }
+        }
+
+        /// <summary>
+        /// Posa di un fante articolato. Camminata: passi alterni con il ginocchio che si piega mentre la gamba avanza, braccia
+        /// che oscillano in controfase, busto appena in avanti. Mischia con la spada: scudo alzato davanti, spada caricata sopra
+        /// la testa e calata in un fendente con il busto e un passo avanti. Picca: affondi. Arco: alza l'arco, incocca, tende fino
+        /// al viso, rilascia. Balestra: mira a braccio teso, rinculo. Ogni soldato è sfasato dagli altri.
+        /// </summary>
+        static void HumanPose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        {
+            p = default;
+            lunge = 0f;
+            float ph = id * 0.7f;
+            bool shield = r.Class == UnitClass.FanteriaPesante || r.Class == UnitClass.FanteriaLeggera;
+            bool fight = r.Mode == RegimentMode.Combattimento;
+            if (moving)
+            {
+                float w = time * 9f + ph, sw = MathF.Sin(w), cw = MathF.Cos(w);
+                p.HipL = -0.55f * sw; p.HipR = 0.55f * sw;
+                p.KneeL = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, cw), 1.5f);
+                p.KneeR = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, -cw), 1.5f);
+                p.ShL = 0.4f * sw; p.ShR = -0.4f * sw;
+                p.ElL = -0.3f - 0.15f * Math.Max(0f, -sw); p.ElR = -0.3f - 0.15f * Math.Max(0f, sw);
+                p.Lean = 0.1f;
+            }
+            else
+            {
+                // a riposo: respiro, peso un po' spostato
+                float b = MathF.Sin(time * 1.3f + id * 1.7f);
+                p.Lean = 0.02f * b; p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f;
+                p.ShL = 0.03f * b; p.ShR = -0.03f * b; p.ElL = -0.2f; p.ElR = -0.2f;
+                if (shield) { p.ShL = -0.25f; p.ElL = -0.7f; }
+            }
+            if (!fight) return;
+            if (!moving) { p.HipL = -0.35f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.35f; p.Lean = 0.12f; }
+            switch (r.Class)
+            {
+                case UnitClass.Arcieri:
+                {
+                    float q = Frac(time * 0.55f + id * 0.37f);
+                    p.ShL = -1.5f; p.ElL = 0f;
+                    if (q < 0.15f) { float k = Smooth(q / 0.15f); p.ShR = Lerp(-0.6f, -1.45f, k); p.ElR = Lerp(-0.8f, -0.3f, k); } // incocca
+                    else if (q < 0.7f) { float k = Smooth((q - 0.15f) / 0.55f); p.ShR = Lerp(-1.45f, -1.15f, k); p.ElR = Lerp(-0.3f, -1.95f, k); } // tende
+                    else if (q < 0.78f) { p.ShR = -1.15f; p.ElR = -1.95f; } // mira
+                    else { float k = Smooth((q - 0.78f) / 0.22f); p.ShR = Lerp(-0.7f, -0.6f, k); p.ElR = Lerp(-1.2f, -0.8f, k); p.Lean -= 0.05f * (1f - k); } // rilascio
+                    p.Lean -= 0.1f;
+                    break;
+                }
+                case UnitClass.Balestrieri:
+                {
+                    float q = Frac(time * 0.4f + id * 0.37f);
+                    float kick = q > 0.85f ? MathF.Sin((q - 0.85f) / 0.15f * MathF.PI) : 0f;
+                    p.ShR = -1.5f - 0.35f * kick; p.ElR = 0f;
+                    p.ShL = -1.35f - 0.3f * kick; p.ElL = -0.35f;
+                    p.Lean = 0.05f - 0.12f * kick;
+                    break;
+                }
+                case UnitClass.Picchieri:
+                {
+                    float q = Frac(time * 1.0f + id * 0.37f);
+                    float a = q < 0.5f ? -Smooth(q / 0.5f) : q < 0.62f ? -1f + 2f * Smooth((q - 0.5f) / 0.12f) : 1f - Smooth((q - 0.62f) / 0.38f);
+                    p.ShR = -0.15f - 0.4f * a; p.ElR = -0.35f;
+                    p.ShL = -0.6f - 0.4f * a; p.ElL = -0.6f;
+                    p.Lean = 0.15f + 0.15f * a;
+                    lunge = a > 0f ? a * 1.0f : a * 0.3f;
+                    break;
+                }
+                default:
+                {
+                    // spada: carica sopra la testa, fendente in avanti con busto e passo, ritorno in guardia
+                    float q = Frac(time * 1.1f + id * 0.37f);
+                    float sh, el, lean, a;
+                    if (q < 0.45f) { float k = Smooth(q / 0.45f); sh = Lerp(-0.7f, -2.6f, k); el = Lerp(-0.4f, -0.6f, k); lean = Lerp(0.12f, -0.05f, k); a = -k; }
+                    else if (q < 0.58f) { float k = Smooth((q - 0.45f) / 0.13f); sh = Lerp(-2.6f, -0.5f, k); el = Lerp(-0.6f, -0.1f, k); lean = Lerp(-0.05f, 0.4f, k); a = -1f + 2f * k; }
+                    else { float k = Smooth((q - 0.58f) / 0.42f); sh = Lerp(-0.5f, -0.7f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.4f, 0.12f, k); a = 1f - k; }
+                    p.ShR = sh; p.ElR = el; p.Lean = lean;
+                    if (shield) { p.ShL = -0.55f; p.ElL = -1.0f; }
+                    else { p.ShL = -0.1f; p.ElL = -0.2f; }
+                    if (!moving) { p.HipL = -0.35f - 0.25f * Math.Max(0f, a); p.KneeL = 0.3f + 0.2f * Math.Max(0f, a); }
+                    lunge = a > 0f ? a * 1.2f : a * 0.3f;
+                    break;
+                }
+            }
+        }
+
+        static float Lerp(float a, float b, float t) { return a + (b - a) * t; }
 
         /// <summary>
         /// Posa delle parti animate di un soldato (radianti, attorno all'asse laterale): gambe che camminano (zampe al trotto),

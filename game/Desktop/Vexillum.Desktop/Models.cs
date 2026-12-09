@@ -84,20 +84,49 @@ in vec3 vertexPosition;
 in vec3 vertexNormal;
 in vec4 vertexColor;
 in vec2 vertexTexCoord2;
+in vec4 vertexTangent;
 uniform mat4 mvp;
 uniform mat4 matModel;
 uniform mat4 matNormal;
 // animazione delle unità: x = angolo delle gambe (e zampe), y = angolo dell'arma; ruotano attorno all'asse X del modello
 uniform vec2 anim;
+// figure umane articolate (parti 6-14): animA = anca sx, anca dx, ginocchio sx, ginocchio dx;
+// animB = spalla sx, spalla dx, gomito sx, gomito dx; animC.x = busto piegato in avanti.
+// vertexTangent.xy = secondo perno (ginocchio, gomito), .zw = vita (perno del busto)
+uniform vec4 animA;
+uniform vec4 animB;
+uniform vec4 animC;
 out vec3 fragNormal;
 out vec4 fragColor;
 out vec3 fragPos;
+void rotX(inout vec3 p, inout vec3 nn, vec2 pv, float ang)
+{
+    float c = cos(ang), s = sin(ang);
+    vec2 d = p.yz - pv;
+    p.yz = pv + vec2(c*d.x - s*d.y, s*d.x + c*d.y);
+    nn.yz = vec2(c*nn.y - s*nn.z, s*nn.y + c*nn.z);
+}
 void main()
 {
     vec3 p = vertexPosition;
     vec3 nn = vertexNormal;
     float part = floor(vertexTexCoord2.x/100.0 + 0.001);
-    if (part > 0.5)
+    if (part > 5.5)
+    {
+        vec2 pv = vec2(vertexTexCoord2.x - 100.0*part, vertexTexCoord2.y);
+        vec2 pv2 = vertexTangent.xy;
+        int k = int(part + 0.5);
+        if (k == 6) rotX(p, nn, pv, animA.x);
+        else if (k == 7) rotX(p, nn, pv, animA.y);
+        else if (k == 8) { rotX(p, nn, pv2, animA.z); rotX(p, nn, pv, animA.x); }
+        else if (k == 9) { rotX(p, nn, pv2, animA.w); rotX(p, nn, pv, animA.y); }
+        else if (k == 10) rotX(p, nn, pv, animB.x);
+        else if (k == 11) rotX(p, nn, pv, animB.y);
+        else if (k == 12) { rotX(p, nn, pv2, animB.z); rotX(p, nn, pv, animB.x); }
+        else if (k == 13) { rotX(p, nn, pv2, animB.w); rotX(p, nn, pv, animB.y); }
+        if (k >= 10) rotX(p, nn, vertexTangent.zw, animC.x);
+    }
+    else if (part > 0.5)
     {
         vec2 pv = vec2(vertexTexCoord2.x - 100.0*part, vertexTexCoord2.y);
         float ang = 0.0;
@@ -115,7 +144,7 @@ void main()
     gl_Position = mvp*vec4(p, 1.0);
 }";
 
-        static int _animLoc = -1, _terrainLoc = -1;
+        static int _animLoc = -1, _terrainLoc = -1, _animALoc = -1, _animBLoc = -1, _animCLoc = -1;
 
         /// <summary>Accende i dettagli procedurali del terreno nello shader (solo per la mesh del rilievo).</summary>
         public static void SetTerrainDetail(bool on)
@@ -124,6 +153,27 @@ void main()
             Raylib.SetShaderValue(Material.Shader, _terrainLoc, on ? 1f : 0f, ShaderUniformDataType.Float);
         }
         static Vector2 _animNow = new Vector2(float.NaN, 0f);
+        static Vector4 _poseA = new Vector4(float.NaN), _poseB, _poseC;
+
+        /// <summary>
+        /// Posa di una figura umana articolata (radianti, attorno all'asse laterale; negativo = l'arto va in avanti):
+        /// anche, ginocchia (positivo = stinco indietro), spalle, gomiti (negativo = avambraccio in avanti), busto (positivo = in avanti).
+        /// </summary>
+        public struct HumanPose
+        {
+            public float HipL, HipR, KneeL, KneeR, ShL, ShR, ElL, ElR, Lean;
+        }
+
+        public static void SetPose(in HumanPose p)
+        {
+            if (!Lit || _animALoc < 0) return;
+            var a = new Vector4(p.HipL, p.HipR, p.KneeL, p.KneeR);
+            var b = new Vector4(p.ShL, p.ShR, p.ElL, p.ElR);
+            var c = new Vector4(p.Lean, 0f, 0f, 0f);
+            if (a != _poseA) { _poseA = a; Raylib.SetShaderValue(Material.Shader, _animALoc, a, ShaderUniformDataType.Vec4); }
+            if (b != _poseB) { _poseB = b; Raylib.SetShaderValue(Material.Shader, _animBLoc, b, ShaderUniformDataType.Vec4); }
+            if (c != _poseC) { _poseC = c; Raylib.SetShaderValue(Material.Shader, _animCLoc, c, ShaderUniformDataType.Vec4); }
+        }
 
         /// <summary>Posa delle parti animate per le prossime unità disegnate (radianti): gambe e zampe, arma. 0,0 = a riposo.</summary>
         public static void SetAnim(float legs, float weapon)
@@ -228,7 +278,7 @@ void main()
 
         // ───────────── Modelli disegnati con Blender (tools/icons/export_models.py) ─────────────
 
-        sealed class Vxm { public Vector3[] P, N; public Color[] C; public FxAnchor[] Anchors = new FxAnchor[0]; public byte[] Parts; public Vector3[] Pivots; }
+        sealed class Vxm { public Vector3[] P, N; public Color[] C; public FxAnchor[] Anchors = new FxAnchor[0]; public byte[] Parts; public Vector3[] Pivots, Pivots2; public Vector3 Waist; }
         static readonly Dictionary<string, Vxm> _vxm = new Dictionary<string, Vxm>();
         static bool _useBlender = Environment.GetEnvironmentVariable("VEXILLUM_PROCEDURAL") != "1";
 
@@ -281,6 +331,18 @@ void main()
                                             v.Pivots[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                                         }
                                     }
+                                    else if (tag == "PRT2" && cnt == n && st.Length - st.Position >= (long)cnt * 25)
+                                    {
+                                        // come PRT1 più un secondo perno (ginocchio o gomito); la parte 14 (busto) dà la vita
+                                        v.Parts = new byte[cnt]; v.Pivots = new Vector3[cnt]; v.Pivots2 = new Vector3[cnt];
+                                        for (int i = 0; i < cnt; i++)
+                                        {
+                                            v.Parts[i] = r.ReadByte();
+                                            v.Pivots[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                            v.Pivots2[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                                            if (v.Parts[i] == 14) v.Waist = v.Pivots[i];
+                                        }
+                                    }
                                     else break;
                                 }
                             }
@@ -306,7 +368,7 @@ void main()
             if (m != null) Add(b, m, Color.White);
         }
 
-        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team, m.Parts, m.Pivots); }
+        static void Add(MeshBuilder b, Vxm m, Color team) { b.AppendModel(m.P, m.N, m.C, team, m.Parts, m.Pivots, m.Pivots2, m.Waist); }
 
         /// <summary>Unità disegnata con Blender; null se il modello manca (si usa quello procedurale).</summary>
         static Mesh? BuildUnitBlender(UnitClass cls, Color team, bool specialCav)
@@ -371,9 +433,13 @@ void main()
                     _lightCountLoc = Raylib.GetShaderLocation(shader, "lightCount");
                     Raylib.SetShaderValue(shader, _lightCountLoc, 0, ShaderUniformDataType.Int);
                     _animLoc = Raylib.GetShaderLocation(shader, "anim");
+                    _animALoc = Raylib.GetShaderLocation(shader, "animA");
+                    _animBLoc = Raylib.GetShaderLocation(shader, "animB");
+                    _animCLoc = Raylib.GetShaderLocation(shader, "animC");
                     _terrainLoc = Raylib.GetShaderLocation(shader, "terrainDetail");
-                    SetAnim(0f, 0f);
                     Lit = true;
+                    SetAnim(0f, 0f);
+                    SetPose(default);
                 }
             }
             catch (Exception) { Lit = false; }
