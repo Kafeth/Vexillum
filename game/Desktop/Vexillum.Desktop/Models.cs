@@ -416,12 +416,12 @@ void main()
     c += base*add + add*0.08;
     // colori un po' meno saturi e alte luci compresse (curva filmica), come una fotografia
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(lum), c, 0.86);
+    c = mix(vec3(lum), c, 0.93);
     vec3 x = c*0.95;
     c = clamp((x*(2.51*x + 0.03))/(x*(2.43*x + 0.59) + 0.14), 0.0, 1.0);
     // foschia in lontananza
     float dist = length(fragPos - camPos);
-    float haze = (1.0 - exp(-max(dist - 120.0, 0.0)*0.0009))*0.55;
+    float haze = (1.0 - exp(-max(dist - 260.0, 0.0)*0.0006))*0.4;
     c = mix(c, vec3(0.66, 0.73, 0.80), haze);
     finalColor = vec4(c, fragColor.a*colDiffuse.a);
 }";
