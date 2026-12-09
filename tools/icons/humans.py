@@ -51,41 +51,92 @@ def body():
     return part(BODY, WAIST)
 
 
-def human(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, skin=SKIN, belt=LEATHER, skirt=True, hair=HAIR, face=True, legs=True):
+def shade(c, k):
+    return tuple(min(1.0, v * k) for v in c)
+
+
+def human(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, skin=SKIN, belt=LEATHER, skirt=True, hair=HAIR, face=True, legs=True,
+          trim=None, quilt=None, mail=False, beard=None, gloves=None, greaves=None, cuffs=None, pouch=True):
+    """Figura con dettagli: stivali con risvolto e suola, gambali, orlo e collo della tunica bordati, trapuntatura o maglia
+    di ferro sul busto, cintura con fibbia e borsa, maniche con polsini, mani con pollice, orecchie, sopracciglia, bocca, barba."""
     sleeves = sleeves or tunic
+    trim = trim or shade(tunic, 0.62)
+    cuffs = cuffs or trim
     for s in ("LR" if legs else ""):
         x = sx(s) * HIP_X
         hip, knee = (x, 0, HIP_Z), (x, 0.02, KNEE_Z)
         with part(THIGH[s], hip):
-            beam((x, 0, HIP_Z + 0.04), knee, 0.25, trousers, 8)
+            beam((x, 0, HIP_Z + 0.04), knee, 0.25, trousers, 10)
         with part(SHIN[s], hip, knee):
             sphere(knee, 0.12, trousers)
-            beam(knee, (x, 0.0, 0.1), 0.2, boots, 8)
-            box((x, 0.07, 0.06), (0.17, 0.34, 0.12), boots, 0)
+            beam(knee, (x, 0.01, 0.4), 0.2, trousers, 10)
+            cyl((x, 0.01, 0.24), 0.115, 0.34, boots, 12, r2=0.125)                 # gambale dello stivale
+            cyl((x, 0.01, 0.43), 0.135, 0.07, shade(boots, 1.35), 12)              # risvolto
+            box((x, 0.08, 0.07), (0.18, 0.36, 0.12), boots, 0.03)                  # piede
+            sphere((x, 0.24, 0.08), 0.09, boots, (1, 1, 0.75))                     # punta
+            box((x, 0.08, 0.008), (0.19, 0.38, 0.03), DARK, 0)                     # suola
+            if greaves:
+                box((x, 0.12, 0.42), (0.13, 0.05, 0.36), greaves, 0.02, rough=0.3, metal=0.8)
+                sphere((x, 0.1, KNEE_Z), 0.1, greaves, (1, 0.7, 1), 0.3, 0.8)     # ginocchiera
     with body():
-        cyl((0, 0, HIP_Z), 0.27, 0.18, belt, 12)
-        box((0, 0.27, HIP_Z), (0.12, 0.04, 0.12), GOLD, 0)  # fibbia
+        # cintura con fibbia, borsa e coltello
+        cyl((0, 0, HIP_Z), 0.275, 0.12, belt, 16)
+        box((0, 0.275, HIP_Z), (0.12, 0.03, 0.1), GOLD, 0, rough=0.35, metal=0.8)
+        box((0, 0.29, HIP_Z), (0.05, 0.02, 0.05), belt, 0)
+        if pouch:
+            box((sx("L") * 0.2, 0.16, HIP_Z - 0.13), (0.13, 0.09, 0.15), shade(belt, 1.2), 0.03)
+            box((sx("L") * 0.2, 0.21, HIP_Z - 0.06), (0.13, 0.02, 0.05), shade(belt, 0.8), 0)
         if skirt:
-            cyl((0, 0, 0.87), 0.34, 0.32, tunic, 12, r2=0.28)
-        cyl((0, 0, 1.28), 0.25, 0.46, tunic, 12, r2=0.32)
+            cyl((0, 0, 0.84), 0.345, 0.3, tunic, 16, r2=0.285)
+            cyl((0, 0, 0.705), 0.35, 0.05, trim, 16)                               # orlo bordato
+            box((0, 0.33, 0.8), (0.03, 0.03, 0.22), trim, 0)                       # spacco davanti
+        cyl((0, 0, 1.28), 0.255, 0.46, tunic, 16, r2=0.32)
         sphere((0, 0, 1.5), 0.33, tunic, (1, 0.78, 0.3))
-        cyl((0, 0, 1.63), 0.08, 0.14, skin, 8)
+        if quilt:  # trapuntatura orizzontale
+            for i in range(4):
+                z = 1.1 + i * 0.1
+                cyl((0, 0, z), 0.265 + 0.017 * i, 0.018, quilt, 16)
+            box((0, 0.3, 1.3), (0.02, 0.02, 0.4), quilt, 0)
+        if mail:   # maglia di ferro: anelli a fasce sfalsate
+            for i in range(6):
+                z = 0.98 + i * 0.09
+                cyl((0, 0, z), 0.262 + 0.011 * i, 0.03, shade(mail, 0.75 if i % 2 else 1.15), 16, rough=0.4, metal=0.8)
+        # collo della tunica e allacciatura
+        cyl((0, 0, 1.6), 0.15, 0.06, trim, 14)
+        box((0, 0.27, 1.5), (0.035, 0.03, 0.16), trim, 0)
+        cyl((0, 0, 1.66), 0.085, 0.16, skin, 10)
         if face:
             sphere((0, 0, 1.83), 0.2, skin, (0.95, 1.0, 1.1))
-            box((0, 0.2, 1.8), (0.05, 0.07, 0.09), skin, 0)
-            for ex in (-0.07, 0.07):
-                box((ex, 0.18, 1.87), (0.04, 0.03, 0.03), DARK, 0)
+            for ex in (-1, 1):
+                sphere((ex * 0.19, -0.01, 1.82), 0.05, shade(skin, 0.92), (0.5, 0.9, 1.2))   # orecchie
+                box((ex * 0.07, 0.178, 1.865), (0.055, 0.02, 0.035), WHITE, 0)             # occhi
+                box((ex * 0.07, 0.188, 1.865), (0.025, 0.015, 0.03), DARK, 0)
+                box((ex * 0.07, 0.185, 1.905), (0.065, 0.015, 0.015), hair or (0.3, 0.22, 0.15), 0, rot=(0, ex * 0.15, 0))  # sopracciglia
+            box((0, 0.205, 1.81), (0.055, 0.07, 0.1), shade(skin, 0.95), 0.01)             # naso
+            box((0, 0.185, 1.745), (0.08, 0.02, 0.018), (0.55, 0.25, 0.22), 0)              # bocca
+            if beard:
+                sphere((0, 0.06, 1.715), 0.13, beard, (1.15, 0.8, 0.7))                     # barba corta sul mento
+                box((0, 0.19, 1.77), (0.12, 0.02, 0.02), beard, 0.005)                      # baffi
             if hair:
-                sphere((0, -0.03, 1.9), 0.205, hair, (1, 1, 0.78))
+                sphere((0, -0.03, 1.9), 0.21, hair, (1, 1, 0.78))
+                box((0, 0.13, 1.975), (0.26, 0.08, 0.04), hair, 0.015)                      # frangia
+                sphere((0, -0.1, 1.78), 0.17, hair, (1.05, 0.8, 0.9))                       # nuca
     for s in "LR":
         sho, elb = (sx(s) * SHO_X, 0, SHO_Z), (sx(s) * ELB_X, 0, ELB_Z)
+        wx = sx(s) * ELB_X
         with part(UPPER[s], sho):
-            sphere(sho, 0.12, sleeves)
-            beam(sho, elb, 0.17, sleeves, 8)
+            sphere(sho, 0.125, sleeves)
+            beam(sho, elb, 0.17, sleeves, 10)
+            cyl((sx(s) * (SHO_X + 0.01), 0, SHO_Z - 0.12), 0.1, 0.025, shade(sleeves, 0.75), 10)   # cucitura
         with hand(s):
-            sphere(elb, 0.09, sleeves)
-            beam(elb, (sx(s) * ELB_X, 0.01, WRI_Z), 0.14, skin, 8)
-            sphere(hand_pos(s), 0.085, skin)
+            sphere(elb, 0.092, sleeves)
+            beam(elb, (wx, 0.01, 0.98), 0.155, sleeves, 10)
+            cyl((wx, 0.01, 0.95), 0.085, 0.07, cuffs, 10)                                 # polsino
+            g = gloves or skin
+            box((wx, 0.025, 0.85), (0.1, 0.13, 0.15), g, 0.03)                             # mano
+            sphere((wx, 0.1, 0.87), 0.04, g, (1, 1.4, 1))                                  # pollice
+            if gloves:
+                cyl((wx, 0.01, 0.92), 0.1, 0.08, shade(gloves, 0.85), 10, r2=0.085, rough=0.35, metal=0.6)
 
 
 def sword_r(s=0.62):
@@ -123,29 +174,114 @@ def round_l(r, col, tilt=SHIELD_TILT, at=None):
         _shield_at(mi.round_shield((0, 0, 0), r, col, rot=(-PI / 2, 0, -sx("L") * SHIELD_OUT)), at, tilt)
 
 
+# ───────────── Pezzi d'equipaggiamento ─────────────
+
+def pauldrons(col, metal=0.8):
+    """Spallacci a lamine sovrapposte."""
+    for s in "LR":
+        sho = (sx(s) * SHO_X, 0, SHO_Z)
+        with part(UPPER[s], sho):
+            sphere((sho[0] + sx(s) * 0.03, 0, SHO_Z + 0.02), 0.17, col, (1, 1.05, 0.8), 0.3, metal)
+            for i in range(2):
+                cyl((sho[0] + sx(s) * 0.04, 0, SHO_Z - 0.1 - i * 0.07), 0.15 - i * 0.012, 0.05, shade(col, 0.85 - 0.08 * i), 12, rough=0.3, metal=metal)
+
+
+def scabbard(col=LEATHER, tip=STEEL):
+    """Fodero vuoto appeso al fianco sinistro (la spada è in mano) o pugnale."""
+    with body():
+        x = sx("L") * 0.3
+        beam((x, 0.06, HIP_Z - 0.02), (x + sx("L") * 0.06, -0.12, 0.42), 0.075, col, 8)
+        cone((x + sx("L") * 0.065, -0.13, 0.39), 0.045, 0.07, tip, 8, rot=(PI - 0.4, 0, 0), metal=0.8)
+        box((x, 0.07, HIP_Z), (0.09, 0.09, 0.06), shade(col, 0.7), 0)
+
+
+def great_helm(col, plume=None, crown=None):
+    """Elmo a secchio: fessura per gli occhi, fori di respirazione, croce di rinforzo sul davanti."""
+    with body():
+        cyl((0, 0, 1.86), 0.235, 0.36, col, 16, r2=0.22, rough=0.3, metal=0.85)
+        sphere((0, 0, 2.03), 0.22, col, (1, 1, 0.45), 0.3, 0.85)
+        box((0, 0.225, 1.88), (0.34, 0.03, 0.035), DARK, 0)                             # fessura degli occhi
+        box((0, 0.232, 1.82), (0.05, 0.02, 0.2), shade(col, 0.8), 0, rough=0.3, metal=0.85)
+        for i in range(3):
+            for ex in (-1, 1):
+                box((ex * 0.1, 0.225, 1.78 - i * 0.045), (0.025, 0.02, 0.02), DARK, 0)  # fori
+        cyl((0, 0, 1.69), 0.245, 0.04, shade(col, 0.75), 16, rough=0.3, metal=0.85)
+        if plume:
+            sphere((0, -0.04, 2.17), 0.13, plume, (0.6, 1.6, 0.9))
+        if crown:
+            cyl((0, 0, 2.1), 0.2, 0.07, crown, 16, rough=0.3, metal=0.9)
+            for i in range(6):
+                a = i * PI / 3
+                cone((math.cos(a) * 0.19, math.sin(a) * 0.19, 2.17), 0.04, 0.09, crown, 4, rough=0.3, metal=0.9)
+
+
+def kettle_hat(col):
+    """Cappello di ferro a tesa larga."""
+    with body():
+        sphere((0, 0, 1.92), 0.22, col, (1, 1, 0.72), 0.35, 0.8)
+        cyl((0, 0, 1.9), 0.35, 0.03, col, 18, r2=0.3, rough=0.35, metal=0.8)
+        cyl((0, 0, 1.885), 0.36, 0.015, shade(col, 0.7), 18, rough=0.35, metal=0.8)
+        beam((-0.17, 0.08, 1.88), (-0.12, 0.12, 1.72), 0.02, LEATHER, 4)                  # sottogola
+        beam((0.17, 0.08, 1.88), (0.12, 0.12, 1.72), 0.02, LEATHER, 4)
+
+
+def rivets(col, rows, cols, z0, dz, ry=0.3):
+    with body():
+        for i in range(rows):
+            for j in range(cols):
+                a = (j - (cols - 1) / 2) * 0.32
+                r = 0.28 + 0.01 * i
+                sphere((math.sin(a) * r, math.cos(a) * r, z0 + i * dz), 0.018, col, (1, 1, 1), 0.35, 0.8)
+
+
+def surcoat(col, emblem=GOLD, cross=True):
+    """Sopravveste senza maniche davanti e dietro, con l'emblema."""
+    with body():
+        for y, sgn in ((0.3, 1), (-0.3, -1)):
+            box((0, y, 1.08), (0.4, 0.04, 0.78), col, 0.01)
+            box((0, y + sgn * 0.005, 0.69), (0.42, 0.04, 0.04), shade(col, 0.65), 0)
+        if cross:
+            box((0, 0.325, 1.2), (0.07, 0.02, 0.36), emblem, 0)
+            box((0, 0.325, 1.27), (0.24, 0.02, 0.07), emblem, 0)
+
+
 # ───────────── Fanti ─────────────
 
 def g_fanteria_leggera():
-    """Fanti di scorta: tunica nel colore di squadra, maniche di cuoio, berretto, scudo tondo e spada corta."""
-    human(BLUE, sleeves=(0.62, 0.45, 0.3), trousers=(0.35, 0.3, 0.28))
+    """Fanti di scorta: giaco imbottito nel colore di squadra, berretto di cuoio, scudo tondo e spada corta."""
+    human(BLUE, sleeves=(0.62, 0.48, 0.32), trousers=(0.38, 0.33, 0.30), trim=BLUE_D, quilt=BLUE_D,
+          cuffs=LEATHER, beard=HAIR, gloves=(0.45, 0.32, 0.2))
     with body():
-        sphere((0, -0.02, 1.93), 0.215, BLUE_D, (1, 1, 0.62))
-        cyl((0, 0, 1.88), 0.225, 0.05, LEATHER, 12)
+        sphere((0, -0.02, 1.93), 0.215, (0.48, 0.34, 0.2), (1, 1, 0.62))
+        cyl((0, 0, 1.88), 0.225, 0.05, LEATHER, 14)
+        sphere((0, -0.02, 2.06), 0.035, LEATHER)
+    scabbard()
     round_l(0.42, BLUE)
     sword_r(0.6)
 
 
 def g_arcieri():
-    """Arcieri: cappuccio, faretra sulla schiena, arco nella sinistra; la destra tende la corda."""
+    """Arcieri: cappuccio, faretra sulla schiena con le penne bianche, bracciale di cuoio, arco nella sinistra."""
     green, dgreen = (0.24, 0.50, 0.28), (0.17, 0.38, 0.21)
-    human(BLUE, sleeves=green, trousers=(0.36, 0.30, 0.22), hair=None)
+    human(BLUE, sleeves=green, trousers=(0.36, 0.30, 0.22), hair=None, trim=BLUE_D, cuffs=dgreen, beard=(0.4, 0.28, 0.16))
     with body():
         sphere((0, -0.03, 1.86), 0.225, dgreen, (1, 1.05, 1.08))
         cone((0, -0.24, 1.86), 0.12, 0.3, dgreen, 8, rot=(1.9, 0, 0))
-        box((0, -0.06, 1.47), (0.62, 0.5, 0.12), dgreen, 0)  # mantellina
-        cyl((0.12, -0.32, 1.32), 0.11, 0.7, LEATHER, 8, rot=(0.25, 0, -0.3))
-        for i in range(3):
-            beam((0.08 + i * 0.05, -0.38, 1.6), (0.15 + i * 0.05, -0.45, 1.9), 0.035, RED)
+        cyl((0, 0.06, 1.86), 0.2, 0.04, shade(dgreen, 0.8), 14, rot=(1.45, 0, 0))   # bordo del cappuccio
+        box((0, -0.06, 1.47), (0.62, 0.5, 0.12), dgreen, 0.02)                      # mantellina
+        for ex in (-1, 1):
+            box((ex * 0.31, -0.06, 1.405), (0.04, 0.5, 0.02), shade(dgreen, 0.75), 0)
+        beam((sx("L") * 0.25, 0.26, 1.5), (sx("R") * 0.24, 0.27, 1.02), 0.035, LEATHER, 4)  # tracolla
+        q = (0.12, -0.32, 1.32)
+        cyl(q, 0.11, 0.7, LEATHER, 10, rot=(0.25, 0, -0.3))
+        cyl((0.12, -0.37, 1.62), 0.12, 0.05, shade(LEATHER, 0.7), 10, rot=(0.25, 0, -0.3))
+        for i in range(5):
+            a = (0.04 + i * 0.035, -0.38 - (i % 2) * 0.03, 1.6)
+            b = (0.1 + i * 0.04, -0.46 - (i % 2) * 0.03, 1.92)
+            beam(a, b, 0.02, WOOD, 4)
+            box(b, (0.05, 0.015, 0.1), WHITE if i % 2 else RED, 0, rot=(0.35, 0, 0))      # penne
+    with hand("L"):
+        box((sx("L") * ELB_X, 0.06, 1.02), (0.13, 0.08, 0.16), LEATHER, 0.02)          # bracciale
     h = hand_pos("L")
     with hand("L"):
         # arco tenuto basso e orizzontale, dorso verso terra: alzando il braccio in avanti si raddrizza in verticale
@@ -153,54 +289,80 @@ def g_arcieri():
 
 
 def g_fanteria_pesante():
-    human(STEEL, sleeves=DSTEEL, trousers=DSTEEL, boots=(0.3, 0.3, 0.34), belt=DARK)
-    with body():
-        box((0, 0.27, 1.12), (0.34, 0.05, 0.7), BLUE, 0)  # sopravveste
-        box((0, 0.29, 1.3), (0.06, 0.02, 0.4), GOLD, 0)
-        mi.helmet((0, 0, 1.87), STEEL, mi.CREST, True, 0.62)
+    """Uomini d'arme: maglia di ferro, sopravveste di squadra con la croce, spallacci, gambiere, guanti, elmo a secchio."""
+    human(DSTEEL, sleeves=DSTEEL, trousers=DSTEEL, boots=(0.3, 0.3, 0.34), belt=DARK, mail=STEEL, hair=None, face=False,
+          gloves=DSTEEL, greaves=STEEL, trim=DSTEEL, pouch=False)
+    surcoat(BLUE)
+    pauldrons(STEEL)
+    great_helm(STEEL, mi.CREST)
+    scabbard(DARK)
     kite_l(0.62, BLUE)
     sword_r(0.68)
 
 
 def g_picchieri():
-    human((0.55, 0.42, 0.3), sleeves=BLUE, trousers=DWOOD)
+    """Picchieri: giaco imbottito, cappello di ferro, barba, guanti di cuoio."""
+    human((0.58, 0.46, 0.32), sleeves=BLUE, trousers=DWOOD, quilt=(0.42, 0.32, 0.22), trim=(0.4, 0.3, 0.2),
+          beard=(0.32, 0.22, 0.14), gloves=LEATHER, cuffs=BLUE_D)
+    kettle_hat(DSTEEL)
     with body():
-        mi.helmet((0, 0, 1.87), DSTEEL, None, False, 0.6)
-        box((0, 0.26, 1.25), (0.4, 0.05, 0.4), BLUE, 0)
+        box((0, 0.3, 1.25), (0.42, 0.04, 0.42), BLUE, 0.01)
+        box((0, 0.305, 1.25), (0.42, 0.04, 0.04), BLUE_D, 0)
     h = hand_pos("R")
     d = (0.0, 0.55, 0.835)  # picca inclinata in avanti
     a = (h[0], h[1] - 0.9 * d[1], h[2] - 0.9 * d[2])
     b = (h[0], h[1] + 3.3 * d[1], h[2] + 3.3 * d[2])
     with hand("R"):
         beam(a, b, 0.08, WOOD)
-        cone((b[0], b[1] + 0.12, b[2] + 0.18), 0.1, 0.45, STEEL, 8, rot=(-0.58, 0, 0))
+        for k in (0.2, 1.4):  # fasciature
+            c = (h[0], h[1] + k * d[1], h[2] + k * d[2])
+            beam((c[0], c[1] - 0.05 * d[1], c[2] - 0.05 * d[2]), (c[0], c[1] + 0.05 * d[1], c[2] + 0.05 * d[2]), 0.1, LEATHER, 8)
+        beam((b[0], b[1] - 0.25 * d[1], b[2] - 0.25 * d[2]), b, 0.1, DSTEEL, 8)        # gorbia
+        cone((b[0], b[1] + 0.12, b[2] + 0.18), 0.1, 0.45, STEEL, 8, rot=(-0.58, 0, 0), metal=0.8)
 
 
 def g_balestrieri():
-    human((0.40, 0.32, 0.45), sleeves=BLUE, trousers=DWOOD)
+    """Balestrieri: corazzina a borchie, celata, faretra dei verrettoni, balestra con staffa."""
+    human((0.40, 0.32, 0.45), sleeves=BLUE, trousers=DWOOD, trim=(0.28, 0.22, 0.32), cuffs=BLUE_D, beard=HAIR, gloves=LEATHER)
+    rivets(GOLD, 4, 5, 1.08, 0.11)
     with body():
-        mi.helmet((0, 0, 1.87), DSTEEL, None, True, 0.6)
-        box((0.3, -0.25, 1.0), (0.18, 0.14, 0.4), DWOOD, 0.02)  # borsa dei dardi
+        sphere((0, -0.03, 1.9), 0.225, DSTEEL, (1, 1.15, 0.8), 0.35, 0.8)               # celata
+        cone((0, -0.27, 1.86), 0.12, 0.2, DSTEEL, 10, rot=(1.75, 0, 0), metal=0.8)
+        box((0, 0.2, 1.9), (0.36, 0.03, 0.04), DSTEEL, 0, rough=0.35, metal=0.8)
+        box((0.3, -0.25, 1.0), (0.18, 0.14, 0.4), DWOOD, 0.02)  # faretra dei verrettoni
+        for i in range(4):
+            box((0.26 + i * 0.03, -0.25, 1.24), (0.02, 0.06, 0.08), WHITE, 0)
     # balestra lungo l'avambraccio destro: alzando il braccio in avanti punta al bersaglio
     h = hand_pos("R")
     cx = -sx("R") * 0.12  # verso il corpo
     with hand("R"):
         box((h[0] + cx, h[1], h[2] - 0.35), (0.1, 0.1, 0.9), WOOD, 0.02)
-        beam((h[0] + cx - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx + 0.45, h[1] + 0.12, h[2] - 0.72), 0.07, DWOOD)
+        box((h[0] + cx, h[1] + 0.06, h[2] - 0.35), (0.03, 0.02, 0.8), DWOOD, 0)            # scanalatura
+        beam((h[0] + cx - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx + 0.45, h[1] + 0.12, h[2] - 0.72), 0.07, DSTEEL)
         beam((h[0] + cx - 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
         beam((h[0] + cx + 0.45, h[1] + 0.12, h[2] - 0.72), (h[0] + cx, h[1] + 0.1, h[2] - 0.3), 0.02, WHITE)
+        beam((h[0] + cx - 0.1, h[1] + 0.05, h[2] - 0.82), (h[0] + cx, h[1] + 0.05, h[2] - 0.95), 0.03, DSTEEL)  # staffa
+        beam((h[0] + cx + 0.1, h[1] + 0.05, h[2] - 0.82), (h[0] + cx, h[1] + 0.05, h[2] - 0.95), 0.03, DSTEEL)
 
 
 def g_speciale():
-    """Campione: armatura dorata, mantello di squadra, stendardo nella sinistra e spada."""
-    human(GOLD, sleeves=DSTEEL, trousers=DSTEEL, boots=(0.3, 0.3, 0.34), belt=DARK)
+    """Campione: armatura dorata a piastre, mantello di squadra, elmo coronato, stendardo nella sinistra e spada."""
+    human(GOLD, sleeves=DSTEEL, trousers=DSTEEL, boots=(0.3, 0.3, 0.34), belt=DARK, mail=DSTEEL, hair=None, face=False,
+          gloves=GOLD, greaves=GOLD, trim=(0.75, 0.55, 0.12), pouch=False)
     with body():
-        mi.helmet((0, 0, 1.87), GOLD, BLUE, True, 0.62)
-        box((0, -0.3, 1.0), (0.6, 0.06, 1.0), BLUE, 0)  # mantello
+        sphere((0, 0.04, 1.3), 0.3, GOLD, (1, 0.8, 1.15), 0.3, 0.9)                     # pettorale
+        box((0, 0.29, 1.3), (0.03, 0.03, 0.5), (0.75, 0.55, 0.12), 0, rough=0.3, metal=0.9)
+        box((0, -0.3, 1.0), (0.6, 0.06, 1.0), BLUE, 0.01)  # mantello
+        box((0, -0.305, 0.52), (0.62, 0.06, 0.05), GOLD, 0)
+    pauldrons(GOLD, 0.9)
+    great_helm(GOLD, BLUE, crown=GOLD)
     h = hand_pos("L")
     with hand("L"):
         beam((h[0], h[1], h[2] - 0.7), (h[0], h[1], h[2] + 2.5), 0.07, WOOD)
+        cone((h[0], h[1], h[2] + 2.55), 0.06, 0.18, GOLD, 8, metal=0.9)
         poly([(0, 0), (0.9, 0.0), (0.9, -0.8), (0.45, -1.05), (0, -0.8)], 0.04, BLUE, 0.0, "XZ", (h[0], h[1], h[2] + 2.45))
+        box((h[0] + 0.45, h[1], h[2] + 2.0), (0.1, 0.05, 0.36), GOLD, 0)
+        box((h[0] + 0.45, h[1], h[2] + 2.07), (0.3, 0.05, 0.08), GOLD, 0)
     sword_r(0.7)
 
 
@@ -238,36 +400,68 @@ def horse(col=(0.55, 0.36, 0.22), mane=DWOOD, barding=None, sock=None):
             beam((x, y, 1.25), knee, 0.3 if front else 0.36, col, 8)
         with part(H_LOW[key], top, knee):
             sphere(knee, 0.11, dark)
-            beam(knee, (x, y, 0.16), 0.15, sock or col, 8)
-            cyl((x, y + 0.02, 0.07), 0.12, 0.14, DARK, 8)
+            beam(knee, (x, y, 0.2), 0.14, sock or col, 10)
+            sphere((x, y + 0.01, 0.2), 0.1, sock or col, (1, 1, 0.9))                  # nodello
+            cyl((x, y + 0.03, 0.08), 0.12, 0.15, (0.18, 0.15, 0.13), 10, r2=0.1)       # zoccolo
+            cyl((x, y + 0.03, 0.155), 0.125, 0.03, shade(mane, 1.3), 10)              # ciuffo sopra lo zoccolo
     with part(NECK, (0, 0.85, 1.45)):
         beam((0, 0.82, 1.45), (0, 1.32, 2.15), 0.42, col, 10)
         sphere((0, 1.48, 2.22), 0.26, col, (0.78, 1.55, 0.85))  # testa
         sphere((0, 1.78, 2.12), 0.15, dark)  # muso
-        for ex in (-0.13, 0.13):
-            box((ex, 1.55, 2.3), (0.03, 0.06, 0.05), DARK, 0)
-            cone((ex * 0.8, 1.32, 2.48), 0.06, 0.2, col, 6)  # orecchie
-        box((0, 1.12, 2.05), (0.05, 0.62, 0.18), mane, 0.01, rot=(-0.85, 0, 0))  # criniera
-        beam((0.2, 1.75, 2.1), (0.18, 0.95, 1.85), 0.025, LEATHER)  # redini
-        beam((-0.2, 1.75, 2.1), (-0.18, 0.95, 1.85), 0.025, LEATHER)
-    beam((0, -1.15, 1.5), (0, -1.4, 0.75), 0.13, mane)  # coda
-    box((0, -0.05, 1.68), (0.62, 0.7, 0.08), LEATHER, 0.03)  # sella
+        for ex in (-1, 1):
+            box((ex * 0.16, 1.5, 2.32), (0.03, 0.07, 0.06), DARK, 0)                  # occhi
+            box((ex * 0.16, 1.51, 2.33), (0.032, 0.02, 0.02), WHITE, 0)
+            cone((ex * 0.1, 1.32, 2.48), 0.06, 0.22, col, 6, rot=(-0.2, ex * 0.2, 0))  # orecchie
+            sphere((ex * 0.06, 1.9, 2.08), 0.035, DARK)                                # narici
+            cyl((ex * 0.12, 1.8, 2.06), 0.04, 0.02, DSTEEL, 8, rot=(0, PI / 2, 0), metal=0.8)  # anelli del morso
+            beam((ex * 0.17, 1.38, 2.42), (ex * 0.13, 1.8, 2.06), 0.022, LEATHER, 4)  # montanti della briglia
+        cyl((0, 1.72, 2.13), 0.17, 0.04, LEATHER, 12, rot=(1.2, 0, 0))                # capezzina
+        beam((-0.18, 1.4, 2.43), (0.18, 1.4, 2.43), 0.025, LEATHER, 4)               # frontale
+        for i in range(6):                                                           # criniera a ciocche
+            f = i / 5
+            c = (0, 0.88 + 0.46 * f, 1.88 + 0.58 * f)
+            box(c, (0.07, 0.12, 0.24), shade(mane, 1.0 + 0.15 * (i % 2)), 0.02, rot=(-0.85, 0, 0.12 * (1 if i % 2 else -1)))
+        box((0, 1.5, 2.45), (0.06, 0.1, 0.16), mane, 0.02, rot=(0.6, 0, 0))          # ciuffo
+        beam((0.2, 1.8, 2.06), (0.18, 0.95, 1.85), 0.025, LEATHER)  # redini
+        beam((-0.2, 1.8, 2.06), (-0.18, 0.95, 1.85), 0.025, LEATHER)
+    for k, (dx, ln) in enumerate(((0, 0.8), (-0.06, 0.7), (0.06, 0.72))):         # coda in ciocche
+        beam((dx * 0.3, -1.12, 1.52), (dx, -1.42 - 0.05 * k, 1.52 - ln), 0.11 - 0.02 * k, shade(mane, 1.0 + 0.1 * k), 8)
+    # sella con arcione e paletta, sottosella bordato, sottopancia e pettorale
+    box((0, -0.05, 1.66), (0.8, 0.95, 0.05), (0.72, 0.66, 0.55) if not barding else barding, 0.02)
+    box((0, -0.05, 1.655), (0.84, 0.99, 0.03), shade(LEATHER, 0.7), 0)
+    box((0, -0.05, 1.71), (0.58, 0.68, 0.08), LEATHER, 0.03)
+    box((0, 0.29, 1.8), (0.4, 0.08, 0.16), shade(LEATHER, 0.85), 0.03)                # arcione
+    box((0, -0.4, 1.83), (0.48, 0.08, 0.2), shade(LEATHER, 0.85), 0.03)               # paletta
+    cyl((0, 0.0, 1.3), 0.43, 0.08, LEATHER, 16, rot=(PI / 2, 0, 0), r2=None)          # sottopancia (anello)
+    beam((0.34, 0.25, 1.62), (0.0, 0.95, 1.25), 0.03, LEATHER, 4)                     # pettorale
+    beam((-0.34, 0.25, 1.62), (0.0, 0.95, 1.25), 0.03, LEATHER, 4)
     if barding:
         box((0, -0.05, 1.6), (1.0, 1.6, 0.12), barding, 0.04)
         for sx_ in (-0.43, 0.43):
             box((sx_, -0.05, 1.3), (0.06, 1.5, 0.6), barding, 0.02)
+            box((sx_ * 1.02, -0.05, 1.0), (0.065, 1.52, 0.06), GOLD, 0)                 # bordo dorato
+            box((sx_ * 1.05, -0.05, 1.32), (0.02, 0.1, 0.32), GOLD, 0)                   # croce sulla gualdrappa
+            box((sx_ * 1.05, -0.05, 1.37), (0.02, 0.3, 0.08), GOLD, 0)
         box((0.0, 0.95, 1.65), (0.75, 0.4, 0.4), barding, 0.04)
+        box((0.0, 0.95, 1.44), (0.77, 0.42, 0.04), GOLD, 0)
 
 
-def rider(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, hair=HAIR, head=None, left=None, right=None):
+def rider(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, hair=HAIR, head=None, left=None, right=None, greaves=None, **kw):
     """Cavaliere: busto e braccia articolati, gambe a cavalcioni ferme; costruito a terra e poi messo in sella."""
     with Rec() as r:
-        human(tunic, sleeves, trousers, boots, hair=hair, skirt=False, legs=False)
+        human(tunic, sleeves, trousers, boots, hair=hair, skirt=False, legs=False, **kw)
         for s in "LR":
             x = sx(s)
-            beam((x * 0.14, 0.05, 1.0), (x * 0.4, 0.42, 0.78), 0.24, trousers, 8)
-            beam((x * 0.4, 0.42, 0.78), (x * 0.46, 0.2, 0.25), 0.19, boots, 8)
-            box((x * 0.46, 0.28, 0.2), (0.15, 0.3, 0.1), boots, 0)
+            beam((x * 0.14, 0.05, 1.0), (x * 0.4, 0.42, 0.78), 0.24, trousers, 10)
+            sphere((x * 0.4, 0.42, 0.78), 0.12, greaves or trousers, (1, 1, 1), 0.4 if greaves else 0.6, 0.8 if greaves else 0)
+            beam((x * 0.4, 0.42, 0.7), (x * 0.46, 0.2, 0.25), 0.19, boots, 10)
+            cyl((x * 0.42, 0.36, 0.62), 0.13, 0.07, shade(boots, 1.35), 12, rot=(0.45, 0, 0))   # risvolto
+            box((x * 0.46, 0.28, 0.2), (0.16, 0.32, 0.11), boots, 0.03)
+            box((x * 0.46, 0.28, 0.14), (0.17, 0.34, 0.025), DARK, 0)
+            beam((x * 0.5, 0.28, 0.14), (x * 0.45, 0.25, 0.75), 0.025, LEATHER, 4)        # staffile
+            cyl((x * 0.47, 0.28, 0.13), 0.1, 0.03, DSTEEL, 10, rot=(0, PI / 2, 0), metal=0.8)  # staffa
+            if greaves:
+                beam((x * 0.4, 0.47, 0.7), (x * 0.46, 0.26, 0.3), 0.1, greaves, 8)
         if head:
             head()
         if left:
@@ -309,10 +503,12 @@ def _with_body(f):
 
 def g_cavalleria_pesante():
     horse((0.78, 0.76, 0.72), barding=BLUE)
-    rider(STEEL, DSTEEL, DSTEEL, (0.3, 0.3, 0.34),
-          head=_with_body(lambda: mi.helmet((0, 0, 1.87), STEEL, mi.CREST, True, 0.62)),
-          left=lambda: _shield_l(True),
-          right=lambda: lance_r(3.6, 1.2, 0.09))
+    def head():
+        surcoat(BLUE)
+        pauldrons(STEEL)
+        great_helm(STEEL, mi.CREST)
+    rider(DSTEEL, DSTEEL, DSTEEL, (0.3, 0.3, 0.34), hair=None, face=False, mail=STEEL, gloves=DSTEEL, trim=DSTEEL, pouch=False,
+          greaves=STEEL, head=head, left=lambda: _shield_l(True), right=lambda: lance_r(3.6, 1.2, 0.09))
 
 
 def g_cavalleria_leggera():
@@ -321,7 +517,8 @@ def g_cavalleria_leggera():
         with body():
             sphere((0, -0.02, 1.93), 0.215, BLUE_D, (1, 1, 0.62))
             cyl((0, 0, 1.88), 0.225, 0.05, LEATHER, 12)
-    rider(BLUE, (0.62, 0.45, 0.3), (0.35, 0.3, 0.28), head=head,
+    rider(BLUE, (0.62, 0.45, 0.3), (0.35, 0.3, 0.28), head=head, quilt=BLUE_D, trim=BLUE_D, cuffs=LEATHER,
+          beard=HAIR, gloves=(0.45, 0.32, 0.2),
           left=lambda: _shield_l(False),
           right=lambda: lance_r(2.6, 0.7, 0.06))
 
@@ -332,21 +529,32 @@ def g_arcieri_a_cavallo():
     def head():
         with body():
             sphere((0, -0.03, 1.86), 0.225, dgreen, (1, 1.05, 1.08))
-            box((0, -0.06, 1.47), (0.62, 0.5, 0.12), dgreen, 0)
-            cyl((0.12, -0.32, 1.32), 0.11, 0.7, LEATHER, 8, rot=(0.25, 0, -0.3))
-            for i in range(3):
-                beam((0.08 + i * 0.05, -0.38, 1.6), (0.15 + i * 0.05, -0.45, 1.9), 0.035, RED)
+            cone((0, -0.24, 1.86), 0.12, 0.3, dgreen, 8, rot=(1.9, 0, 0))
+            cyl((0, 0.06, 1.86), 0.2, 0.04, shade(dgreen, 0.8), 14, rot=(1.45, 0, 0))
+            box((0, -0.06, 1.47), (0.62, 0.5, 0.12), dgreen, 0.02)
+            cyl((0.12, -0.32, 1.32), 0.11, 0.7, LEATHER, 10, rot=(0.25, 0, -0.3))
+            for i in range(5):
+                a = (0.04 + i * 0.035, -0.38 - (i % 2) * 0.03, 1.6)
+                b = (0.1 + i * 0.04, -0.46 - (i % 2) * 0.03, 1.92)
+                beam(a, b, 0.02, WOOD, 4)
+                box(b, (0.05, 0.015, 0.1), WHITE if i % 2 else RED, 0, rot=(0.35, 0, 0))
     def bow():
         h = hand_pos("L")
         with hand("L"):
             mi.bow((h[0] + 0.03, h[1] + 0.05, h[2] + 0.42), 0.8, rot=(-PI / 2, PI / 2, 0))
-    rider(BLUE, green, (0.36, 0.30, 0.22), hair=None, head=head, left=bow)
+    rider(BLUE, green, (0.36, 0.30, 0.22), hair=None, head=head, left=bow, trim=BLUE_D, cuffs=dgreen, beard=(0.4, 0.28, 0.16))
 
 
 def g_speciale_cav():
     horse((0.93, 0.91, 0.88), barding=GOLD)
-    rider(GOLD, DSTEEL, DSTEEL, (0.3, 0.3, 0.34),
-          head=_with_body(lambda: (mi.helmet((0, 0, 1.87), GOLD, BLUE, True, 0.62), box((0, -0.3, 1.1), (0.6, 0.06, 0.9), BLUE, 0))),
+    def head():
+        with body():
+            sphere((0, 0.04, 1.3), 0.3, GOLD, (1, 0.8, 1.15), 0.3, 0.9)
+            box((0, -0.3, 1.1), (0.6, 0.06, 0.9), BLUE, 0.01)
+        pauldrons(GOLD, 0.9)
+        great_helm(GOLD, BLUE, crown=GOLD)
+    rider(GOLD, DSTEEL, DSTEEL, (0.3, 0.3, 0.34), hair=None, face=False, mail=DSTEEL, gloves=GOLD, trim=(0.75, 0.55, 0.12),
+          pouch=False, greaves=GOLD, head=head,
           left=lambda: _shield_l(True),
           right=lambda: lance_r(3.6, 1.2, 0.09, GOLD))
 
