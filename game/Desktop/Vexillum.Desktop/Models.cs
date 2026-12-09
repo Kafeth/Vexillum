@@ -91,11 +91,15 @@ uniform mat4 matNormal;
 // animazione delle unità: x = angolo delle gambe (e zampe), y = angolo dell'arma; ruotano attorno all'asse X del modello
 uniform vec2 anim;
 // figure umane articolate (parti 6-14): animA = anca sx, anca dx, ginocchio sx, ginocchio dx;
-// animB = spalla sx, spalla dx, gomito sx, gomito dx; animC.x = busto piegato in avanti.
+// animB = spalla sx, spalla dx, gomito sx, gomito dx; animC = busto piegato in avanti, ruote (15), braccio
+// o trave delle macchine (16), collo del cavallo (25); animD = zampe del cavallo in alto (17-20: ant. sx, ant. dx,
+// post. sx, post. dx), animE = le stesse sotto il ginocchio (21-24).
 // vertexTangent.xy = secondo perno (ginocchio, gomito), .zw = vita (perno del busto)
 uniform vec4 animA;
 uniform vec4 animB;
 uniform vec4 animC;
+uniform vec4 animD;
+uniform vec4 animE;
 out vec3 fragNormal;
 out vec4 fragColor;
 out vec3 fragPos;
@@ -124,7 +128,18 @@ void main()
         else if (k == 11) rotX(p, nn, pv, animB.y);
         else if (k == 12) { rotX(p, nn, pv2, animB.z); rotX(p, nn, pv, animB.x); }
         else if (k == 13) { rotX(p, nn, pv2, animB.w); rotX(p, nn, pv, animB.y); }
-        if (k >= 10) rotX(p, nn, vertexTangent.zw, animC.x);
+        else if (k == 15) rotX(p, nn, pv, animC.y);
+        else if (k == 16) rotX(p, nn, pv, animC.z);
+        else if (k == 17) rotX(p, nn, pv, animD.x);
+        else if (k == 18) rotX(p, nn, pv, animD.y);
+        else if (k == 19) rotX(p, nn, pv, animD.z);
+        else if (k == 20) rotX(p, nn, pv, animD.w);
+        else if (k == 21) { rotX(p, nn, pv2, animE.x); rotX(p, nn, pv, animD.x); }
+        else if (k == 22) { rotX(p, nn, pv2, animE.y); rotX(p, nn, pv, animD.y); }
+        else if (k == 23) { rotX(p, nn, pv2, animE.z); rotX(p, nn, pv, animD.z); }
+        else if (k == 24) { rotX(p, nn, pv2, animE.w); rotX(p, nn, pv, animD.w); }
+        else if (k == 25) rotX(p, nn, pv, animC.w);
+        if (k >= 10 && k <= 14) rotX(p, nn, vertexTangent.zw, animC.x);
     }
     else if (part > 0.5)
     {
@@ -144,7 +159,7 @@ void main()
     gl_Position = mvp*vec4(p, 1.0);
 }";
 
-        static int _animLoc = -1, _terrainLoc = -1, _animALoc = -1, _animBLoc = -1, _animCLoc = -1;
+        static int _animLoc = -1, _terrainLoc = -1, _animALoc = -1, _animBLoc = -1, _animCLoc = -1, _animDLoc = -1, _animELoc = -1;
 
         /// <summary>Accende i dettagli procedurali del terreno nello shader (solo per la mesh del rilievo).</summary>
         public static void SetTerrainDetail(bool on)
@@ -153,7 +168,7 @@ void main()
             Raylib.SetShaderValue(Material.Shader, _terrainLoc, on ? 1f : 0f, ShaderUniformDataType.Float);
         }
         static Vector2 _animNow = new Vector2(float.NaN, 0f);
-        static Vector4 _poseA = new Vector4(float.NaN), _poseB, _poseC;
+        static Vector4 _poseA = new Vector4(float.NaN), _poseB, _poseC, _poseD, _poseE;
 
         /// <summary>
         /// Posa di una figura umana articolata (radianti, attorno all'asse laterale; negativo = l'arto va in avanti):
@@ -162,6 +177,11 @@ void main()
         public struct HumanPose
         {
             public float HipL, HipR, KneeL, KneeR, ShL, ShR, ElL, ElR, Lean;
+            /// <summary>Macchine d'assedio: rotazione delle ruote, del braccio (mangano), della trave (ariete) o del telaio (balista).</summary>
+            public float Wheel, Arm;
+            /// <summary>Cavallo: collo (positivo = testa giù), zampe in alto e sotto il ginocchio (ant. sx, ant. dx, post. sx, post. dx).</summary>
+            public float Neck;
+            public Vector4 HorseUp, HorseLow;
         }
 
         public static void SetPose(in HumanPose p)
@@ -169,10 +189,12 @@ void main()
             if (!Lit || _animALoc < 0) return;
             var a = new Vector4(p.HipL, p.HipR, p.KneeL, p.KneeR);
             var b = new Vector4(p.ShL, p.ShR, p.ElL, p.ElR);
-            var c = new Vector4(p.Lean, 0f, 0f, 0f);
+            var c = new Vector4(p.Lean, p.Wheel, p.Arm, p.Neck);
             if (a != _poseA) { _poseA = a; Raylib.SetShaderValue(Material.Shader, _animALoc, a, ShaderUniformDataType.Vec4); }
             if (b != _poseB) { _poseB = b; Raylib.SetShaderValue(Material.Shader, _animBLoc, b, ShaderUniformDataType.Vec4); }
             if (c != _poseC) { _poseC = c; Raylib.SetShaderValue(Material.Shader, _animCLoc, c, ShaderUniformDataType.Vec4); }
+            if (p.HorseUp != _poseD) { _poseD = p.HorseUp; Raylib.SetShaderValue(Material.Shader, _animDLoc, _poseD, ShaderUniformDataType.Vec4); }
+            if (p.HorseLow != _poseE) { _poseE = p.HorseLow; Raylib.SetShaderValue(Material.Shader, _animELoc, _poseE, ShaderUniformDataType.Vec4); }
         }
 
         /// <summary>Posa delle parti animate per le prossime unità disegnate (radianti): gambe e zampe, arma. 0,0 = a riposo.</summary>
@@ -436,6 +458,8 @@ void main()
                     _animALoc = Raylib.GetShaderLocation(shader, "animA");
                     _animBLoc = Raylib.GetShaderLocation(shader, "animB");
                     _animCLoc = Raylib.GetShaderLocation(shader, "animC");
+                    _animDLoc = Raylib.GetShaderLocation(shader, "animD");
+                    _animELoc = Raylib.GetShaderLocation(shader, "animE");
                     _terrainLoc = Raylib.GetShaderLocation(shader, "terrainDetail");
                     Lit = true;
                     SetAnim(0f, 0f);

@@ -323,13 +323,13 @@ SPECS = []
 for k in ("FanteriaPesante", "Picchieri", "Arcieri", "Balestrieri", "FanteriaLeggera", "Speciale"):
     SPECS.append(("unit_" + k, humans.UNITS[k], ("k", 1.3)))
 SPECS += [
-    ("unit_CavalleriaPesante", mi.u_cavalleria_pesante, ("k", 1.6)),
-    ("unit_CavalleriaLeggera", mi.u_cavalleria_leggera, ("k", 1.5)),
-    ("unit_ArcieriACavallo", mi.u_arcieri_a_cavallo, ("k", 1.5)),
-    ("unit_SpecialeCav", mi.u_speciale_cav, ("k", 1.65)),
-    ("unit_Ariete", mi.u_ariete, ("k", 1.45)),
-    ("unit_Mangano", mi.u_mangano, ("k", 1.25)),
-    ("unit_Balista", mi.u_balista, ("k", 1.2)),
+    ("unit_CavalleriaPesante", humans.g_cavalleria_pesante, ("k", 1.6)),
+    ("unit_CavalleriaLeggera", humans.g_cavalleria_leggera, ("k", 1.5)),
+    ("unit_ArcieriACavallo", humans.g_arcieri_a_cavallo, ("k", 1.5)),
+    ("unit_SpecialeCav", humans.g_speciale_cav, ("k", 1.65)),
+    ("unit_Ariete", humans.g_ariete, ("k", 1.45)),
+    ("unit_Mangano", humans.g_mangano, ("k", 1.25)),
+    ("unit_Balista", humans.g_balista, ("k", 1.2)),
 ]
 for k, f in gb.BUILDINGS.items():
     SPECS.append(("bld_" + k, f, ("bld", k)))
