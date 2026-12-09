@@ -345,9 +345,10 @@ vec3 terrainSurface(vec3 col, vec3 n, vec3 wp)
     float fine = vnoise(q*1.7);
     float blade = hash(floor(q*3.0));
     // tonalità del prato a grandi macchie
-    col *= 0.86 + 0.28*big;
-    col = mix(col, col*vec3(1.18, 1.08, 0.72), smoothstep(0.58, 0.74, big)*grass*0.75);   // erba secca
-    col = mix(col, col*vec3(0.78, 0.95, 0.80), smoothstep(0.42, 0.25, big)*grass*0.6);    // erba fitta e scura
+    col *= 0.84 + 0.32*big;
+    col = mix(col, col*vec3(1.22, 1.08, 0.70), smoothstep(0.56, 0.74, big)*grass*0.8);    // erba secca
+    col = mix(col, col*vec3(0.72, 0.90, 0.74), smoothstep(0.44, 0.24, big)*grass*0.7);    // erba fitta e scura
+    col = mix(col, col*vec3(0.86, 0.94, 0.82), smoothstep(0.45, 0.7, fbm(q*0.35 + 3.0))*grass*0.5); // ciuffi
     // terra battuta a chiazze
     float dirt = smoothstep(0.70, 0.80, mid)*grass;
     float L = dot(col, vec3(0.3333));
@@ -356,7 +357,7 @@ vec3 terrainSurface(vec3 col, vec3 n, vec3 wp)
     col *= mix(1.0, 0.9 + 0.2*blade, grass*(1.0 - dirt)) * (0.94 + 0.12*fine);
     // pendii: rocce a strati
     float steep = smoothstep(0.92, 0.75, n.y);
-    float strata = 0.85 + 0.15*sin(wp.y*1.9 + mid*6.0) + 0.08*(fine - 0.5);
+    float strata = 0.92 + 0.06*sin(wp.y*1.3 + mid*9.0) + 0.1*(fbm(q*0.4 + wp.y*0.2) - 0.5) + 0.06*(fine - 0.5);
     col = mix(col, vec3(1.04, 1.0, 0.94)*L*strata*(0.9 + 0.2*big), steep*0.85);
     return col;
 }
@@ -413,9 +414,11 @@ void main()
         add += lightCol[i].rgb*att*lam;
     }
     c += base*add + add*0.08;
-    // colori un po' meno saturi, come una luce vera
+    // colori un po' meno saturi e alte luci compresse (curva filmica), come una fotografia
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(lum), c, 0.88);
+    c = mix(vec3(lum), c, 0.86);
+    vec3 x = c*0.95;
+    c = clamp((x*(2.51*x + 0.03))/(x*(2.43*x + 0.59) + 0.14), 0.0, 1.0);
     // foschia in lontananza
     float dist = length(fragPos - camPos);
     float haze = (1.0 - exp(-max(dist - 120.0, 0.0)*0.0009))*0.55;
@@ -985,7 +988,7 @@ void main()
             for (int i = 0; i < 6; i++)
             {
                 float z0 = -s + i * (2 * s / 6f), z1 = z0 + 2 * s / 6f - 0.5f;
-                var c = i % 2 == 0 ? new Color(208, 188, 88, 255) : new Color(176, 154, 66, 255);
+                var c = i % 2 == 0 ? new Color(176, 160, 86, 255) : new Color(146, 128, 66, 255);
                 b.Quad(new Vector3(-s, 0.2f, z0), new Vector3(s, 0.2f, z0), new Vector3(s, 0.2f, z1), new Vector3(-s, 0.2f, z1), Vector3.UnitY, c);
             }
             return b.Build();

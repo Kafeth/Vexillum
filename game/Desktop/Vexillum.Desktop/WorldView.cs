@@ -278,7 +278,7 @@ namespace Vexillum.Desktop
                         if (grade > GameRules.CliffGrade * 0.5f || h >= GameRules.MountainHeight) kind = r < 0.7f ? Models.DecorRock : Models.DecorGrass;
                         else if (r < 0.70f) kind = Models.DecorGrass;
                         else if (r < 0.76f) kind = Models.DecorFlowers;
-                        else if (r < 0.92f) kind = Models.DecorRock;
+                        else if (r < 0.84f) kind = Models.DecorRock;
                         else kind = Models.DecorBush;
                         float s = kind == Models.DecorBush ? 1.4f + 0.8f * (float)rnd.NextDouble() : 1.2f + 0.9f * (float)rnd.NextDouble();
                         b.Push(); b.Translate(x, h - 0.05f, z); b.RotateY((float)rnd.NextDouble() * MathF.PI * 2f); b.Scale(s);
@@ -316,10 +316,11 @@ namespace Vexillum.Desktop
             float h = map.HeightAt(x, z);
             map.GradientAt(x, z, out float gx, out float gz);
             float grade = MathF.Sqrt(gx * gx + gz * gz);
-            var low = new Color(88, 138, 72, 255);
-            var mid = new Color(128, 148, 76, 255);
-            var high = new Color(166, 144, 94, 255);
-            var rock = new Color(128, 124, 118, 255);
+            // toni naturali: prato verde oliva in basso, erba più secca in alto, roccia grigio-bruna
+            var low = new Color(78, 112, 56, 255);
+            var mid = new Color(104, 116, 62, 255);
+            var high = new Color(138, 126, 88, 255);
+            var rock = new Color(118, 114, 106, 255);
             Color c;
             if (h < 0f) c = Mix(new Color(60, 100, 136, 255), low, (h + 8f) / 8f);
             else if (h < 22f) c = Mix(low, mid, h / 22f);
@@ -859,7 +860,7 @@ namespace Vexillum.Desktop
                     for (int i = 0; i < 6; i++)
                     {
                         float z0 = b.Pos.Y - r2 + i * fr / 6f, z1 = z0 + fr / 6f - 0.6f;
-                        var c = i % 2 == 0 ? new Color(206, 186, 86, 255) : new Color(172, 150, 64, 255);
+                        var c = i % 2 == 0 ? new Color(150, 134, 72, 255) : new Color(112, 92, 60, 255); // grano e terra arata (disegnati senza luce: toni già spenti)
                         GroundRect(b.Pos.X - r2, z0, b.Pos.X + r2, z1, new Color((int)(c.R * tint.R / 255f), (int)(c.G * tint.R / 255f), (int)(c.B * tint.R / 255f), 255), 3, 0.35f);
                     }
                 }

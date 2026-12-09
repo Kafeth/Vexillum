@@ -181,12 +181,12 @@ def timber_frame(hs, col=TIMBER, sides="fblr", braces=True, posts=2.0):
                     box((xx, yy, zm), (0.06, lng, 0.11), col, 0, rot=(ang * sgn, 0, 0))
 
 
-def roof(c, w, l, h, cols, over=0.3, rows=6, ridge=TIMBER, along="y"):
+def roof(c, w, l, h, cols, over=0.3, rows=6, ridge=TIMBER, along="y", wood=None):
     """Tetto a due falde con file di tegole in rilievo alternate e trave di colmo. along: direzione del colmo."""
     if along == "x":
         objs = []
         with Rec() as r:
-            roof((0, 0, 0), l, w, h, cols, over, rows, ridge, "y")
+            roof((0, 0, 0), l, w, h, cols, over, rows, ridge, "y", wood)
         group(r.get(), (c[0], c[1], c[2]), (0, 0, PI / 2))
         return
     prism_gable(c, w, l, h, cols[0], over=over)
@@ -206,7 +206,7 @@ def roof(c, w, l, h, cols, over=0.3, rows=6, ridge=TIMBER, along="y"):
     for sy in (1, -1):
         for side in (1, -1):
             box((c[0] + side * hw / 2, c[1] + sy * (l / 2 + over + 0.04), c[2] + h / 2 + 0.05), (sl, 0.07, 0.14), ridge, 0, rot=(0, side * th, 0))
-    roof_wood(c, l, h, hw, th, sl, over, ridge)
+    roof_wood(c, l, h, hw, th, sl, over, wood or ridge)
 
 
 def roof_wood(c, l, h, hw, th, sl, over, wood):
@@ -467,7 +467,7 @@ def b_municipio():
     box((p.x, p.y, p.z0 + p.h / 2), (p.w, p.l, p.h), PLASTER, 0)
     box((p.x, p.y, p.z0 + 0.04), (p.w + 0.12, p.l + 0.12, 0.1), TIMBER, 0)    # aggetto
     timber_frame(p, TIMBER, "fblr", True, 1.15)
-    roof((p.x, p.y, p.z0 + p.h), p.w, p.l, 1.5, (BLUE_D, BLUE_M), 0.32, 7, TIMBER, "x")
+    roof((p.x, p.y, p.z0 + p.h), p.w, p.l, 1.5, (TILE, TILE_D), 0.32, 7, BLUE_D, "x", TIMBER)  # coppi, colmo nel colore di squadra
     # loggia d'ingresso ad archi sul fronte
     for k in range(4):
         u = -1.4 + k * 0.95
@@ -516,7 +516,7 @@ def b_municipio():
             box((t.x + sx * 0.66, t.y + sy * 0.66, zc + 0.6), (0.26, 0.26, 0.9), STONE_L, 0)
     sphere((t.x, t.y, zc + 0.72), 0.3, GOLD, (1, 1, 1.1))
     box((t.x, t.y, zc + 1.1), (t.w + 0.2, t.l + 0.2, 0.14), DSTONE, 0)
-    cyl((t.x, t.y, zc + 1.95), 1.1, 1.6, BLUE, 4, rot=(0, 0, PI / 4), r2=0.04)
+    cyl((t.x, t.y, zc + 1.95), 1.1, 1.6, SLATE_D, 4, rot=(0, 0, PI / 4), r2=0.04)
     for sx in (-1, 1):
         for sy in (-1, 1):
             cone((t.x + sx * 0.72, t.y + sy * 0.72, zc + 1.45), 0.13, 0.5, BLUE_M, 4)
@@ -691,7 +691,7 @@ def b_torre():
     round_merlons(0, 0, 1.45, 5.9, 8, STONE)
     # tetto conico con lucernari e banderuola
     cyl((0, 0, 6.6), 1.05, 1.4, STONE, 8, smooth=False)
-    cone((0, 0, 7.75), 1.4, 1.6, BLUE, 8)
+    cone((0, 0, 7.75), 1.4, 1.6, SLATE_D, 8)
     cone((0, 0, 7.35), 1.42, 0.8, BLUE_M, 8)
     for a in (0, PI / 2, PI, 3 * PI / 2):
         box((math.cos(a) * 1.0, math.sin(a) * 1.0, 6.6), (0.08, 0.08, 0.4), DARK, 0, rot=(0, 0, a))
@@ -724,7 +724,7 @@ def b_castello():
     wall_banner(k, "f", 0, k.z0 + 1.6, 1.0, 0.5)
     box((0, 0, k.z0 + k.h + 0.1), (k.w + 0.3, k.l + 0.3, 0.2), DSTONE, 0)
     merlons(0, 0, k.w + 0.3, k.l + 0.3, k.z0 + k.h + 0.2, DSTONE, 0.34, 0.42, 0.6)
-    roof((0, 0, k.z0 + k.h + 0.2), 1.9, 1.9, 1.2, (BLUE_D, BLUE_M), 0.12, 4, DSTONE)
+    roof((0, 0, k.z0 + k.h + 0.2), 1.9, 1.9, 1.2, (SLATE, SLATE_D), 0.12, 4, BLUE_D, "y", DSTONE)
     pole(0, 0, k.z0 + k.h + 1.4, 1.5)
     chimney(0.85, -0.85, k.z0 + k.h, 0.8, DSTONE, w=0.36)
     # quattro torri angolari con coni a due toni
@@ -736,7 +736,7 @@ def b_castello():
             arrow_slits(sx, sy, 0.98, 2.6, 4, 0.55, PI / 4)
             cyl((sx, sy, 3.98), 1.2, 0.26, DSTONE, 8, smooth=False)
             round_merlons(sx, sy, 1.1, 4.1, 8, DSTONE, 0.36)
-            cone((sx, sy, 4.95), 0.95, 1.6, BLUE, 8)
+            cone((sx, sy, 4.95), 0.95, 1.6, SLATE_D, 8)
             cone((sx, sy, 4.45), 0.97, 0.6, BLUE_M, 8)
             sphere((sx, sy, 5.8), 0.1, GOLD)
     # porta con torrette, archivolto e saracinesca
@@ -851,7 +851,7 @@ def b_caserma():
     up = H(0, -0.6, hs.z0 + hs.h, 5.3, 2.7, 1.05)
     box((up.x, up.y, up.z0 + up.h / 2), (up.w, up.l, up.h), PLASTER, 0)
     timber_frame(up, TIMBER, "fblr", True, 1.33)
-    roof((up.x, up.y, up.z0 + up.h), up.w, up.l, 1.3, (BLUE_D, BLUE_M), 0.32, 6, TIMBER, "x")
+    roof((up.x, up.y, up.z0 + up.h), up.w, up.l, 1.3, (SHINGLE, SHINGLE_D), 0.32, 6, BLUE_D, "x", TIMBER)
     door(hs, "f", 0, 0.9, 1.0, DWOOD, STONE_L)
     for u in (-1.9, -1.0, 1.0, 1.9):
         arch_window(hs, "f", u, hs.z0 + 0.62, 0.26, 0.48)

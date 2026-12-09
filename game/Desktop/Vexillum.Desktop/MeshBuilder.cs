@@ -225,7 +225,9 @@ namespace Vexillum.Desktop
 
         public void BlobShadow(float cx, float cz, float rx, float rz, int alpha = 60)
         {
-            var c = new Color(0, 0, 0, alpha);
+            // con le ombre vere del sole resta solo un'ombra di contatto, più piccola e leggera
+            rx *= 0.7f; rz *= 0.7f;
+            var c = new Color(0, 0, 0, alpha / 2);
             const int seg = 10;
             for (int i = 0; i < seg; i++)
             {

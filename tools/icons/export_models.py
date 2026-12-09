@@ -22,6 +22,7 @@ from lib import *  # noqa
 import make_icons as mi
 import game_buildings as gb
 import humans
+import nature
 
 # Dettaglio basso: ogni soldato del gioco è una piccola mesh, ce ne sono centinaia a schermo.
 lib.SEG, lib.RING, lib.MAXV, lib.BEVEL = 8, 5, 8, False
@@ -334,17 +335,17 @@ SPECS += [
 for k, f in gb.BUILDINGS.items():
     SPECS.append(("bld_" + k, f, ("bld", k)))
 for i in range(4):
-    SPECS.append(("forest_%d" % i, (lambda i=i: w_forest(i)), ("k", 1.0)))
-    SPECS.append(("ore_%d" % i, (lambda i=i: w_ore(i)), ("k", 1.0)))
+    SPECS.append(("forest_%d" % i, (lambda i=i: nature.forest(i)), ("k", 1.0)))
+    SPECS.append(("ore_%d" % i, (lambda i=i: nature.ore(i)), ("k", 1.0)))
 SPECS.append(("banner", w_banner, ("k", 1.0)))
 # decorazioni del terreno (sparse dal gioco sul prato, sui pendii e vicino all'acqua)
 for i in range(3):
     SPECS.append(("decor_grass_%d" % i, (lambda i=i: d_grass(i)), ("k", 1.0)))
-    SPECS.append(("decor_rock_%d" % i, (lambda i=i: d_rock(i)), ("k", 1.0)))
+    SPECS.append(("decor_rock_%d" % i, (lambda i=i: nature.rock(i)), ("k", 1.0)))
 for i in range(4):
     SPECS.append(("decor_flowers_%d" % i, (lambda i=i: d_flowers(i)), ("k", 1.0)))
 for i in range(2):
-    SPECS.append(("decor_bush_%d" % i, (lambda i=i: d_bush(i)), ("k", 1.0)))
+    SPECS.append(("decor_bush_%d" % i, (lambda i=i: nature.bush(i)), ("k", 1.0)))
 
 
 def main():
