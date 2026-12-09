@@ -630,7 +630,24 @@ namespace Vexillum.Core
             }
         }
 
-        public static float BuildingRadiusOf(BuildingKind k)
+        /// <summary>
+        /// Ingrandimento degli edifici rispetto alle misure di base (dicembre 2026, richiesta dei giocatori: "devono sembrare strutture").
+        /// Vale per tutto: ingombro, distanze di posa, punto in cui si combatte, escono le unità e lavorano i lavoratori. Le mura no.
+        /// </summary>
+        public static float BuildingSizeMul(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Muro: return 1f;
+                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.3f;
+                case BuildingKind.Torre: return 1.4f;
+                default: return 1.6f;
+            }
+        }
+
+        public static float BuildingRadiusOf(BuildingKind k) { return BaseRadiusOf(k) * BuildingSizeMul(k); }
+
+        static float BaseRadiusOf(BuildingKind k)
         {
             switch (k)
             {

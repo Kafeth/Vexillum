@@ -780,7 +780,7 @@ namespace Vexillum.Desktop
                 case BuildingKind.Muro: return 1f;
                 case BuildingKind.Municipio: case BuildingKind.Castello: return 1.2f;
                 case BuildingKind.Torre: return 1.25f;
-                default: return 1.4f;
+                default: return 1.25f;
             }
         }
 
@@ -809,7 +809,7 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Altezza approssimativa del modello (m), per ancorare barre ed etichette.</summary>
-        static float ModelHeight(BuildingKind k) { return BaseModelHeight(k) * VisualMul(k); }
+        static float ModelHeight(BuildingKind k) { return BaseModelHeight(k) * VisualMul(k) * GameRules.BuildingSizeMul(k); }
 
         static float BaseModelHeight(BuildingKind k)
         {

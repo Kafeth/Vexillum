@@ -60,7 +60,7 @@ namespace Vexillum.Core.Sim
         void PlaceStartWorkers(int t, Vec2 toEnemy)
         {
             var right = SideOf(t, toEnemy);
-            var basePos = Teams[t].CapitalPos + toEnemy * (GameRules.MunicipioRadius + 8f);
+            var basePos = Teams[t].CapitalPos + toEnemy * (GameRules.BuildingRadiusOf(BuildingKind.Municipio) + 8f);
             for (int k = 0; k < GameRules.StartWorkers; k++)
                 AddWorker(t, basePos + right * ((k - (GameRules.StartWorkers - 1) * 0.5f) * 4f));
         }
