@@ -50,6 +50,8 @@ namespace Vexillum.Desktop
         public static int UnitDetail = 2;
         /// <summary>Fumo, fiamme e animazioni degli edifici.</summary>
         public static bool BuildingEffects = true;
+        /// <summary>Ombre proiettate dal sole.</summary>
+        public static bool Shadows = true;
 
         // ───────── Audio (0–100) ─────────
         public static int MasterVolume = 80, MusicVolume = 45, SfxVolume = 80, AlertVolume = 90;
@@ -272,6 +274,7 @@ namespace Vexillum.Desktop
                         case "antialiasing": Msaa = Bool(v, Msaa); break;
                         case "dettaglio_truppe": UnitDetail = Int(v, UnitDetail, 0, 2); break;
                         case "effetti_edifici": BuildingEffects = Bool(v, BuildingEffects); break;
+                        case "ombre": Shadows = Bool(v, Shadows); break;
                         case "volume_generale": MasterVolume = Int(v, MasterVolume, 0, 100); break;
                         case "volume_musica": MusicVolume = Int(v, MusicVolume, 0, 100); break;
                         case "volume_effetti": SfxVolume = Int(v, SfxVolume, 0, 100); break;
@@ -314,7 +317,7 @@ namespace Vexillum.Desktop
                 P("scala_interfaccia", AutoTextScale ? "auto" : TextScale.ToString("0.##", Ci));
                 B("mostra_fps", ShowFps); B("registro", ShowLog); B("suggerimenti_tooltip", Tooltips); B("colori_daltonici", ColorblindTeams); P("etichette_reggimenti", RegimentTags);
                 P("finestra", WindowMode); P("larghezza", WindowW); P("altezza", WindowH); B("vsync", VSync); P("limite_fps", FpsLimitIndex); B("antialiasing", Msaa);
-                P("dettaglio_truppe", UnitDetail); B("effetti_edifici", BuildingEffects);
+                P("dettaglio_truppe", UnitDetail); B("effetti_edifici", BuildingEffects); B("ombre", Shadows);
                 P("volume_generale", MasterVolume); P("volume_musica", MusicVolume); P("volume_effetti", SfxVolume); P("volume_avvisi", AlertVolume); B("muto_in_background", MuteWhenUnfocused);
                 B("scorrimento_bordi", EdgeScroll); P("velocita_telecamera", CameraSpeed); P("velocita_bordi", EdgeScrollSpeed); P("velocita_rotazione", RotateSpeed); P("velocita_zoom", ZoomSpeed); B("trascina_invertito", InvertDrag);
                 P("velocita_partita", DefaultSpeedIndex); B("pausa_in_background", PauseWhenUnfocused); B("conferma_demolizione", ConfirmDemolish); B("lavoratori_nel_riquadro", WorkersInBox); B("consigli", Hints); B("raggruppa_da_solo", AutoGroup); B("avvisi_attacco", AttackAlerts);

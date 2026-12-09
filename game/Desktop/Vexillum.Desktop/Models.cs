@@ -28,6 +28,104 @@ namespace Vexillum.Desktop
         public static Material Material;
         public static bool Lit;
         static int _sunLoc = -1;
+        static Vector3 _sun = Vector3.Normalize(new Vector3(-0.45f, -0.80f, -0.40f));
+
+        // ───────────── Ombre del sole ─────────────
+        // Ogni fotogramma registra i modelli disegnati (terreno, decorazioni, giacimenti, edifici, soldati, lavoratori); al
+        // fotogramma dopo li ridisegna dal sole in una mappa di profondità, che lo shader usa per capire cosa è in ombra.
+
+        /// <summary>Ombre accese (Impostazioni).</summary>
+        public static bool Shadows = true;
+        const int ShadowSize = 4096;
+        static RenderTexture2D _shadowRt;
+        static bool _shadowReady;
+        static int _lightVPLoc = -1, _shadowMapLoc = -1, _shadowOnLoc = -1, _shadowTexelLoc = -1, _shadowBiasLoc = -1, _camPosLoc = -1;
+        struct DrawRec { public Mesh M; public Matrix4x4 T; public Vector4 A, B, C, D, E; public Vector2 Anim; }
+        static List<DrawRec> _rec = new List<DrawRec>(), _recNext = new List<DrawRec>();
+        /// <summary>Vero mentre si disegnano i modelli che fanno ombra.</summary>
+        public static bool CastShadows;
+
+        static void SetShadowOn(float v)
+        {
+            if (_shadowOnLoc >= 0) Raylib.SetShaderValue(Material.Shader, _shadowOnLoc, v, ShaderUniformDataType.Float);
+        }
+
+        /// <summary>
+        /// Disegna la mappa d'ombra dal sole attorno a <paramref name="center"/> (lato 2 × <paramref name="half"/> metri) con i modelli
+        /// registrati nel fotogramma precedente, e la prepara per la passata normale. Va chiamata prima di BeginMode3D.
+        /// </summary>
+        public static unsafe void RenderShadows(Vector3 center, float half, Vector3 camPos)
+        {
+            if (!Lit) return;
+            Raylib.SetShaderValue(Material.Shader, _camPosLoc, camPos, ShaderUniformDataType.Vec3);
+            var tmp = _rec; _rec = _recNext; _recNext = tmp; _recNext.Clear();
+            if (!Shadows || _rec.Count == 0)
+            {
+                SetShadowOn(0f);
+                return;
+            }
+            if (!_shadowReady)
+            {
+                _shadowRt = Raylib.LoadRenderTexture(ShadowSize, ShadowSize);
+                _shadowReady = true;
+            }
+            // centro agganciato alla griglia dei texel nello spazio della luce: le ombre non tremolano quando la vista scorre
+            var f = _sun;
+            var r = Vector3.Normalize(Vector3.Cross(f, Vector3.UnitY));
+            var u = Vector3.Cross(r, f);
+            float texel = 2f * half / ShadowSize;
+            float a = MathF.Round(Vector3.Dot(center, r) / texel) * texel, b = MathF.Round(Vector3.Dot(center, u) / texel) * texel;
+            center = r * a + u * b + f * Vector3.Dot(center, f);
+            const float back = 900f, near = 1f, far = 1800f;
+            var cam = new Camera3D(center - f * back, center, Vector3.UnitY, 2f * half, CameraProjection.Orthographic);
+
+            Rlgl.SetClipPlanes(near, far);
+            Raylib.BeginTextureMode(_shadowRt);
+            Raylib.ClearBackground(Color.White);
+            Raylib.BeginMode3D(cam);
+            var lightVP = Raymath.MatrixMultiply(Rlgl.GetMatrixModelview(), Rlgl.GetMatrixProjection());
+            Rlgl.DisableBackfaceCulling();
+            Rlgl.DisableColorBlend();
+            SetShadowOn(2f);
+            foreach (var d in _rec)
+            {
+                ApplyPose(d.A, d.B, d.C, d.D, d.E, d.Anim);
+                Material.Maps[(int)MaterialMapIndex.Albedo].Color = Color.White;
+                Raylib.DrawMesh(d.M, Material, d.T);
+            }
+            Raylib.EndMode3D();
+            Rlgl.EnableColorBlend();
+            Raylib.EndTextureMode();
+
+            Raylib.SetShaderValueMatrix(Material.Shader, _lightVPLoc, lightVP);
+            Raylib.SetShaderValue(Material.Shader, _shadowTexelLoc, 1f / ShadowSize, ShaderUniformDataType.Float);
+            Raylib.SetShaderValue(Material.Shader, _shadowBiasLoc, 0.35f / (far - near), ShaderUniformDataType.Float);
+            // la mappa resta legata all'unità di texture 10 per tutta la passata normale
+            Rlgl.ActiveTextureSlot(10);
+            Rlgl.EnableTexture(_shadowRt.Texture.Id);
+            Rlgl.ActiveTextureSlot(0);
+            Raylib.SetShaderValue(Material.Shader, _shadowMapLoc, 10, ShaderUniformDataType.Int);
+            SetShadowOn(1f);
+            ApplyPose(Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector2.Zero);
+        }
+
+        /// <summary>Luce senza ombre né foschia (icone e anteprime fuori dal mondo), vista da <paramref name="camPos"/>.</summary>
+        public static void PlainLighting(Vector3 camPos)
+        {
+            if (!Lit) return;
+            SetShadowOn(0f);
+            Raylib.SetShaderValue(Material.Shader, _camPosLoc, camPos, ShaderUniformDataType.Vec3);
+        }
+
+        static void ApplyPose(Vector4 a, Vector4 b, Vector4 c, Vector4 d, Vector4 e, Vector2 anim)
+        {
+            SetAnim(anim.X, anim.Y);
+            SetPose(new HumanPose
+            {
+                HipL = a.X, HipR = a.Y, KneeL = a.Z, KneeR = a.W, ShL = b.X, ShR = b.Y, ElL = b.Z, ElR = b.W,
+                Lean = c.X, Wheel = c.Y, Arm = c.Z, Neck = c.W, HorseUp = d, HorseLow = e,
+            });
+        }
 
         /// <summary>Colori dei giocatori: un gruppo di modelli per colore, costruito al primo uso (i primi due all'avvio).</summary>
         public const int ColorSlots = SimSettings.MaxPlayers;
@@ -103,6 +201,9 @@ uniform vec4 animE;
 out vec3 fragNormal;
 out vec4 fragColor;
 out vec3 fragPos;
+// posizione nello spazio della luce del sole, per le ombre
+uniform mat4 lightVP;
+out vec4 fragLight;
 void rotX(inout vec3 p, inout vec3 nn, vec2 pv, float ang)
 {
     float c = cos(ang), s = sin(ang);
@@ -154,6 +255,7 @@ void main()
         nn.yz = vec2(c*nn.y - s*nn.z, s*nn.y + c*nn.z);
     }
     fragPos = vec3(matModel*vec4(p, 1.0));
+    fragLight = lightVP*vec4(fragPos, 1.0);
     fragNormal = normalize(vec3(matNormal*vec4(nn, 0.0)));
     fragColor = vertexColor;
     gl_Position = mvp*vec4(p, 1.0);
@@ -210,8 +312,16 @@ void main()
 in vec3 fragNormal;
 in vec4 fragColor;
 in vec3 fragPos;
+in vec4 fragLight;
 uniform vec4 colDiffuse;
 uniform vec3 sunDir;
+// ombre: shadowOn 0 spente, 1 accese, 2 = passata della mappa d'ombra (scrive la profondità impacchettata in RGBA)
+uniform sampler2D shadowMap;
+uniform float shadowOn;
+uniform float shadowTexel;
+uniform float shadowBias;
+// foschia: posizione della telecamera
+uniform vec3 camPos;
 uniform vec4 lightPos[24];
 uniform vec4 lightCol[24];
 uniform int lightCount;
@@ -250,12 +360,39 @@ vec3 terrainSurface(vec3 col, vec3 n, vec3 wp)
     col = mix(col, vec3(1.04, 1.0, 0.94)*L*strata*(0.9 + 0.2*big), steep*0.85);
     return col;
 }
+vec4 packDepth(float d)
+{
+    vec4 e = fract(vec4(1.0, 255.0, 65025.0, 16581375.0)*d);
+    return e - e.yzww*vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0);
+}
+float unpackDepth(vec4 c) { return dot(c, vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0)); }
+// 1 = al sole, 0 = in ombra; 3×3 campioni per un bordo morbido
+float sunVisible(vec3 n)
+{
+    if (shadowOn < 0.5) return 1.0;
+    vec3 q = fragLight.xyz/fragLight.w*0.5 + 0.5;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 || q.z >= 1.0) return 1.0;
+    float ndl = clamp(dot(n, -sunDir), 0.0, 1.0);
+    float bias = shadowBias*(1.0 + 4.0*(1.0 - ndl));
+    float lit = 0.0;
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            lit += (q.z - bias > unpackDepth(texture(shadowMap, q.xy + vec2(x, y)*shadowTexel))) ? 0.0 : 1.0;
+    lit /= 9.0;
+    // sfuma verso il bordo della mappa
+    vec2 e = min(q.xy, 1.0 - q.xy);
+    return mix(1.0, lit, smoothstep(0.0, 0.04, min(e.x, e.y)));
+}
 void main()
 {
+    if (shadowOn > 1.5) { finalColor = packDepth(gl_FragCoord.z); return; }
     vec3 n = normalize(fragNormal);
     float d = max(dot(n, -sunDir), 0.0);
-    float sky = 0.5 + 0.5*n.y;
-    float light = 0.42 + 0.30*sky + 0.62*d;
+    // luce naturale: sole caldo, cielo azzurro dall'alto, riflesso caldo del suolo dal basso
+    float vis = sunVisible(n);
+    vec3 sunCol = vec3(1.02, 0.94, 0.80);
+    vec3 amb = mix(vec3(0.36, 0.33, 0.28), vec3(0.42, 0.48, 0.58), 0.5 + 0.5*n.y);
+    vec3 light = amb + sunCol*(0.92*d*vis);
     vec3 base = fragColor.rgb*colDiffuse.rgb;
     if (terrainDetail > 0.5)
     {
@@ -276,6 +413,13 @@ void main()
         add += lightCol[i].rgb*att*lam;
     }
     c += base*add + add*0.08;
+    // colori un po' meno saturi, come una luce vera
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(lum), c, 0.88);
+    // foschia in lontananza
+    float dist = length(fragPos - camPos);
+    float haze = (1.0 - exp(-max(dist - 120.0, 0.0)*0.0009))*0.55;
+    c = mix(c, vec3(0.66, 0.73, 0.80), haze);
     finalColor = vec4(c, fragColor.a*colDiffuse.a);
 }";
 
@@ -448,8 +592,14 @@ void main()
                 {
                     Material.Shader = shader;
                     _sunLoc = Raylib.GetShaderLocation(shader, "sunDir");
-                    var sun = Vector3.Normalize(new Vector3(-0.45f, -0.80f, -0.40f));
-                    Raylib.SetShaderValue(shader, _sunLoc, sun, ShaderUniformDataType.Vec3);
+                    Raylib.SetShaderValue(shader, _sunLoc, _sun, ShaderUniformDataType.Vec3);
+                    _lightVPLoc = Raylib.GetShaderLocation(shader, "lightVP");
+                    _shadowMapLoc = Raylib.GetShaderLocation(shader, "shadowMap");
+                    _shadowOnLoc = Raylib.GetShaderLocation(shader, "shadowOn");
+                    _shadowTexelLoc = Raylib.GetShaderLocation(shader, "shadowTexel");
+                    _shadowBiasLoc = Raylib.GetShaderLocation(shader, "shadowBias");
+                    _camPosLoc = Raylib.GetShaderLocation(shader, "camPos");
+                    Raylib.SetShaderValue(shader, _shadowOnLoc, 0f, ShaderUniformDataType.Float);
                     _lightPosLoc = Raylib.GetShaderLocation(shader, "lightPos");
                     _lightColLoc = Raylib.GetShaderLocation(shader, "lightCol");
                     _lightCountLoc = Raylib.GetShaderLocation(shader, "lightCount");
@@ -493,7 +643,10 @@ void main()
         public static unsafe void Draw(Mesh mesh, Matrix4x4 transform, Color tint)
         {
             Material.Maps[(int)MaterialMapIndex.Albedo].Color = tint;
-            Raylib.DrawMesh(mesh, Material, Matrix4x4.Transpose(transform));
+            var t = Matrix4x4.Transpose(transform);
+            if (CastShadows && Lit && tint.A == 255)
+                _recNext.Add(new DrawRec { M = mesh, T = t, A = _poseA, B = _poseB, C = _poseC, D = _poseD, E = _poseE, Anim = _animNow });
+            Raylib.DrawMesh(mesh, Material, t);
         }
 
         // ───────────── Persone ─────────────

@@ -571,21 +571,29 @@ namespace Vexillum.Desktop
             if (match.StepCount != _lastStep) Capture(match);
             UpdateFog();
             EnsureCamera();
-            Raylib.ClearBackground(new Color(22, 26, 36, 255));
             CollectLights(match);
+            // ombre: mappa di profondità dal sole attorno al centro della vista, larga quanto basta a coprirla
+            float camDist = Vector3.Distance(_cam.Position, _cam.Target);
+            Models.Shadows = Settings.Shadows;
+            Models.RenderShadows(_cam.Target, Math.Clamp(camDist * 1.15f, 60f, 900f), _cam.Position);
+            Raylib.ClearBackground(new Color(92, 106, 122, 255));
 
             Rlgl.SetClipPlanes(6.0, 4000.0);
             Raylib.BeginMode3D(_cam);
             Rlgl.DisableBackfaceCulling();
+            Models.CastShadows = true;
             Models.SetTerrainDetail(true);
             Models.Draw(_terrainMesh, Matrix4x4.Identity, Color.White);
             Models.SetTerrainDetail(false);
             DrawDecor();
+            Models.CastShadows = false;
             Models.Draw(_waterMesh, Matrix4x4.Identity, Color.White);
+            Models.CastShadows = true;
             DrawDeposits(match);
             DrawBuildings(match, controls);
             DrawSoldiers(match, session.Alpha, controls);
             DrawWorkers(match, session.Alpha, controls);
+            Models.CastShadows = false;
             DrawProjectiles(match);
             DrawBuildingGlow(match);
             DrawGroundMarks(match, controls);

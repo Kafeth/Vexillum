@@ -128,6 +128,7 @@ namespace Vexillum.Desktop
             Check(body, "Antialiasing 4× (bordi più morbidi)", ref Settings.Msaa, "Si applica al prossimo avvio del gioco.");
             Choice(body, "Dettaglio delle truppe", new[] { "Basso (meno figure da lontano)", "Medio", "Alto (tutte le figure)" }, ref Settings.UnitDetail);
             Check(body, "Effetti degli edifici (fumo, fiamme, animazioni)", ref Settings.BuildingEffects);
+            Check(body, "Ombre del sole", ref Settings.Shadows);
         }
 
         void AudioTab(Rectangle body)
@@ -245,7 +246,7 @@ namespace Vexillum.Desktop
             {
                 case Tab.Grafica:
                     Settings.WindowMode = 0; Settings.WindowW = 1280; Settings.WindowH = 720; Settings.VSync = true; Settings.FpsLimitIndex = 2;
-                    Settings.Msaa = true; Settings.UnitDetail = 2; Settings.BuildingEffects = true;
+                    Settings.Msaa = true; Settings.UnitDetail = 2; Settings.BuildingEffects = true; Settings.Shadows = true;
                     Settings.ApplyWindow(); Settings.ApplyFrameRate();
                     break;
                 case Tab.Audio:

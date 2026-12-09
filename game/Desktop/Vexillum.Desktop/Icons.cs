@@ -93,6 +93,7 @@ namespace Vexillum.Desktop
             Raylib.BeginTextureMode(rt);
             Raylib.ClearBackground(new Color(0, 0, 0, 0));
             Raylib.BeginMode3D(cam);
+            Models.PlainLighting(pos);
             Models.Draw(mesh, Matrix4x4.Identity, Color.White);
             Raylib.EndMode3D();
             Raylib.EndTextureMode();
