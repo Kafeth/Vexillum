@@ -42,6 +42,8 @@ I soldati non escono dal Municipio: i fanti si addestrano alla Caserma, gli arci
 
 Selezione dei lavoratori: nelle opzioni (Gioco) si sceglie se il riquadro prende i lavoratori insieme all'esercito oppure mai; tenendo Alt mentre si trascina il riquadro si prendono solo i lavoratori. Doppio clic su un lavoratore inattivo: tutti gli inattivi sullo schermo; su uno che lavora: quelli sullo schermo che lavorano allo stesso edificio.
 
+Fattorie: ogni granaio (e il Municipio) ha attorno 8 posti fissi, una griglia 3×3 con il granaio al centro, che si vedono mentre lo si piazza; la fattoria si aggancia al posto libero più vicino. Una fattoria rende il 100% con un lavoratore (clic destro coi lavoratori; chi la costruisce ci resta), il 50% senza. Se il suo granaio cade, non produce.
+
 Incursioni e assedio: le unità normali abbattono gli edifici comuni (fattorie, segherie, miniere, granai, caserme e simili) con metà del danno, mentre contro Municipio, torri, mura e castello fanno solo il 4%: per quelli servono arieti, mangani e baliste. Sulla minimappa ogni giacimento è sempre segnato (triangolo verde il legno, rombo giallo l'oro), con un anello del colore della squadra che ci ha costruito sopra.
 
 ## Unità

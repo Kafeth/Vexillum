@@ -339,8 +339,8 @@ namespace Vexillum.Desktop
         {
             switch (k)
             {
-                case BuildingKind.Fattoria: return "Produce cibo, costruibile quasi ovunque. Rende solo se un granaio (o il Municipio) la serve a portata.";
-                case BuildingKind.Granaio: return "Le fattorie entro il suo raggio (fino a un massimo) producono cibo.";
+                case BuildingKind.Fattoria: return "Produce cibo. Va in uno degli 8 posti attorno a un granaio o al Municipio. Con un lavoratore rende il 100%, senza il 50%.";
+                case BuildingKind.Granaio: return "Ha attorno 8 posti per le fattorie (griglia 3×3), visibili mentre lo piazzi.";
                 case BuildingKind.Segheria: return "Estrae legno: va costruita su un giacimento di legno.";
                 case BuildingKind.Miniera: return "Estrae oro: va costruita su un giacimento d'oro.";
                 case BuildingKind.Caserma: return "Addestra fanteria; ha coda e autoproduzione proprie.";
@@ -648,7 +648,13 @@ namespace Vexillum.Desktop
             if (b.Team == Session.PlayerTeam && (!b.Complete || match.WorkersAssigned(b) > 0)) hp += " · lavoratori " + match.WorkersAt(b) + (match.WorkersAssigned(b) > match.WorkersAt(b) ? " (+" + (match.WorkersAssigned(b) - match.WorkersAt(b)) + " in arrivo)" : "");
             Lbl(Fit(hp, box.Width - 20, 13), box.X + 10, y, 13, b.Kind == BuildingKind.Fattoria && b.Granary == null ? Ui.Bad : Ui.Dim);
             y += 20;
-            if (SimMatch.IsGatherSite(b) && b.Team == Session.PlayerTeam)
+            if (b.Kind == BuildingKind.Fattoria && b.Complete && b.Team == Session.PlayerTeam)
+            {
+                bool staffed = match.WorkersAt(b) > 0;
+                Lbl(Fit(staffed ? "Resa piena (100%): c'è il contadino" : "Resa al 50%: manca il contadino. Clic destro qui con un lavoratore", box.Width - 20, 12), box.X + 10, y, 12, staffed ? Ui.Text : Ui.Bad);
+                y += 18;
+            }
+            else if (SimMatch.IsGatherSite(b) && b.Team == Session.PlayerTeam)
             {
                 int wn = match.WorkersAt(b);
                 Lbl(Fit("Resa ×" + SimMatch.GatherMul(wn).ToString("0.00") + " con " + wn + " lavoratori (il prossimo: ×" + SimMatch.GatherMul(wn + 1).ToString("0.00") + ") · clic destro coi lavoratori per assegnarli", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);

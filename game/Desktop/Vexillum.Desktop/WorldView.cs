@@ -1504,12 +1504,38 @@ namespace Vexillum.Desktop
             var tint = GhostValid ? new Color(190, 255, 190, 170) : new Color(255, 170, 160, 170);
             float yaw = Session.PlayerTeam % 2 == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
             Models.Draw(Models.Building(kind, Session.PlayerTeam), Place(GhostPos.X, y, GhostPos.Y, yaw, r / NominalRadius(kind)), tint);
+            // Granaio: gli 8 posti delle fattorie che avrà attorno (giallo = utilizzabile, rosso = terreno o edificio che lo impedisce)
             if (kind == BuildingKind.Granaio)
-                GroundRing(GhostPos.X, GhostPos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 170), 96);
+                foreach (var s in SimMatch.FarmSlotsOf(kind, GhostPos)) FarmSlotMark(match, s, FarmSlotUsable(match, s) ? new Color(255, 225, 120, 200) : new Color(255, 110, 90, 150));
+            // Fattoria: tutti i posti liberi attorno ai propri granai e al Municipio
             if (kind == BuildingKind.Fattoria)
                 foreach (var b in match.Buildings)
                     if (b.Team == Session.PlayerTeam && !b.Destroyed && (b.Kind == BuildingKind.Granaio || b.Kind == BuildingKind.Municipio))
-                        GroundRing(b.Pos.X, b.Pos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 80), 96);
+                        foreach (var s in SimMatch.FarmSlotsOf(b.Kind, b.Pos))
+                            if (FarmSlotUsable(match, s) && Vec2.DistanceSq(s, GhostPos) > 1f) FarmSlotMark(match, s, new Color(255, 225, 120, 150));
+        }
+
+        /// <summary>Posto fattoria su terreno libero e piano, senza edifici sopra.</summary>
+        static bool FarmSlotUsable(SimMatch match, Vec2 s)
+        {
+            float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria);
+            if (match.Map.IsBlockedAt(s.X, s.Y)) return false;
+            for (int k = 0; k < 4; k++) if (match.Map.IsBlockedAt(s.X + ((k & 1) == 0 ? -fr : fr), s.Y + ((k & 2) == 0 ? -fr : fr))) return false;
+            match.Map.GradientAt(s.X, s.Y, out float gx, out float gz);
+            if (gx * gx + gz * gz > 0.30f * 0.30f) return false;
+            return !match.FarmSlotTaken(s);
+        }
+
+        /// <summary>Contorno di un posto fattoria a terra, con un velo leggero dentro.</summary>
+        void FarmSlotMark(SimMatch match, Vec2 s, Color col)
+        {
+            float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria) * 0.92f;
+            GroundRect(s.X - fr, s.Y - fr, s.X + fr, s.Y + fr, new Color((int)col.R, (int)col.G, (int)col.B, 45), 3, 0.4f);
+            float t = 0.7f;
+            GroundRect(s.X - fr, s.Y - fr, s.X + fr, s.Y - fr + t, col, 3, 0.45f);
+            GroundRect(s.X - fr, s.Y + fr - t, s.X + fr, s.Y + fr, col, 3, 0.45f);
+            GroundRect(s.X - fr, s.Y - fr, s.X - fr + t, s.Y + fr, col, 3, 0.45f);
+            GroundRect(s.X + fr - t, s.Y - fr, s.X + fr, s.Y + fr, col, 3, 0.45f);
         }
     }
 }

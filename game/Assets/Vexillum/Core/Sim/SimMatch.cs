@@ -139,12 +139,17 @@ namespace Vexillum.Core.Sim
 
         void PlaceStartFarms(int t, Vec2 toEnemy)
         {
-            var right = SideOf(t, toEnemy);
+            // Nei due posti della griglia del Municipio più lontani dal nemico (a parità, quello più a lato)
             var basePos = Teams[t].CapitalPos;
-            for (int k = 0; k < 2; k++)
+            var slots = new List<Vec2>(FarmSlotsOf(BuildingKind.Municipio, basePos));
+            slots.Sort((a, b) => Vec2.Dot(a - basePos, toEnemy).CompareTo(Vec2.Dot(b - basePos, toEnemy)));
+            int placed = 0;
+            foreach (var p in slots)
             {
-                var p = basePos - toEnemy * 34f + right * ((k == 0 ? -1 : 1) * 14f);
+                if (placed >= 2) break;
+                if (Map.IsBlockedAt(p.X, p.Y)) continue;
                 AddBuilding(t, BuildingKind.Fattoria, p, true, -1);
+                placed++;
             }
         }
 

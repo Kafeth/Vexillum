@@ -996,16 +996,11 @@ namespace Vexillum.Core.Sim
             foreach (var g in centers)
             {
                 if (FarmsInReach(team, g) >= GameRules.GranaryCapacity) continue;
-                for (int ring = 0; ring < 4; ring++)
-                {
-                    float rad = 24f + ring * 9f;
-                    for (int k = 0; k < 16; k++)
-                    {
-                        float ang = baseAngle + ((k % 2 == 0 ? 1 : -1) * ((k + 1) / 2)) * 0.30f * Hand(team);
-                        var p = g.Pos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rad;
-                        if (TryPlace(team, BuildingKind.Fattoria, p) != null) return true;
-                    }
-                }
+                // Posti della griglia attorno al granaio, prima quelli lontani dal nemico
+                var slots = new List<Vec2>(FarmSlotsOf(g.Kind, g.Pos));
+                slots.Sort((x, y) => Vec2.Dot(x - g.Pos, toEnemy).CompareTo(Vec2.Dot(y - g.Pos, toEnemy)));
+                foreach (var p in slots)
+                    if (!FarmSlotTaken(p) && TryPlace(team, BuildingKind.Fattoria, p) != null) return true;
             }
             // Nessun posto libero: serve un granaio nuovo, abbastanza vicino al Municipio da essere servito senza truppe
             foreach (var g in Buildings) if (g.Team == team && g.Kind == BuildingKind.Granaio && !g.Destroyed && !g.Complete) return false;
@@ -1091,7 +1086,7 @@ namespace Vexillum.Core.Sim
             float castleReserve = castles == 0 && td.Tier >= td.Civ.Stats(UnitClass.Speciale).Tier ? 0f : reserve;
             if (td.Tier >= GameRules.BuildingTier(BuildingKind.Castello) && castles < ai.CastleMax && td.Wood >= 500f + castleReserve && td.Gold >= 400f + castleReserve)
             {
-                if (PlaceNear(team, BuildingKind.Castello, td.CapitalPos + toEnemy * 70f, 0f, 40f, toEnemy) != null) return;
+                if (PlaceNear(team, BuildingKind.Castello, td.CapitalPos + toEnemy * 110f, 0f, 80f, toEnemy) != null) return; // il Castello è grande: più avanti e con più margine di ricerca
             }
             if (towers < ai.TowerMax && td.Wood >= 120f + reserve && td.Gold >= 40f + reserve)
             {

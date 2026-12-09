@@ -71,10 +71,17 @@ namespace Vexillum.Core
         public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 0.45f;
         public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.35f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
-        public const int MaxFarms = 24;
+        public const int MaxFarms = 32;
         /// <summary>Granai: una fattoria produce cibo solo se è entro <see cref="GranaryReach"/> da un granaio completo (il Municipio conta come granaio) che ne serve al massimo <see cref="GranaryCapacity"/>.</summary>
         public const float GranaryReach = 55f;
-        public const int GranaryCapacity = 6, MaxGranaries = 5;
+        public const int GranaryCapacity = 8, MaxGranaries = 5;
+        /// <summary>Fattoria senza un lavoratore assegnato: rende questa frazione (con il lavoratore il 100%).</summary>
+        public const float FarmIdleMul = 0.5f;
+        /// <summary>
+        /// Posti fattoria: griglia 3×3 attorno a un granaio (o al Municipio), che sta al centro; 8 posti. Il passo della griglia
+        /// lascia una fattoria libera dall'altra e dal granaio.
+        /// </summary>
+        public static float FarmSlotPitch(BuildingKind host) { return System.Math.Max(2f * BuildingRadiusOf(BuildingKind.Fattoria) + 6f, BuildingRadiusOf(host) + BuildingRadiusOf(BuildingKind.Fattoria) + 3f); }
         public const float GranaryHp = 2500f, GranaryRadius = 7f;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
         public const float BuildingSpacing = 11f;
@@ -584,7 +591,8 @@ namespace Vexillum.Core
                 // Danno per freccia invariato con la scala: le torri non si dividono per 4 come i reggimenti, e il fuoco è
                 // concentrato su un bersaglio (stesso danno al secondo di prima su un'unità che vale 4 uomini)
                 case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f; interval = 1.5f; return true;
-                case BuildingKind.Castello: range = 95f; shots = 8; damage = 12f; interval = 1.5f; return true;
+                // gittata misurata dal centro: cresce con il raggio del Castello ingrandito, così dalle mura si tira come prima
+                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = 12f; interval = 1.5f; return true;
                 default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
             }
         }
@@ -639,7 +647,8 @@ namespace Vexillum.Core
             switch (k)
             {
                 case BuildingKind.Muro: return 1f;
-                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.3f;
+                case BuildingKind.Municipio: return 1.3f;
+                case BuildingKind.Castello: return 3.9f; // tre volte più grande di prima (richiesta dei giocatori): una fortezza, non una torre grossa
                 case BuildingKind.Torre: return 1.4f;
                 default: return 1.6f;
             }

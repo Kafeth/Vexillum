@@ -123,8 +123,11 @@ namespace Vexillum.Core.Sim
         /// <summary>Segheria o miniera finita: i lavoratori assegnati ne aumentano la resa (<see cref="GatherMul"/>).</summary>
         public static bool IsGatherSite(SimBuilding b)
         {
-            return b.Complete && !b.Destroyed && !b.Demolished && (b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera);
+            return b.Complete && !b.Destroyed && !b.Demolished && (b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera || b.Kind == BuildingKind.Fattoria);
         }
+
+        /// <summary>Resa di una fattoria: piena con almeno un lavoratore al lavoro, altrimenti <see cref="GameRules.FarmIdleMul"/>.</summary>
+        public float FarmMul(SimBuilding farm) { return WorkersAt(farm) > 0 ? 1f : GameRules.FarmIdleMul; }
 
         /// <summary>
         /// Moltiplicatore della resa di un giacimento con n lavoratori: il primo aggiunge <see cref="GameRules.GatherFirst"/> della resa
@@ -240,6 +243,13 @@ namespace Vexillum.Core.Sim
                     w.Path.Clear();
                     site = null;
                 }
+                // Fattoria: basta un lavoratore. Finita la costruzione resta il primo arrivato (id più basso), gli altri si liberano
+                if (site != null && site.Kind == BuildingKind.Fattoria && IsGatherSite(site) && (StepCount + w.Id) % 5 == 0)
+                {
+                    bool first = true;
+                    foreach (var o in Workers) if (!o.Dead && o != w && o.Site == site.Id && o.Id < w.Id) { first = false; break; }
+                    if (!first) { w.Site = 0; w.State = WorkerState.Idle; w.Path.Clear(); site = null; }
+                }
                 // IA: chi lavora a un giacimento lascia il posto per un cantiere che nessuno sta costruendo
                 if (w.State == WorkerState.Building && site != null && IsGatherSite(site) && (StepCount + w.Id) % 20 == 0 && Settings.AiControls(w.Team) && !Settings.NoAi)
                 {
@@ -344,7 +354,10 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings)
             {
                 if (b.Team != w.Team || !IsGatherSite(b)) continue;
-                float d = Vec2.DistanceSq(b.Pos, w.Pos) * (1f + WorkersAssigned(b) * 3f);
+                int had = WorkersAssigned(b);
+                if (b.Kind == BuildingKind.Fattoria && had > 0) continue; // una fattoria vuole un solo lavoratore
+                // Prima le fattorie scoperte: un lavoratore ne raddoppia la resa
+                float d = Vec2.DistanceSq(b.Pos, w.Pos) * (b.Kind == BuildingKind.Fattoria ? 0.3f : 1f + had * 3f);
                 if (d < bd) { bd = d; best = b; }
             }
             return best;
@@ -358,7 +371,9 @@ namespace Vexillum.Core.Sim
         /// <summary>L'IA tiene un numero di lavoratori che cresce col tier.</summary>
         void AIWorkers(int t, SimTeam td)
         {
-            int want = Math.Min(24, 4 + 4 * td.Tier); // più lavoratori: ora aumentano la resa dei giacimenti
+            int farms = 0;
+            foreach (var b in Buildings) if (b.Team == t && b.Kind == BuildingKind.Fattoria && !b.Destroyed) farms++;
+            int want = Math.Min(24, 4 + 4 * td.Tier) + farms; // più lavoratori: aumentano la resa dei giacimenti, e ogni fattoria ne vuole uno
             int have = WorkerCount(t) + td.WorkerQueue;
             if (have < want && td.Food >= GameRules.WorkerCostFood + td.ReserveFood) TryTrainWorkers(t, 1);
         }

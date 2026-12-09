@@ -624,6 +624,8 @@ namespace Vexillum.Desktop
                     if (d2 < best) { best = d2; pos = new Vec2(d.X, d.Z); }
                 }
             }
+            // Fattoria: si aggancia al posto libero più vicino della griglia attorno a un granaio o al Municipio
+            if (kind == BuildingKind.Fattoria && match.FindFarmSlot(team, pos, out var fslot, out _)) pos = fslot;
             string problem = match.PlaceProblem(team, kind, pos);
             bool valid = problem == null;
             view.GhostKind = PlaceKind;

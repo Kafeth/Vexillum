@@ -1346,7 +1346,12 @@ namespace VexillumTool
                 qt.Wood = 20000f; qt.Gold = 20000f; qt.Food = 20000f; qt.Tier = 3;
                 var cs = qm.TryPlace(0, BuildingKind.Caserma, qt.CapitalPos + new Vec2(-40f, 50f));
                 var un = qm.TryPlace(0, BuildingKind.Universita, qt.CapitalPos + new Vec2(-40f, -50f));
-                var ca = qm.TryPlace(0, BuildingKind.Castello, qt.CapitalPos + new Vec2(-70f, 0f));
+                SimBuilding ca = null; // il Castello è grande: si cerca un posto libero attorno alla base
+                for (int k = 0; k < 48 && ca == null; k++)
+                {
+                    float ang = k * 0.52f, rr = 110f + (k / 12) * 25f;
+                    ca = qm.TryPlace(0, BuildingKind.Castello, qt.CapitalPos + new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * rr);
+                }
                 check(cs != null && un != null && ca != null, "tecnologie: caserma, università e castello si costruiscono");
                 if (cs != null && un != null && ca != null)
                 {
@@ -1444,7 +1449,22 @@ namespace VexillumTool
                 var back = Vec2.NormalizeSafe(gt.CapitalPos - gm.Teams[1].CapitalPos, new Vec2(-1f, 0f));
                 var rightv = Formation.Right(back);
                 check(gm.TryPlace(0, BuildingKind.Fattoria, gt.CapitalPos + back * 200f) == null, "granaio: una fattoria lontana da ogni granaio non si costruisce");
-                var g1 = gm.TryPlace(0, BuildingKind.Granaio, gt.CapitalPos + back * 90f + rightv * 20f);
+                // Un punto dove tutti gli 8 posti attorno al granaio sono su terreno libero e piano
+                Vec2 gpos = gt.CapitalPos + back * 90f + rightv * 20f;
+                for (int k = 0; k < 64; k++)
+                {
+                    var cand = gt.CapitalPos + back * (60f + (k / 8) * 8f) + rightv * (((k % 8) - 3.5f) * 14f);
+                    bool ok = gm.CanPlace(0, BuildingKind.Granaio, cand, out _);
+                    float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria);
+                    foreach (var sl in SimMatch.FarmSlotsOf(BuildingKind.Granaio, cand))
+                    {
+                        for (int cc = 0; cc < 4 && ok; cc++) ok = !gm.Map.IsBlockedAt(sl.X + ((cc & 1) == 0 ? -fr : fr), sl.Y + ((cc & 2) == 0 ? -fr : fr));
+                        gm.Map.GradientAt(sl.X, sl.Y, out float gx, out float gz);
+                        if (gx * gx + gz * gz > 0.09f || gm.FarmSlotTaken(sl)) ok = false;
+                    }
+                    if (ok) { gpos = cand; break; }
+                }
+                var g1 = gm.TryPlace(0, BuildingKind.Granaio, gpos);
                 check(g1 != null, "granaio: si costruisce vicino al Municipio");
                 if (g1 != null)
                 {
@@ -1454,9 +1474,16 @@ namespace VexillumTool
                     for (int i = 0; i < 1500 && !g1.Complete; i++) gm.Step();
                     check(g1.Complete, "granaio: si completa");
                     int placed = 0;
-                    for (int k = 0; k < 60; k++)
-                        if (gm.TryPlace(0, BuildingKind.Fattoria, g1.Pos + new Vec2((float)Math.Cos(k * 0.45f), (float)Math.Sin(k * 0.45f)) * (22f + (k % 3) * 11f)) != null) placed++;
-                    for (int i = 0; i < 2400; i++) gm.Step();
+                    var gslots = SimMatch.FarmSlotsOf(BuildingKind.Granaio, g1.Pos);
+                    // Un clic un po' fuori posto si aggancia al posto della griglia
+                    var f0 = gm.TryPlace(0, BuildingKind.Fattoria, gslots[0] + new Vec2(3f, -2f));
+                    check(f0 != null && Vec2.Distance(f0.Pos, gslots[0]) < 1e-3f, "granaio: la fattoria si aggancia al posto della griglia 3×3");
+                    if (f0 != null) placed++;
+                    for (int k = 1; k < gslots.Length; k++) if (gm.TryPlace(0, BuildingKind.Fattoria, gslots[k]) != null) placed++;
+                    check(placed == 8 && !gm.HasFarmSlot(0, g1.Pos + new Vec2(GameRules.FarmSlotPitch(BuildingKind.Granaio), 0f)), "granaio: 8 posti attorno, poi pieno (" + placed + " posate)");
+                    check(gm.TryPlace(0, BuildingKind.Fattoria, g1.Pos + new Vec2(GameRules.FarmSlotPitch(BuildingKind.Granaio) * 0.5f, GameRules.FarmSlotPitch(BuildingKind.Granaio) * 2.2f)) == null, "granaio: fuori dai posti non si posa");
+                    foreach (var fb in gm.Buildings) if (fb.Team == 0 && fb.Kind == BuildingKind.Fattoria) Complete(fb); // i lavoratori restano a coltivare la prima finita
+                    for (int i = 0; i < 100; i++) gm.Step();
                     int serviG = 0, serviM = 0;
                     foreach (var fb in gm.Buildings) if (fb.Team == 0 && fb.Kind == BuildingKind.Fattoria) { if (fb.Granary == g1) serviG++; else if (fb.Granary != null) serviM++; }
                     check(serviG == GameRules.GranaryCapacity && serviM <= GameRules.GranaryCapacity && placed >= GameRules.GranaryCapacity, "granaio: serve al massimo " + GameRules.GranaryCapacity + " fattorie (granaio " + serviG + ", Municipio " + serviM + ")");
@@ -1464,8 +1491,24 @@ namespace VexillumTool
                     g1.Destroyed = true;
                     for (int i = 0; i < 10; i++) gm.Step();
                     float withoutG = gm.Teams[0].FoodRate;
-                    check(withG - withoutG > 5f * GameRules.FarmFood * 0.9f, "granaio: senza granaio le fattorie attorno non producono (cibo/s " + withG.ToString("F2") + " → " + withoutG.ToString("F2") + ")");
+                    check(withG - withoutG > 8f * GameRules.FarmFood * GameRules.FarmIdleMul * 0.9f, "granaio: senza granaio le fattorie attorno non producono (cibo/s " + withG.ToString("F2") + " → " + withoutG.ToString("F2") + ")");
                 }
+            }
+
+            // Fattorie: al 50% senza lavoratore, al 100% con uno; il secondo lavoratore non resta
+            {
+                var fm = Fresh();
+                var farms = fm.Buildings.FindAll(x => x.Team == 0 && x.Kind == BuildingKind.Fattoria);
+                check(farms.Count == 2 && farms.TrueForAll(f => Array.Exists(SimMatch.FarmSlotsOf(BuildingKind.Municipio, fm.Teams[0].CapitalPos), sl => Vec2.Distance(sl, f.Pos) < 1e-3f)), "fattorie: quelle iniziali stanno nei posti del Municipio");
+                for (int i = 0; i < 20; i++) fm.Step();
+                float r0 = fm.Teams[0].FoodRate;
+                var ws = fm.Workers.FindAll(w => w.Team == 0);
+                check(fm.Apply(GameCommand.WorkerBuild(0, new[] { ws[0].Id, ws[1].Id }, farms[0].Id)), "fattorie: lavoratori mandati alla fattoria");
+                for (int i = 0; i < 400; i++) fm.Step();
+                float r1 = fm.Teams[0].FoodRate;
+                float gain = GameRules.FarmFood * (1f - GameRules.FarmIdleMul) * fm.Teams[0].Civ.FoodProduction;
+                check(Math.Abs(r1 - r0 - gain) < gain * 0.15f + 0.05f, "fattorie: un lavoratore porta la fattoria al 100% (cibo/s " + r0.ToString("F2") + " → " + r1.ToString("F2") + ")");
+                check(fm.WorkersAssigned(farms[0]) == 1, "fattorie: resta un solo lavoratore per fattoria (" + fm.WorkersAssigned(farms[0]) + ")");
             }
 
             // Le unità compaiono una alla volta: nessun reggimento cresce di colpo
