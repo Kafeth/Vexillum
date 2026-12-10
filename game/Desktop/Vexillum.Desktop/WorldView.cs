@@ -787,9 +787,9 @@ namespace Vexillum.Desktop
             switch (k)
             {
                 case BuildingKind.Muro: return 1f;
-                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.2f;
-                case BuildingKind.Torre: return 1.25f;
-                default: return 1.25f;
+                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.35f;
+                case BuildingKind.Torre: return 1.45f;
+                default: return 1.45f;
             }
         }
 
@@ -1033,9 +1033,9 @@ namespace Vexillum.Desktop
 
         static float ModelScale(UnitClass c, UnitClass archetype)
         {
-            if (GameRules.IsSiegeClass(c)) return 1.5f;
-            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || archetype == UnitClass.CavalleriaPesante) return 1.8f;
-            return 2.4f;
+            if (GameRules.IsSiegeClass(c)) return 1.35f;
+            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || archetype == UnitClass.CavalleriaPesante) return 1.6f;
+            return 2.1f;
         }
 
         // Stato visivo per soldato (posizione e direzione levigate, "in marcia" con isteresi): toglie scatti e rotazioni nervose in mischia
