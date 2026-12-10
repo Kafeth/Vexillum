@@ -643,14 +643,32 @@ WHEEL, ARM = 15, 16
 
 
 def wheel(c, r_, w=0.18, col=DWOOD):
-    """Ruota a raggi che gira attorno al suo asse (parte 15)."""
+    """Ruota piena di tavole con cerchione di ferro e mozzo, gira attorno al suo asse (parte 15)."""
+    ox = 1 if c[0] > 0 else -1
     with part(WHEEL, c):
-        cyl(c, r_, w, col, 14, rot=(0, PI / 2, 0))
-        cyl(c, r_ * 0.3, w + 0.08, DSTEEL, 8, rot=(0, PI / 2, 0))
-        for i in range(3):
-            a = i * PI / 3
-            beam((c[0] + 0.02 * (1 if c[0] > 0 else -1), c[1] + r_ * 0.95 * math.cos(a), c[2] + r_ * 0.95 * math.sin(a)),
-                 (c[0] + 0.02 * (1 if c[0] > 0 else -1), c[1] - r_ * 0.95 * math.cos(a), c[2] - r_ * 0.95 * math.sin(a)), 0.07, WOOD)
+        cyl(c, r_, w, DSTEEL, 18, rot=(0, PI / 2, 0), rough=0.5, metal=0.6)                     # cerchione
+        cyl(c, r_ * 0.9, w + 0.03, shade(WOOD, 0.9), 18, rot=(0, PI / 2, 0), rough=0.85)         # tavole
+        for k in (-1, 0, 1):                                                                       # giunti delle tavole
+            box((c[0] + ox * (w / 2 + 0.02), c[1] + k * r_ * 0.33, c[2]), (0.012, 0.025, r_ * 1.7), DWOOD, 0)
+        for k in (-1, 1):                                                                          # traverse inchiodate
+            box((c[0] + ox * (w / 2 + 0.035), c[1], c[2] + k * r_ * 0.45), (0.03, r_ * 1.5, 0.07), DWOOD, 0)
+        cyl((c[0] + ox * 0.02, c[1], c[2]), r_ * 0.22, w + 0.12, DSTEEL, 10, rot=(0, PI / 2, 0), metal=0.7)  # mozzo
+
+
+def timber(a, b, w, h, col, bevel=0.015, rough=0.8):
+    """Trave squadrata da a a b (sezione w x h)."""
+    from mathutils import Vector
+    a = Vector(a); b = Vector(b); d = b - a
+    rot = Vector((0, 1, 0)).rotation_difference(d.normalized()).to_euler()
+    return box(tuple((a + b) / 2), (w, d.length, h), col, bevel, rot=tuple(rot), rough=rough)
+
+
+def bands(a, b, fr, w, h, th=0.05):
+    """Fasce di ferro attorno a una trave, alle frazioni fr."""
+    for f in fr:
+        p0 = [a[k] + (b[k] - a[k]) * (f - 0.015) for k in range(3)]
+        p1 = [a[k] + (b[k] - a[k]) * (f + 0.015) for k in range(3)]
+        timber(p0, p1, w + th, h + th, DSTEEL, 0.005, 0.45)
 
 
 def crew(off, tunic=(0.55, 0.42, 0.3)):
@@ -663,42 +681,143 @@ def crew(off, tunic=(0.55, 0.42, 0.3)):
 
 
 def g_ariete():
-    for sx_ in (-0.85, 0.85):
-        for sy in (-0.9, 0.9):
-            wheel((sx_, sy, 0.42), 0.42)
-    box((0, 0, 0.6), (1.7, 3.0, 0.2), WOOD, 0.03)
-    for sx_ in (-0.75, 0.75):
-        for sy in (-1.3, 1.3):
-            box((sx_, sy, 1.35), (0.15, 0.15, 1.5), WOOD, 0.02)
-    prism_gable((0, 0, 2.05), 1.7, 3.2, 0.75, BLUE, over=0.15)
-    # trave sospesa: oscilla attorno alle corde (parte 16)
+    """Ariete coperto (gatto): carro di travi su ruote piene, tetto di tavole coperto di pelli, trave ferrata appesa a catene."""
+    WL = shade(WOOD, 1.08)
+    for sx_ in (-0.95, 0.95):
+        for sy in (-1.05, 1.05):
+            wheel((sx_, sy, 0.42), 0.42, 0.2)
+    for sx_ in (-0.78, 0.78):                                          # longheroni e assale
+        timber((sx_, -1.75, 0.62), (sx_, 1.75, 0.62), 0.2, 0.24, DWOOD)
+    for sy in (-1.05, 1.05):
+        timber((-1.0, sy, 0.42), (1.0, sy, 0.42), 0.1, 0.1, DSTEEL)
+    for sy in (-1.6, -0.5, 0.5, 1.6):
+        timber((-0.88, sy, 0.66), (0.88, sy, 0.66), 0.16, 0.16, DWOOD)
+    for sx_ in (-0.78, 0.78):                                          # ritti, correnti e controventi
+        for sy in (-1.5, 0.0, 1.5):
+            timber((sx_, sy, 0.7), (sx_, sy, 2.08), 0.17, 0.17, WL)
+        timber((sx_, -1.7, 2.1), (sx_, 1.7, 2.1), 0.18, 0.2, WL)
+        timber((sx_, -1.5, 0.8), (sx_, 0.0, 1.95), 0.08, 0.1, DWOOD)
+        timber((sx_, 1.5, 0.8), (sx_, 0.0, 1.95), 0.08, 0.1, DWOOD)
+        for sy in (-1.5, 0.0, 1.5):                                    # chiodi e squadrette
+            box((sx_ * 1.07, sy, 1.95), (0.02, 0.2, 0.2), DSTEEL, 0, metal=0.6)
+    for sy in (-1.5, 0.0, 1.5):                                        # capriate
+        timber((-0.95, sy, 2.12), (0, sy, 2.92), 0.12, 0.14, DWOOD)
+        timber((0.95, sy, 2.12), (0, sy, 2.92), 0.12, 0.14, DWOOD)
+        timber((-0.78, sy, 2.18), (0.78, sy, 2.18), 0.1, 0.12, DWOOD)
+    timber((0, -1.85, 2.95), (0, 1.85, 2.95), 0.14, 0.14, DWOOD)       # colmo
+    import random
+    rnd = random.Random(7)
+    ang = math.atan2(0.8, 0.98)
+    ls = math.hypot(0.8, 0.98) + 0.22
+    nx, nz = math.sin(ang), math.cos(ang)
+
+    def on_roof(u, off):  # punto sulla falda: u da 0 (colmo) a 1 (gronda), sollevato di off lungo la normale
+        x = 0.98 * u + 0.11 * (u - 0.5)
+        return x, 2.92 - 0.8 * u - 0.09 * (u - 0.5) + off * nz, off * nx
+
+    for side in (-1, 1):                                               # tavole del tetto
+        n = 15
+        for i in range(n):
+            y = -1.86 + 3.72 * (i + 0.5) / n
+            x, z, dx = on_roof(0.5, 0.1)
+            box((side * (x + dx), y, z), (ls, 3.72 / n - 0.015, 0.05), shade(WOOD, 0.85 + 0.25 * rnd.random()), 0.006,
+                rot=(0, side * ang, 0), rough=0.9)
+        # pelli fresche a strisce (colore della squadra) legate con corde
+        for k, (y0, y1) in enumerate(((-1.9, -0.75), (-0.85, 0.35), (0.25, 1.35), (1.25, 1.95))):
+            col = BLUE if k % 2 == 0 else (0.55, 0.42, 0.3)
+            x, z, dx = on_roof(0.42, 0.145)
+            box((side * (x + dx), (y0 + y1) / 2, z), (ls * 0.82, y1 - y0, 0.035), col, 0.01, rot=(0, side * ang, 0), rough=0.95)
+        for y in (-1.3, 0.0, 1.3):
+            x, z, dx = on_roof(0.5, 0.18)
+            box((side * (x + dx), y, z), (ls * 0.98, 0.03, 0.05), LEATHER, 0, rot=(0, side * ang, 0))
+        for i in range(9):                                             # fiancata di tavole fino a metà altezza
+            y = -1.7 + 3.4 * (i + 0.5) / 9
+            box((side * 0.9, y, 1.15), (0.05, 3.4 / 9 - 0.02, 0.9), shade(WOOD, 0.8 + 0.25 * rnd.random()), 0.006, rough=0.9)
+        timber((side * 0.93, -1.72, 1.58), (side * 0.93, 1.72, 1.58), 0.06, 0.08, DWOOD)
+    # trave sospesa: oscilla attorno alle catene (parte 16)
     with part(ARM, (0, 0.3, 6.5)):  # perno alto: la trave va avanti e indietro quasi in piano
-        cyl((0, 0.2, 1.1), 0.27, 4.1, DWOOD, 14, rot=(PI / 2, 0, 0))
-        sphere((0, 2.3, 1.1), 0.34, DSTEEL, (1, 1.3, 1), 0.35, 0.85)
-        cone((0, 2.55, 1.1), 0.26, 0.5, STEEL, 12, rot=(-PI / 2, 0, 0), rough=0.35, metal=0.8)
-        beam((0, -0.4, 1.95), (0, -0.4, 1.05), 0.05, LEATHER)
-        beam((0, 1.0, 1.95), (0, 1.0, 1.05), 0.05, LEATHER)
+        cyl((0, 0.1, 1.15), 0.24, 3.9, DWOOD, 12, rot=(PI / 2, 0, 0), r2=0.2, rough=0.9)
+        for y in (-1.5, -0.6, 0.4, 1.3):
+            cyl((0, y, 1.15), 0.255, 0.08, DSTEEL, 12, rot=(PI / 2, 0, 0), metal=0.7)
+        # testa d'ariete di ferro, con le corna
+        cyl((0, 2.15, 1.15), 0.27, 0.4, DSTEEL, 12, rot=(-PI / 2, 0, 0), r2=0.22, rough=0.4, metal=0.85)
+        sphere((0, 2.42, 1.15), 0.22, DSTEEL, (0.9, 1.1, 1.0), 0.4, 0.85)
+        box((0, 2.6, 1.13), (0.18, 0.12, 0.2), DSTEEL, 0.03, metal=0.85)
+        for ex in (-1, 1):
+            pts = [(ex * 0.16, 2.25, 1.32), (ex * 0.32, 2.15, 1.28), (ex * 0.38, 2.25, 1.05), (ex * 0.28, 2.42, 0.95)]
+            for p0, p1 in zip(pts, pts[1:]):
+                beam(p0, p1, 0.09, STEEL, 8, rough=0.35, metal=0.85)
+        for y in (-1.1, 0.9):                                          # catene
+            for k in range(7):
+                z = 1.38 + k * 0.11
+                box((0, y, z), (0.05 if k % 2 else 0.02, 0.02 if k % 2 else 0.05, 0.1), DSTEEL, 0, metal=0.7)
+            cyl((0, y, 1.15), 0.26, 0.06, DSTEEL, 12, rot=(PI / 2, 0, 0), metal=0.7)
+    for y in (-1.1, 0.9):
+        timber((-0.15, y, 2.18), (0.15, y, 2.18), 0.12, 0.12, DSTEEL)
     for x in (-0.5, 0.5):
-        crew((x, -2.15, 0.0))
+        crew((x, -2.25, 0.0))
 
 
 def g_mangano():
-    box((0, 0, 0.2), (2.0, 3.4, 0.28), DWOOD, 0.04)
-    for sx_ in (-0.85, 0.85):
-        beam((sx_, -0.7, 0.25), (sx_ * 0.12, 0, 2.7), 0.2, WOOD)
-        beam((sx_, 0.7, 0.25), (sx_ * 0.12, 0, 2.7), 0.2, WOOD)
-    beam((-0.9, 0, 2.7), (0.9, 0, 2.7), 0.2, DWOOD)
+    """Trabucco a contrappeso: telaio di travi su ruote, due cavalletti controventati, braccio ferrato con cassa di pietre e fionda."""
+    WL = shade(WOOD, 1.08)
+    for sx_ in (-0.9, 0.9):                                            # base
+        timber((sx_, -2.0, 0.5), (sx_, 2.0, 0.5), 0.24, 0.26, DWOOD)
+    for sy in (-1.85, -1.0, 0.0, 1.0, 1.85):
+        timber((-1.02, sy, 0.56), (1.02, sy, 0.56), 0.18, 0.18, DWOOD)
+    for sx_ in (-0.9, 0.9):                                            # cavalletti
+        tx = sx_ * 0.82
+        timber((sx_, -1.45, 0.62), (tx, 0, 2.62), 0.2, 0.2, WL)
+        timber((sx_, 1.45, 0.62), (tx, 0, 2.62), 0.2, 0.2, WL)
+        timber((sx_, 0, 0.62), (tx, 0, 2.55), 0.22, 0.22, WL)
+        for z, hw in ((1.25, 0.98), (1.95, 0.5)):                      # traverse
+            timber((sx_ * (1 - (z - 0.62) / 2.0 * 0.09), -hw, z), (sx_ * (1 - (z - 0.62) / 2.0 * 0.09), hw, z), 0.12, 0.14, DWOOD)
+        timber((sx_, -1.85, 0.62), (sx_, -1.0, 1.25), 0.1, 0.1, DWOOD)  # puntoni
+        timber((sx_, 1.85, 0.62), (sx_, 1.0, 1.25), 0.1, 0.1, DWOOD)
+        box((tx, 0, 2.72), (0.32, 0.36, 0.14), DWOOD, 0.02)
+        cyl((sx_ * 0.95, 0, 2.6), 0.08, 0.1, DSTEEL, 10, rot=(0, PI / 2, 0), metal=0.7)
+    timber((-0.74, 0, 1.25), (0.74, 0, 1.25), 0.14, 0.14, DWOOD)      # catena tra i cavalletti
+    timber((-1.0, 0, 2.6), (1.0, 0, 2.6), 0.09, 0.09, DSTEEL)          # perno del braccio
+    # argano dietro, per abbassare il braccio
+    for sx_ in (-0.62, 0.62):
+        timber((sx_, -1.6, 0.6), (sx_, -1.6, 1.05), 0.1, 0.1, DWOOD)
+    cyl((0, -1.6, 1.0), 0.13, 1.2, WOOD, 10, rot=(0, PI / 2, 0))
+    for ex in (-0.68, 0.68):
+        for k in range(4):
+            a = k * PI / 4
+            beam((ex, -1.6 + 0.35 * math.cos(a), 1.0 + 0.35 * math.sin(a)), (ex, -1.6 - 0.35 * math.cos(a), 1.0 - 0.35 * math.sin(a)), 0.045, DWOOD, 6)
+    timber((0, 0.4, 0.66), (0, 2.0, 0.66), 0.42, 0.06, WOOD)          # scivolo della fionda
+    for ex in (-0.2, 0.2):
+        timber((ex, 0.4, 0.72), (ex, 2.0, 0.72), 0.04, 0.1, DWOOD)
     # braccio con contrappeso e fionda: ruota attorno all'asse in cima ai cavalletti (parte 16)
     with part(ARM, (0, 0, 2.6)):
-        beam((0, -1.9, 0.95), (0, 1.7, 3.9), 0.2, WOOD)
-        box((0, -1.9, 0.75), (0.95, 0.85, 0.95), BLUE, 0.05, rough=0.4, metal=0.5)
-        beam((0, 1.7, 3.9), (0, 2.4, 1.9), 0.05, LEATHER)
-        sphere((0, 2.4, 1.75), 0.3, STONE, rough=0.9)
-    for sx_ in (-1.0, 1.0):
-        wheel((sx_, 1.2, 0.35), 0.35)
-        wheel((sx_, -1.2, 0.35), 0.35)
-    crew((1.55, -0.6, 0.0))
-    crew((-1.55, -0.6, 0.0))
+        tip, butt = (0, 2.55, 4.6), (0, -1.05, 1.8)
+        timber(butt, (0, 0.6, 3.07), 0.26, 0.3, DWOOD)
+        timber((0, 0.5, 2.99), tip, 0.18, 0.2, DWOOD)
+        bands(butt, tip, (0.06, 0.22, 0.4, 0.55, 0.72, 0.9), 0.24, 0.26)
+        # cassa del contrappeso, appesa al perno in fondo al braccio
+        cyl(butt, 0.07, 0.6, DSTEEL, 10, rot=(0, PI / 2, 0), metal=0.7)
+        for ex in (-0.33, 0.33):
+            timber((ex, -1.05, 1.8), (ex, -1.05, 1.25), 0.07, 0.07, DSTEEL)
+        box((0, -1.05, 0.95), (0.95, 0.85, 0.62), shade(WOOD, 0.85), 0.02, rough=0.9)
+        for z in (0.72, 1.18):
+            box((0, -1.05, z), (0.98, 0.88, 0.05), DSTEEL, 0, metal=0.6)
+        for ex in (-1, 1):
+            for ey in (-1, 1):
+                box((ex * 0.47, -1.05 + ey * 0.42, 0.95), (0.05, 0.05, 0.64), DSTEEL, 0, metal=0.6)
+        for k in range(7):
+            sphere((-0.3 + 0.1 * k, -1.05 + 0.24 * ((k * 3) % 5 - 2) / 2, 1.3), 0.13, STONE if k % 2 else DSTONE, rough=0.95)
+        box((0, -1.05, 1.27), (0.88, 0.78, 0.04), DSTONE, 0)
+        # stendardo sul braccio e fionda col sasso
+        beam(tip, (0.06, 3.0, 2.25), 0.03, LEATHER, 5)
+        beam(tip, (-0.06, 2.8, 2.25), 0.03, LEATHER, 5)
+        box((0, 2.9, 2.1), (0.3, 0.32, 0.12), LEATHER, 0.03)
+        sphere((0, 2.9, 2.2), 0.24, STONE, rough=0.95)
+    for sx_ in (-1.12, 1.12):
+        wheel((sx_, 1.3, 0.4), 0.4, 0.2)
+        wheel((sx_, -1.3, 0.4), 0.4, 0.2)
+    crew((1.65, -0.6, 0.0))
+    crew((-1.65, -0.6, 0.0))
 
 
 def g_balista():
