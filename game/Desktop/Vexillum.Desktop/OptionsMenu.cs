@@ -128,6 +128,7 @@ namespace Vexillum.Desktop
             Check(body, "Antialiasing 4× (bordi più morbidi)", ref Settings.Msaa, "Si applica al prossimo avvio del gioco.");
             Choice(body, "Dettaglio delle truppe", new[] { "Basso (meno figure da lontano)", "Medio", "Alto (tutte le figure)" }, ref Settings.UnitDetail);
             Check(body, "Effetti degli edifici (fumo, fiamme, animazioni)", ref Settings.BuildingEffects);
+            Check(body, "Ombre del sole", ref Settings.Shadows);
         }
 
         void AudioTab(Rectangle body)
@@ -194,10 +195,11 @@ namespace Vexillum.Desktop
                     var a = actions[_rebinding];
                     if (key != KeyboardKey.Escape)
                     {
-                        // Un tasto per azione: chi lo usava prende il tasto vecchio (scambio)
+                        // Un tasto per azione: chi lo usava prende il tasto vecchio (scambio). Le caselle del pannello comandi
+                        // possono condividere un tasto con un'azione generale: quando la casella è piena vince lei.
                         var old = Settings.Key(a);
                         foreach (var other in actions)
-                            if (other != a && Settings.Key(other) == key) Settings.Keys[other] = old;
+                            if (other != a && Settings.IsGrid(other) == Settings.IsGrid(a) && Settings.Key(other) == key) Settings.Keys[other] = old;
                         Settings.Keys[a] = key;
                         _dirty = true;
                     }
@@ -219,6 +221,7 @@ namespace Vexillum.Desktop
             Check(body, "Consigli per iniziare (obiettivi della prima partita)", ref Settings.Hints);
             Check(body, "Le reclute formano da sole un reggimento quando sono abbastanza", ref Settings.AutoGroup);
             Check(body, "Chiedi conferma prima di demolire", ref Settings.ConfirmDemolish);
+            Check(body, "Riquadro: lavoratori insieme all'esercito (spento: solo con Alt premuto)", ref Settings.WorkersInBox);
             Check(body, "Pausa quando la finestra non è in primo piano (non online)", ref Settings.PauseWhenUnfocused);
         }
 
@@ -243,7 +246,7 @@ namespace Vexillum.Desktop
             {
                 case Tab.Grafica:
                     Settings.WindowMode = 0; Settings.WindowW = 1280; Settings.WindowH = 720; Settings.VSync = true; Settings.FpsLimitIndex = 2;
-                    Settings.Msaa = true; Settings.UnitDetail = 2; Settings.BuildingEffects = true;
+                    Settings.Msaa = true; Settings.UnitDetail = 2; Settings.BuildingEffects = true; Settings.Shadows = true;
                     Settings.ApplyWindow(); Settings.ApplyFrameRate();
                     break;
                 case Tab.Audio:
@@ -254,10 +257,10 @@ namespace Vexillum.Desktop
                     Settings.Keys.Clear();
                     break;
                 case Tab.Gioco:
-                    Settings.DefaultSpeedIndex = 1; Settings.AttackAlerts = true; Settings.Hints = true; Settings.AutoGroup = false; Settings.ConfirmDemolish = true; Settings.PauseWhenUnfocused = false;
+                    Settings.DefaultSpeedIndex = 1; Settings.AttackAlerts = true; Settings.Hints = true; Settings.AutoGroup = false; Settings.ConfirmDemolish = true; Settings.WorkersInBox = true; Settings.PauseWhenUnfocused = false;
                     break;
                 case Tab.Interfaccia:
-                    Settings.TextScaleIndex = 1; Settings.ShowFps = false; Settings.ShowLog = true; Settings.Tooltips = true; Settings.RegimentTags = 0; Settings.ColorblindTeams = false;
+                    Settings.TextScaleIndex = -1; Settings.ShowFps = false; Settings.ShowLog = true; Settings.Tooltips = true; Settings.RegimentTags = 0; Settings.ColorblindTeams = false;
                     break;
             }
             _dirty = true;

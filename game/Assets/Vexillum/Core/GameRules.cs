@@ -71,10 +71,17 @@ namespace Vexillum.Core
         public const float SawmillCostWood = 80f, SawmillBuildTime = 20f, SawmillWood = 0.45f;
         public const float MineCostWood = 100f, MineBuildTime = 20f, MineGold = 0.35f;
         /// <summary>Fattorie massime per squadra (freno di sicurezza: nel gioco il vero freno è il costo e il rischio).</summary>
-        public const int MaxFarms = 24;
+        public const int MaxFarms = 32;
         /// <summary>Granai: una fattoria produce cibo solo se è entro <see cref="GranaryReach"/> da un granaio completo (il Municipio conta come granaio) che ne serve al massimo <see cref="GranaryCapacity"/>.</summary>
         public const float GranaryReach = 55f;
-        public const int GranaryCapacity = 6, MaxGranaries = 5;
+        public const int GranaryCapacity = 8, MaxGranaries = 5;
+        /// <summary>Fattoria senza un lavoratore assegnato: rende questa frazione (con il lavoratore il 100%).</summary>
+        public const float FarmIdleMul = 0.5f;
+        /// <summary>
+        /// Posti fattoria: griglia 3×3 attorno a un granaio (o al Municipio), che sta al centro; 8 posti. Il passo della griglia
+        /// lascia una fattoria libera dall'altra e dal granaio.
+        /// </summary>
+        public static float FarmSlotPitch(BuildingKind host) { return System.Math.Max(2f * BuildingRadiusOf(BuildingKind.Fattoria) + 6f, BuildingRadiusOf(host) + BuildingRadiusOf(BuildingKind.Fattoria) + 3f); }
         public const float GranaryHp = 2500f, GranaryRadius = 7f;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
         public const float BuildingSpacing = 11f;
@@ -86,8 +93,31 @@ namespace Vexillum.Core
         /// Lavoratori: si addestrano al Municipio e sono gli unici che costruiscono. Un cantiere avanza solo se almeno un lavoratore
         /// ci sta lavorando; ogni lavoratore in più aggiunge <see cref="WorkerExtraRate"/> della velocità di uno solo.
         /// </summary>
-        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 40f;
-        public const int StartWorkers = 3, MaxWorkers = 40, MaxWorkerQueue = 20;
+        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 30f;
+        public const int StartWorkers = 3, MaxWorkerQueue = 20;
+
+        // ───────── Visione (dicembre 2026) ─────────
+        // Raggi bassi per soldati ed edifici, alti per esploratori e torri. L'altezza conta: chi sta in alto vede più lontano
+        // (fino a +60% con 30 m di dislivello), chi sta sotto non vede su un'altura (a 10 m di dislivello la vista è già nulla,
+        // salvo il contatto ravvicinato), e il terreno copre la linea di vista. Esploratori, torri e castelli vedono sopra le alture.
+        public const float VisionInfantry = 55f, VisionRanged = 62f, VisionCavalry = 70f, VisionSiege = 40f, VisionScout = 170f;
+        public const float VisionBuilding = 35f, VisionMunicipio = 85f, VisionCastello = 140f, VisionTorre = 190f;
+        /// <summary>Guadagno di raggio guardando in basso: +60% a <see cref="VisionUpRef"/> m di dislivello.</summary>
+        public const float VisionUpGain = 0.6f, VisionUpRef = 30f;
+        /// <summary>Dislivello (m) a cui, guardando in alto, un soldato o un edificio non vede più nulla oltre il contatto.</summary>
+        public const float VisionUphillBlind = 10f;
+        /// <summary>Distanza (m) a cui si vede sempre, anche senza linea di vista (mischia, chi ti sta addosso).</summary>
+        public const float VisionContact = 16f;
+        /// <summary>Lato (m) delle celle della griglia di visione.</summary>
+        public const float VisionCell = 8f;
+        /// <summary>Ogni quanto (s di partita) si ricalcola la visione.</summary>
+        public const float VisionTick = 0.5f;
+        /// <summary>Gittata in più per metro di dislivello sul bersaglio (tiratori e assedio in alto), fino a 25 m.</summary>
+        public const float HeightRangeGain = 0.012f;
+        /// <summary>Non c'è più un limite ai lavoratori (dicembre 2026): resta solo per i testi, come valore molto alto.</summary>
+        public const int MaxWorkers = 9999;
+        /// <summary>Lavoratori ai giacimenti: il primo aggiunge il 50% della resa di base, ogni altro l'80% del precedente (tetto teorico ×3,5).</summary>
+        public const float GatherFirst = 0.5f, GatherDecay = 0.8f;
         public const float WorkerExtraRate = 0.6f;
         /// <summary>Distanza dal bordo dell'edificio entro cui un lavoratore lavora al cantiere (m).</summary>
         public const float WorkerReach = 3f;
@@ -110,12 +140,26 @@ namespace Vexillum.Core
         /// (2000 danni/s di mischia, ×0,5 contro gli edifici) faceva più di un ariete (120 × 0,5 × 8 = 480).
         /// </summary>
         public const float NonSiegeBuildingMul = 0.04f;
+        /// <summary>
+        /// Contro gli edifici non fortificati (fattorie, segherie, miniere, granai, caserme e altri) le unità normali fanno questa frazione:
+        /// l'incursione nelle retrovie ha senso (10 fanti abbattono una segheria in circa un minuto), mentre Municipio, torri, mura e castello
+        /// restano a <see cref="NonSiegeBuildingMul"/> e chiedono l'assedio.
+        /// </summary>
+        public const float NonSiegeSoftBuildingMul = 0.5f;
+
+        /// <summary>Municipio, torri, mura e castello: quasi immuni alle unità normali, servono le armi d'assedio.</summary>
+        public static bool IsFortified(BuildingKind k) { return k == BuildingKind.Municipio || k == BuildingKind.Torre || k == BuildingKind.Muro || k == BuildingKind.Castello; }
+
+        /// <summary>Frazione del danno che un'unità fa a un edificio: 1 per l'assedio, poi secondo che l'edificio sia fortificato o no.</summary>
+        public static float BuildingDamageMul(bool siege, BuildingKind k) { return siege ? 1f : IsFortified(k) ? NonSiegeBuildingMul : NonSiegeSoftBuildingMul; }
         /// <summary>Distanza dal bordo di un edificio oltre la quale un reggimento non lo attacca da solo (m).</summary>
         public const float BuildingEngageDistance = 25f;
 
         // ───────── Terreno ─────────
         /// <summary>Altezza (m) da cui un punto è montagna impraticabile.</summary>
         public const float MountainHeight = 45f;
+        /// <summary>Acqua: lo specchio è a −0,3 m; sotto questa quota (m) l'acqua è profonda e non si attraversa (più in alto è un guado).</summary>
+        public const float WaterLevel = -0.3f, DeepWater = -1.2f;
         /// <summary>Pendenza (dislivello su distanza) da cui il terreno è impraticabile.</summary>
         public const float CliffGrade = 0.75f;
         /// <summary>Vantaggio d'altura: ±15% di danno ogni 10 m di dislivello, fino a ±15%.</summary>
@@ -153,6 +197,7 @@ namespace Vexillum.Core
             switch (c)
             {
                 case UnitClass.FanteriaLeggera:
+                case UnitClass.Esploratore:
                 case UnitClass.Arcieri: return 1;
                 case UnitClass.FanteriaPesante:
                 case UnitClass.Picchieri:
@@ -247,6 +292,30 @@ namespace Vexillum.Core
             }
         }
 
+        // ── Mura: livelli dei segmenti (palizzata → muro di pietra → mura merlate) ──
+        public const int MaxWallLevel = 3;
+        /// <summary>Le armi non d'assedio fanno ai muri solo questa frazione del danno (spade e frecce scalfiscono appena la pietra).</summary>
+        public const float WallNonSiegeDamageMul = 0.4f;
+        /// <summary>Mura merlate (livello 3): arcieri sui camminamenti. Portata (m), frecce per raffica, danno per freccia, secondi tra raffiche.</summary>
+        public const float WallArcherRange = 45f, WallArcherDamage = 12f, WallArcherInterval = 2f;
+        public const int WallArcherShots = 1;
+
+        public static string WallLevelName(int level)
+        {
+            return level >= 3 ? "mura merlate" : level == 2 ? "muro di pietra" : "palizzata";
+        }
+
+        /// <summary>Costo (legno, oro) e durata del miglioramento di un segmento di muro al livello indicato (2–3); richiede il tier pari al livello.</summary>
+        public static bool WallUpgrade(int toLevel, out float wood, out float gold, out float seconds)
+        {
+            switch (toLevel)
+            {
+                case 2: wood = 25f; gold = 15f; seconds = 10f; return true;
+                case 3: wood = 40f; gold = 35f; seconds = 15f; return true;
+                default: wood = gold = seconds = 0f; return false;
+            }
+        }
+
         // ── Fabbro: potenziamenti di squadra ──
         public const int UpgradeLines = 5;
         public const int MaxUpgradeLevel = 3;
@@ -284,7 +353,7 @@ namespace Vexillum.Core
         }
 
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 3000f, FabbroHp = 2500f, CasermaHp = 3000f;
+        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 4500f, FabbroHp = 2500f, CasermaHp = 3000f;
         public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f, CasermaRadius = 7f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;
@@ -302,7 +371,7 @@ namespace Vexillum.Core
         {
             switch (c)
             {
-                case UnitClass.FanteriaLeggera: return k == BuildingKind.Municipio || k == BuildingKind.Caserma;
+                case UnitClass.FanteriaLeggera:
                 case UnitClass.FanteriaPesante:
                 case UnitClass.Picchieri: return k == BuildingKind.Caserma;
                 case UnitClass.Arcieri:
@@ -314,6 +383,7 @@ namespace Vexillum.Core
                 case UnitClass.Mangano:
                 case UnitClass.Balista: return k == BuildingKind.LaboratorioAssedio;
                 case UnitClass.Speciale: return k == BuildingKind.Castello;
+                case UnitClass.Esploratore: return k == BuildingKind.Municipio || k == BuildingKind.Scuderia;
                 default: return false;
             }
         }
@@ -332,13 +402,14 @@ namespace Vexillum.Core
                 case UnitClass.CavalleriaLeggera:
                 case UnitClass.ArcieriACavallo: return BuildingKind.Scuderia;
                 case UnitClass.Speciale: return BuildingKind.Castello;
+                case UnitClass.Esploratore: return BuildingKind.Municipio;
                 default: return BuildingKind.LaboratorioAssedio;
             }
         }
 
         public static bool IsTrainingBuilding(BuildingKind k)
         {
-            return k == BuildingKind.Municipio || k == BuildingKind.Caserma || k == BuildingKind.TiroConArco || k == BuildingKind.Scuderia
+            return k == BuildingKind.Caserma || k == BuildingKind.TiroConArco || k == BuildingKind.Scuderia
                 || k == BuildingKind.LaboratorioAssedio || k == BuildingKind.Castello;
         }
 
@@ -542,7 +613,8 @@ namespace Vexillum.Core
                 // Danno per freccia invariato con la scala: le torri non si dividono per 4 come i reggimenti, e il fuoco è
                 // concentrato su un bersaglio (stesso danno al secondo di prima su un'unità che vale 4 uomini)
                 case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f; interval = 1.5f; return true;
-                case BuildingKind.Castello: range = 95f; shots = 8; damage = 12f; interval = 1.5f; return true;
+                // gittata misurata dal centro: cresce con il raggio del Castello ingrandito, così dalle mura si tira come prima
+                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = 12f; interval = 1.5f; return true;
                 default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
             }
         }
@@ -588,7 +660,25 @@ namespace Vexillum.Core
             }
         }
 
-        public static float BuildingRadiusOf(BuildingKind k)
+        /// <summary>
+        /// Ingrandimento degli edifici rispetto alle misure di base (dicembre 2026, richiesta dei giocatori: "devono sembrare strutture").
+        /// Vale per tutto: ingombro, distanze di posa, punto in cui si combatte, escono le unità e lavorano i lavoratori. Le mura no.
+        /// </summary>
+        public static float BuildingSizeMul(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Muro: return 1f;
+                case BuildingKind.Municipio: return 1.3f;
+                case BuildingKind.Castello: return 3.9f; // tre volte più grande di prima (richiesta dei giocatori): una fortezza, non una torre grossa
+                case BuildingKind.Torre: return 1.4f;
+                default: return 1.6f;
+            }
+        }
+
+        public static float BuildingRadiusOf(BuildingKind k) { return BaseRadiusOf(k) * BuildingSizeMul(k); }
+
+        static float BaseRadiusOf(BuildingKind k)
         {
             switch (k)
             {
@@ -654,20 +744,41 @@ namespace Vexillum.Core
         /// <summary>Distanza massima fra due reggimenti da unire (comando Unisci).</summary>
         public const float MergeReach = 80f;
         /// <summary>Unità minime per formare un reggimento della classe (al più il reggimento pieno: assedio e reggimenti piccoli).</summary>
+        /// <summary>Lotto di addestramento dell'IA e sua unità di misura dell'esercito (unità singole): 8, o meno per l'assedio.</summary>
+        public const int AiLot = 8;
+        public static int AiLotFor(UnitStats st) { return IsSiegeStats(st) ? 2 : AiLot; }
+
         public static int MinGroupFor(UnitStats st) { return System.Math.Min(MinGroup, System.Math.Max(1, st.RegimentSize)); }
 
-        /// <summary>Costo di una singola unità: il costo del reggimento diviso i suoi soldati.</summary>
+        // Scala RTS (dicembre 2026): un addestramento = un soldato, che compare da solo ed è subito selezionabile, con costi e tempi
+        // da unità singola (fanteria ~12 s, ~60 cibo e ~30 oro; prima 9 cibo e 1,5 s). I valori del reggimento restano il riferimento di bilancio tra le classi:
+        // il costo e il tempo per soldato sono quelli del reggimento diviso i suoi soldati, moltiplicati per queste scale.
+        public const float UnitCostScale = 6.5f, UnitTimeScale = 8f;
+        public const float SiegeCostScale = 1f, SiegeTimeScale = 1f;
+        public const float MinUnitTrainTime = 8f, MaxUnitTrainTime = 30f;
+
+        /// <summary>Macchine d'assedio (danno forte agli edifici o all'assedio): una macchina era già un'unità da RTS, costi e tempi restano.</summary>
+        static bool IsSiegeStats(UnitStats st) { return st.BuildingMul >= 4f || st.SiegeMul > 1f; }
+
+        /// <summary>Costo di una singola unità.</summary>
         public static void UnitCost(UnitStats st, out float food, out float wood, out float gold)
         {
-            float n = System.Math.Max(1, st.RegimentSize);
-            food = st.CostFood / n; wood = st.CostWood / n; gold = st.CostGold / n;
+            float k = (IsSiegeStats(st) ? SiegeCostScale : UnitCostScale) / System.Math.Max(1, st.RegimentSize);
+            food = (float)System.Math.Round(st.CostFood * k); wood = (float)System.Math.Round(st.CostWood * k); gold = (float)System.Math.Round(st.CostGold * k);
         }
 
-        /// <summary>Tempo per addestrare una singola unità (s): il tempo del reggimento diviso i suoi soldati. Più caserme, più velocità.</summary>
-        public static float UnitTrainTime(UnitStats st) { return st.RecruitTime / System.Math.Max(1, st.RegimentSize); }
+        /// <summary>Tempo per addestrare una singola unità (s). Più edifici, più velocità.</summary>
+        public static float UnitTrainTime(UnitStats st)
+        {
+            float t = st.RecruitTime / System.Math.Max(1, st.RegimentSize) * (IsSiegeStats(st) ? SiegeTimeScale : UnitTimeScale);
+            return System.Math.Clamp(t, MinUnitTrainTime, MaxUnitTrainTime);
+        }
 
         /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
         public static bool IsSiegeClass(UnitClass c) { return c == UnitClass.Ariete || c == UnitClass.Mangano || c == UnitClass.Balista; }
+
+        /// <summary>Esploratori: non attaccano e non scelgono bersagli, servono solo a vedere.</summary>
+        public static bool IsNonCombat(UnitClass c) { return c == UnitClass.Esploratore; }
 
         public static string ClassName(UnitClass c)
         {
@@ -684,6 +795,7 @@ namespace Vexillum.Core
                 case UnitClass.Ariete: return "ariete";
                 case UnitClass.Mangano: return "mangano";
                 case UnitClass.Balista: return "balista";
+                case UnitClass.Esploratore: return "esploratore";
                 default: return "speciale";
             }
         }

@@ -104,14 +104,16 @@ namespace Vexillum.Core.Sim
                     continue;
                 }
 
-                // Nemico più vicino
+                // Nemico più vicino tra quelli visti (o a contatto): chi sta su un'altura non visibile non si sceglie come bersaglio
+                bool nonCombat = GameRules.IsNonCombat(r.Class);
                 SimRegiment nearest = null;
                 float nearestDist = float.MaxValue;
-                for (int j = 0; j < n; j++)
+                for (int j = 0; j < n && !nonCombat; j++)
                 {
                     var e = Regiments[j];
-                    if (e.Team == r.Team || e.Alive == 0 || e.Destroyed) continue;
+                    if (Allied(e.Team, r.Team) || e.Alive == 0 || e.Destroyed) continue;
                     float d = Vec2.Distance(e.Centroid, r.Centroid);
+                    if (d > GameRules.VisionContact + 8f && !IsVisibleTo(r.Team, e.Centroid, 4f)) continue;
                     // Le baliste scelgono per prime le armi d'assedio nemiche a portata
                     if (st.SiegeMul > 1f && GameRules.IsSiegeClass(e.Class) && d <= st.RangedRange * 0.95f) d -= 1000f;
                     if (d < nearestDist) { nearestDist = d; nearest = e; }
@@ -125,10 +127,10 @@ namespace Vexillum.Core.Sim
                 SimBuilding nearB = null;
                 float nearBDist = float.MaxValue;
                 // In battaglia campale gli edifici non sono bersagli: si vince solo annientando l'esercito
-                if (!Settings.BattleMode)
+                if (!Settings.BattleMode && !nonCombat)
                 foreach (var b in Buildings)
                 {
-                    if (b.Team == r.Team || b.Destroyed) continue;
+                    if (Allied(b.Team, r.Team) || b.Destroyed) continue;
                     float d = Vec2.Distance(b.Pos, r.Centroid) - b.Radius;
                     if (d < nearBDist) { nearBDist = d; nearB = b; }
                 }
@@ -138,6 +140,12 @@ namespace Vexillum.Core.Sim
                 bool hasT = false, tBuilding = false;
                 Vec2 tPos = Vec2.Zero;
                 float tRad = 0f;
+                // Gli esploratori non attaccano: un ordine d'attacco diventa uno spostamento sul posto
+                if (nonCombat && o.Active && (o.Target != null || o.TargetBuilding != null))
+                {
+                    o.Destination = o.Target != null ? o.Target.Centroid : o.TargetBuilding.Pos;
+                    o.Target = null; o.TargetBuilding = null;
+                }
                 if (o.Active)
                 {
                     if (o.Target != null)
@@ -164,6 +172,13 @@ namespace Vexillum.Core.Sim
 
                 bool contact = nearestDist < 14f;
                 float range = TechRange(r) * 0.95f;
+                // Dall'alto si tira più lontano: +1,2% di gittata per metro di dislivello sul bersaglio (fino a 25 m)
+                if (ranged)
+                {
+                    var aim = o.Active && o.Target != null ? o.Target.Centroid : (o.Active && o.TargetBuilding != null ? o.TargetBuilding.Pos : (nearest != null ? nearest.Centroid : r.Centroid));
+                    float dh = Map.HeightAt(r.Centroid.X, r.Centroid.Y) - Map.HeightAt(aim.X, aim.Y);
+                    if (dh > 0f) range *= 1f + GameRules.HeightRangeGain * Math.Min(dh, 25f);
+                }
                 if (hasT)
                 {
                     float td = Vec2.Distance(tPos, r.Centroid) - tRad;

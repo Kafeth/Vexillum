@@ -15,12 +15,26 @@ namespace Vexillum.Desktop
         readonly List<Vector3> _nor = new List<Vector3>();
         readonly List<Color> _col = new List<Color>();
         readonly List<ushort> _idx = new List<ushort>();
+        /// <summary>Dati di animazione per vertice (texcoords2), solo se un modello ne ha: vedi AppendModel.</summary>
+        readonly List<Vector2> _anim = new List<Vector2>();
+        /// <summary>Secondo perno e vita delle figure articolate (tangenti): vedi AppendModel.</summary>
+        readonly List<Vector4> _anim2 = new List<Vector4>();
         Matrix4x4 _x = Matrix4x4.Identity;
+        /// <summary>Parte animata corrente per le primitive (0 = fissa) e il suo perno, già trasformato: vedi <see cref="BeginPart"/>.</summary>
+        byte _part;
+        Vector3 _pivot;
         readonly Stack<Matrix4x4> _stack = new Stack<Matrix4x4>();
 
         public int VertexCount { get { return _pos.Count; } }
 
         // ───────────── Trasformazioni ─────────────
+
+        /// <summary>
+        /// Le primitive seguenti fanno parte di una parte animata dallo shader: 1 e 2 = gambe (in controfase), 3 = braccio con l'arnese,
+        /// che ruotano attorno all'asse X passante per <paramref name="pivot"/>. <see cref="EndPart"/> torna alle parti fisse.
+        /// </summary>
+        public void BeginPart(byte part, Vector3 pivot) { _part = part; _pivot = Vector3.Transform(pivot, _x); }
+        public void EndPart() { _part = 0; }
 
         public void Push() { _stack.Push(_x); }
         public void Pop() { _x = _stack.Pop(); }
@@ -45,6 +59,13 @@ namespace Vexillum.Desktop
             var wp = Vector3.Transform(p, _x);
             var wn = Vector3.Normalize(Vector3.TransformNormal(n, _x));
             _pos.Add(wp); _nor.Add(wn); _col.Add(Shade(c, wn));
+            if (_part != 0 || _anim.Count > 0)
+            {
+                // Stesso formato dei modelli Blender: x = perno Y + 100 × parte, y = perno Z (lo shader ruota attorno all'asse X)
+                while (_anim.Count < _pos.Count - 1) _anim.Add(Vector2.Zero);
+                if (_part == 0) _anim.Add(Vector2.Zero);
+                else _anim.Add(new Vector2(_pivot.Y + 100f * _part, _pivot.Z));
+            }
             return _pos.Count - 1;
         }
 
@@ -167,8 +188,14 @@ namespace Vexillum.Desktop
 
         /// <summary>Disco piatto scuro semitrasparente a terra: ombra morbida sotto la figura.</summary>
         /// <summary>Aggiunge triangoli non indicizzati di un modello esterno (.vxm). Alfa 250 = colore di squadra, con R come luminosità.</summary>
-        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team)
+        public void AppendModel(Vector3[] p, Vector3[] n, Color[] c, Color team, byte[] parts = null, Vector3[] pivots = null,
+            Vector3[] pivots2 = null, Vector3 waist = default)
         {
+            bool anim = parts != null && pivots != null && parts.Length == p.Length && pivots.Length == p.Length;
+            bool anim2 = anim && pivots2 != null && pivots2.Length == p.Length;
+            if (anim) while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
+            if (anim2) while (_anim2.Count < _pos.Count) _anim2.Add(Vector4.Zero);
+            var wv = Vector3.Transform(waist, _x);
             for (int i = 0; i + 2 < p.Length; i += 3)
             {
                 int k = _pos.Count;
@@ -176,6 +203,18 @@ namespace Vexillum.Desktop
                 {
                     var col = c[i + j];
                     if (col.A == 250) { float f = col.R / 255f; col = new Color((int)(team.R * f), (int)(team.G * f), (int)(team.B * f), 255); }
+                    if (anim)
+                    {
+                        // parte animata e perno (Y, Z) per lo shader: x = perno Y + 100 × parte, y = perno Z
+                        var pv = Vector3.Transform(pivots[i + j], _x);
+                        _anim.Add(parts[i + j] == 0 ? Vector2.Zero : new Vector2(pv.Y + 100f * parts[i + j], pv.Z));
+                        if (anim2)
+                        {
+                            // tangente: secondo perno (Y, Z) e vita (Y, Z)
+                            var q = Vector3.Transform(pivots2[i + j], _x);
+                            _anim2.Add(new Vector4(q.Y, q.Z, wv.Y, wv.Z));
+                        }
+                    }
                     _pos.Add(Vector3.Transform(p[i + j], _x));
                     _nor.Add(Vector3.Normalize(Vector3.TransformNormal(n[i + j], _x)));
                     _col.Add(col);
@@ -186,7 +225,9 @@ namespace Vexillum.Desktop
 
         public void BlobShadow(float cx, float cz, float rx, float rz, int alpha = 60)
         {
-            var c = new Color(0, 0, 0, alpha);
+            // con le ombre vere del sole resta solo un'ombra di contatto, più piccola e leggera
+            rx *= 0.7f; rz *= 0.7f;
+            var c = new Color(0, 0, 0, alpha / 2);
             const int seg = 10;
             for (int i = 0; i < seg; i++)
             {
@@ -224,6 +265,22 @@ namespace Vexillum.Desktop
                 mesh.Colors[i * 4] = _col[i].R; mesh.Colors[i * 4 + 1] = _col[i].G; mesh.Colors[i * 4 + 2] = _col[i].B; mesh.Colors[i * 4 + 3] = _col[i].A;
             }
             for (int i = 0; i < _idx.Count; i++) mesh.Indices[i] = _idx[i];
+            if (_anim.Count > 0)
+            {
+                while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
+                mesh.TexCoords2 = (float*)Raylib.MemAlloc((uint)(_pos.Count * 2 * sizeof(float)));
+                for (int i = 0; i < _pos.Count; i++) { mesh.TexCoords2[i * 2] = _anim[i].X; mesh.TexCoords2[i * 2 + 1] = _anim[i].Y; }
+            }
+            if (_anim2.Count > 0)
+            {
+                while (_anim2.Count < _pos.Count) _anim2.Add(Vector4.Zero);
+                mesh.Tangents = (float*)Raylib.MemAlloc((uint)(_pos.Count * 4 * sizeof(float)));
+                for (int i = 0; i < _pos.Count; i++)
+                {
+                    mesh.Tangents[i * 4] = _anim2[i].X; mesh.Tangents[i * 4 + 1] = _anim2[i].Y;
+                    mesh.Tangents[i * 4 + 2] = _anim2[i].Z; mesh.Tangents[i * 4 + 3] = _anim2[i].W;
+                }
+            }
             Raylib.UploadMesh(ref mesh, dynamic);
             return mesh;
         }

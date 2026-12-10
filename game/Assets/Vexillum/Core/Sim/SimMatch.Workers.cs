@@ -60,7 +60,7 @@ namespace Vexillum.Core.Sim
         void PlaceStartWorkers(int t, Vec2 toEnemy)
         {
             var right = SideOf(t, toEnemy);
-            var basePos = Teams[t].CapitalPos + toEnemy * (GameRules.MunicipioRadius + 8f);
+            var basePos = Teams[t].CapitalPos + toEnemy * (GameRules.BuildingRadiusOf(BuildingKind.Municipio) + 8f);
             for (int k = 0; k < GameRules.StartWorkers; k++)
                 AddWorker(t, basePos + right * ((k - (GameRules.StartWorkers - 1) * 0.5f) * 4f));
         }
@@ -79,8 +79,8 @@ namespace Vexillum.Core.Sim
                 if (td.WorkerQueue == 0) td.WorkerLeft = 0f;
                 return true;
             }
-            int room = GameRules.MaxWorkers - WorkerCount(team) - td.WorkerQueue;
-            room = Math.Min(room, GameRules.MaxWorkerQueue - td.WorkerQueue);
+            // Nessun limite al numero di lavoratori: solo la coda al Municipio è limitata
+            int room = GameRules.MaxWorkerQueue - td.WorkerQueue;
             int add = Math.Min(count, Math.Min(room, (int)Math.Floor(td.Food / GameRules.WorkerCostFood + 1e-4f)));
             if (add <= 0) return false;
             td.Food -= add * GameRules.WorkerCostFood;
@@ -117,7 +117,26 @@ namespace Vexillum.Core.Sim
 
         bool NeedsWork(SimBuilding b)
         {
-            return !b.Destroyed && !b.Demolished && (!b.Complete || b.Hp < b.MaxHp - 0.5f);
+            return !b.Destroyed && !b.Demolished && (!b.Complete || b.Hp < b.MaxHp - 0.5f || IsGatherSite(b));
+        }
+
+        /// <summary>Segheria o miniera finita: i lavoratori assegnati ne aumentano la resa (<see cref="GatherMul"/>).</summary>
+        public static bool IsGatherSite(SimBuilding b)
+        {
+            return b.Complete && !b.Destroyed && !b.Demolished && (b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera || b.Kind == BuildingKind.Fattoria);
+        }
+
+        /// <summary>Resa di una fattoria: piena con almeno un lavoratore al lavoro, altrimenti <see cref="GameRules.FarmIdleMul"/>.</summary>
+        public float FarmMul(SimBuilding farm) { return WorkersAt(farm) > 0 ? 1f : GameRules.FarmIdleMul; }
+
+        /// <summary>
+        /// Moltiplicatore della resa di un giacimento con n lavoratori: il primo aggiunge <see cref="GameRules.GatherFirst"/> della resa
+        /// di base, ogni altro <see cref="GameRules.GatherDecay"/> volte il precedente (rendimenti decrescenti, nessun limite di numero).
+        /// </summary>
+        public static float GatherMul(int n)
+        {
+            if (n <= 0) return 1f;
+            return 1f + GameRules.GatherFirst * (1f - (float)Math.Pow(GameRules.GatherDecay, n)) / (1f - GameRules.GatherDecay);
         }
 
         /// <summary>Manda i lavoratori a un edificio proprio da costruire o riparare.</summary>
@@ -192,7 +211,7 @@ namespace Vexillum.Core.Sim
         void WorkerUpdate(float dt)
         {
             // Addestramento al Municipio
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 if (td.WorkerQueue <= 0) continue;
@@ -202,11 +221,12 @@ namespace Vexillum.Core.Sim
                 if (td.WorkerLeft > 0f) continue;
                 td.WorkerQueue--;
                 td.WorkerLeft = td.WorkerQueue > 0 ? GameRules.WorkerTrainTime : 0f;
-                var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                var toEnemy = ToEnemy(t);
                 int k = _nextWorkerId % 7;
                 var right = SideOf(t, toEnemy);
                 var w = AddWorker(t, m.Pos + toEnemy * (m.Radius + 5f) + right * ((k - 3) * 3f));
-                if (td.HasRally) SendWorker(w, td.Rally, 0);
+                if (m.HasRally) SendWorker(w, m.Rally, 0);
+                else if (td.HasRally) SendWorker(w, td.Rally, 0);
             }
 
             float speed = GameRules.WorkerSpeed * dt;
@@ -223,9 +243,22 @@ namespace Vexillum.Core.Sim
                     w.Path.Clear();
                     site = null;
                 }
+                // Fattoria: basta un lavoratore. Finita la costruzione resta il primo arrivato (id più basso), gli altri si liberano
+                if (site != null && site.Kind == BuildingKind.Fattoria && IsGatherSite(site) && (StepCount + w.Id) % 5 == 0)
+                {
+                    bool first = true;
+                    foreach (var o in Workers) if (!o.Dead && o != w && o.Site == site.Id && o.Id < w.Id) { first = false; break; }
+                    if (!first) { w.Site = 0; w.State = WorkerState.Idle; w.Path.Clear(); site = null; }
+                }
+                // IA: chi lavora a un giacimento lascia il posto per un cantiere che nessuno sta costruendo
+                if (w.State == WorkerState.Building && site != null && IsGatherSite(site) && (StepCount + w.Id) % 20 == 0 && Settings.AiControls(w.Team) && !Settings.NoAi)
+                {
+                    var cs = NearestSite(w);
+                    if (cs != null && WorkersAssigned(cs) == 0) { SendWorker(w, WorkSpot(w, cs), cs.Id); site = cs; }
+                }
                 if (w.State == WorkerState.Idle && (StepCount + w.Id) % 10 == 0)
                 {
-                    var next = NearestSite(w);
+                    var next = NearestSite(w) ?? AIGatherSite(w);
                     if (next != null) { SendWorker(w, WorkSpot(w, next), next.Id); site = next; }
                 }
                 if (w.State == WorkerState.Moving)
@@ -264,13 +297,13 @@ namespace Vexillum.Core.Sim
                     int near = 0;
                     foreach (var r in Regiments)
                     {
-                        if (r.Team == w.Team || r.Alive <= 0 || r.Forming) continue;
+                        if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming) continue;
                         float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
                         if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near++;
                     }
                     foreach (var b in Buildings)
                     {
-                        if (b.Team == w.Team || b.Destroyed || !b.Complete) continue;
+                        if (Allied(b.Team, w.Team) || b.Destroyed || !b.Complete) continue;
                         if (b.Kind != BuildingKind.Torre && b.Kind != BuildingKind.Castello) continue;
                         float range = b.Kind == BuildingKind.Castello ? 70f : 55f;
                         if (Vec2.DistanceSq(b.Pos, w.Pos) <= range * range) near++;
@@ -313,6 +346,23 @@ namespace Vexillum.Core.Sim
             return best;
         }
 
+        /// <summary>L'IA manda i lavoratori liberi al giacimento proprio meno servito (i giocatori li assegnano col clic destro).</summary>
+        SimBuilding AIGatherSite(SimWorker w)
+        {
+            if (!Settings.AiControls(w.Team) || Settings.NoAi) return null;
+            SimBuilding best = null; float bd = float.MaxValue;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != w.Team || !IsGatherSite(b)) continue;
+                int had = WorkersAssigned(b);
+                if (b.Kind == BuildingKind.Fattoria && had > 0) continue; // una fattoria vuole un solo lavoratore
+                // Prima le fattorie scoperte: un lavoratore ne raddoppia la resa
+                float d = Vec2.DistanceSq(b.Pos, w.Pos) * (b.Kind == BuildingKind.Fattoria ? 0.3f : 1f + had * 3f);
+                if (d < bd) { bd = d; best = b; }
+            }
+            return best;
+        }
+
         /// <summary>Velocità di costruzione (moltiplicatore del tempo) con n lavoratori al cantiere.</summary>
         public static float BuildRate(int n) { return n <= 0 ? 0f : 1f + GameRules.WorkerExtraRate * (n - 1); }
 
@@ -321,7 +371,9 @@ namespace Vexillum.Core.Sim
         /// <summary>L'IA tiene un numero di lavoratori che cresce col tier.</summary>
         void AIWorkers(int t, SimTeam td)
         {
-            int want = Math.Min(12, 3 + 2 * td.Tier);
+            int farms = 0;
+            foreach (var b in Buildings) if (b.Team == t && b.Kind == BuildingKind.Fattoria && !b.Destroyed) farms++;
+            int want = Math.Min(24, 4 + 4 * td.Tier) + farms; // più lavoratori: aumentano la resa dei giacimenti, e ogni fattoria ne vuole uno
             int have = WorkerCount(t) + td.WorkerQueue;
             if (have < want && td.Food >= GameRules.WorkerCostFood + td.ReserveFood) TryTrainWorkers(t, 1);
         }

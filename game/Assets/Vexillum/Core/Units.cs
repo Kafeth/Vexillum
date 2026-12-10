@@ -35,12 +35,14 @@ namespace Vexillum.Core
         CavalleriaLeggera = 10,
         /// <summary>Arcieri a cavallo: tiratori mobili, fragili e costosi.</summary>
         ArcieriACavallo = 11,
+        /// <summary>Esploratore a cavallo: non combatte, vede lontano e sopra le alture (Municipio e Scuderia, tier 1).</summary>
+        Esploratore = 12,
     }
 
     public static class UnitClasses
     {
         /// <summary>Classi reclutabili per civiltà (base, assedio, varianti leggere e speciale).</summary>
-        public const int Count = 12;
+        public const int Count = 13;
         /// <summary>Classi base, che determinano comportamento e aspetto.</summary>
         public const int BaseCount = 4;
     }

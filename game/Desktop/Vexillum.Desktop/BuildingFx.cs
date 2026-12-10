@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Raylib_cs;
 using Vexillum.Core;
+using Vexillum.Core.Sim;
 
 namespace Vexillum.Desktop
 {
@@ -26,7 +27,7 @@ namespace Vexillum.Desktop
     {
         const int FlagFrames = 10;
         const int Puffs = 7;
-        static readonly Mesh[,] _flag = new Mesh[FlagFrames, 2];
+        static readonly Mesh[,] _flag = new Mesh[FlagFrames, SimSettings.MaxPlayers];
         static Mesh _puff, _flameOuter, _flameInner, _glow, _sails, _saw, _armillary;
         static Material _unlit;
         static bool _ready;
@@ -40,8 +41,7 @@ namespace Vexillum.Desktop
             try
             {
                 _unlit = Raylib.LoadMaterialDefault();
-                for (int t = 0; t < 2; t++)
-                    for (int f = 0; f < FlagFrames; f++) _flag[f, t] = BuildFlag(Session.TeamColors[t], f * MathF.PI * 2f / FlagFrames);
+                for (int t = 0; t < 2; t++) BuildFlags(t);
                 var b = new MeshBuilder(); b.Sphere(0, 0, 0, 1f, Color.White, 3, 7); _puff = b.Build();
                 b = new MeshBuilder(); b.Cylinder(0, 0, 0, 1f, 0f, 1f, 6, new Color(255, 120, 30, 255), false); b.Cylinder(0, 0, 0, 1f, 1f, 0.01f, 6, new Color(255, 120, 30, 255)); _flameOuter = b.Build();
                 b = new MeshBuilder(); b.Cylinder(0, 0, 0, 1f, 0f, 1f, 5, new Color(255, 230, 120, 255), false); _flameInner = b.Build();
@@ -57,6 +57,13 @@ namespace Vexillum.Desktop
         // ───── Mesh ─────
 
         /// <summary>Drappo lungo 1 (asse +X) e alto 0,62 (verso -Y dall'aggancio), increspato da un'onda di fase data.</summary>
+        static readonly bool[] _flagBuilt = new bool[SimSettings.MaxPlayers];
+        static void BuildFlags(int t)
+        {
+            _flagBuilt[t] = true;
+            for (int f = 0; f < FlagFrames; f++) _flag[f, t] = BuildFlag(Session.ColorOf(t), f * MathF.PI * 2f / FlagFrames);
+        }
+
         static Mesh BuildFlag(Color team, float phase)
         {
             var b = new MeshBuilder();
@@ -176,7 +183,9 @@ namespace Vexillum.Desktop
                         float sway = MathF.Sin(time * 0.7f + seed) * 0.18f;
                         float size = a.Size * s * 1.35f;
                         var m = Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(WindYaw + sway) * Matrix4x4.CreateTranslation(wp);
-                        Models.Draw(_flag[f, Math.Clamp(team, 0, 1)], m, tint);
+                        int ft = Math.Clamp(team, 0, SimSettings.MaxPlayers - 1);
+                        if (!_flagBuilt[ft]) BuildFlags(ft);
+                        Models.Draw(_flag[f, ft], m, tint);
                         break;
                     }
                     case FxKind.Sails:

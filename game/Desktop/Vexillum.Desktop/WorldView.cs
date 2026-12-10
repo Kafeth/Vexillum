@@ -207,6 +207,7 @@ namespace Vexillum.Desktop
             if (_terrainTex.Id != 0) { Raylib.UnloadTexture(_terrainTex); _terrainTex = default; }
             if (_fog.Id != 0) { Raylib.UnloadTexture(_fog); _fog = default; }
             if (_hasMesh) { Raylib.UnloadMesh(_terrainMesh); Raylib.UnloadMesh(_waterMesh); _hasMesh = false; }
+            if (_decor != null) { foreach (var dm in _decor) if (dm.VertexCount > 0) Raylib.UnloadMesh(dm); _decor = null; }
             _match = match;
             _lastStep = -1;
             _prevN = _curN = 0;
@@ -215,7 +216,7 @@ namespace Vexillum.Desktop
             _camCenterX = float.NaN;
             if (match == null) return;
             BuildMinimapTexture(match.Map);
-            _fogN = Math.Max(32, (int)(match.Map.Size / 5f));
+            _fogN = Math.Clamp((int)(match.Map.Size / 5f), 32, 254); // il rilievo ha un vertice per angolo di cella: (n+1)² < 65536 (indici a 16 bit)
             _fogPixels = new Color[_fogN * _fogN];
             var img = Raylib.GenImageColor(_fogN, _fogN, Color.Black);
             _fog = Raylib.LoadTextureFromImage(img);
@@ -223,13 +224,84 @@ namespace Vexillum.Desktop
             Raylib.SetTextureFilter(_fog, TextureFilter.Bilinear);
             Raylib.SetTextureWrap(_fog, TextureWrap.Clamp);
             BuildTerrainMesh(match.Map);
-            var s = match.Map.StartX; var z = match.Map.StartZ;
-            Center = new Vector2(s[Session.PlayerTeam], z[Session.PlayerTeam]);
+            BuildDecor(match);
+            var cap = match.Teams[Math.Clamp(Session.PlayerTeam, 0, match.N - 1)].CapitalPos;
+            Center = new Vector2(cap.X, cap.Y);
             Yaw = 0f;
             Zoom = 3.2f;
             // La base sta nella parte alta dello schermo: sotto restano libere le truppe, il pannello e il punto di raduno
             Center.Y += Raylib.GetScreenHeight() * 0.12f / Zoom;
             ClampCamera();
+        }
+
+        // ───────────── Decorazioni del terreno ─────────────
+
+        Mesh[] _decor;
+        Vector2[] _decorCenter;
+        const float DecorCell = 50f;
+
+        /// <summary>
+        /// Ciuffi d'erba, fiori, sassi e cespugli (modelli Blender decor_*) sparsi sul prato una volta sola, in blocchi di 50 m:
+        /// un blocco è una mesh, disegnata solo se in vista e scurita con la nebbia del suo centro. Niente decorazioni
+        /// nell'acqua, sui giacimenti e attorno ai municipi. Posizioni fisse per mappa (seme dalle coordinate).
+        /// </summary>
+        void BuildDecor(SimMatch match)
+        {
+            _decor = null;
+            if (!Models.HasDecor) return;
+            var map = match.Map;
+            int n = Math.Max(1, (int)MathF.Ceiling(map.Size / DecorCell));
+            var meshes = new List<Mesh>();
+            var centers = new List<Vector2>();
+            var caps = new List<Vector2>();
+            for (int t = 0; t < match.N; t++) caps.Add(new Vector2(match.Teams[t].CapitalPos.X, match.Teams[t].CapitalPos.Y));
+            for (int cz = 0; cz < n; cz++)
+                for (int cx = 0; cx < n; cx++)
+                {
+                    float x0 = -map.Half + cx * DecorCell, z0 = -map.Half + cz * DecorCell;
+                    var rnd = new Random(cx * 7919 + cz * 104729 + 17);
+                    var b = new MeshBuilder();
+                    int tries = 40;
+                    for (int i = 0; i < tries; i++)
+                    {
+                        float x = x0 + (float)rnd.NextDouble() * DecorCell, z = z0 + (float)rnd.NextDouble() * DecorCell;
+                        float r = (float)rnd.NextDouble();
+                        float h = map.HeightAt(x, z);
+                        if (h < 0.4f) continue;
+                        map.GradientAt(x, z, out float gx, out float gz);
+                        float grade = MathF.Sqrt(gx * gx + gz * gz);
+                        bool near = false;
+                        foreach (var c in caps) if (Vector2.DistanceSquared(c, new Vector2(x, z)) < 34f * 34f) { near = true; break; }
+                        if (!near) foreach (var d in map.Deposits) if ((d.X - x) * (d.X - x) + (d.Z - z) * (d.Z - z) < 14f * 14f) { near = true; break; }
+                        if (near) continue;
+                        int kind, variant = rnd.Next(4);
+                        if (grade > GameRules.CliffGrade * 0.5f || h >= GameRules.MountainHeight) kind = r < 0.7f ? Models.DecorRock : Models.DecorGrass;
+                        else if (r < 0.70f) kind = Models.DecorGrass;
+                        else if (r < 0.76f) kind = Models.DecorFlowers;
+                        else if (r < 0.84f) kind = Models.DecorRock;
+                        else kind = Models.DecorBush;
+                        float s = kind == Models.DecorBush ? 1.4f + 0.8f * (float)rnd.NextDouble() : 1.2f + 0.9f * (float)rnd.NextDouble();
+                        b.Push(); b.Translate(x, h - 0.05f, z); b.RotateY((float)rnd.NextDouble() * MathF.PI * 2f); b.Scale(s);
+                        Models.AppendDecor(b, kind, variant);
+                        b.Pop();
+                    }
+                    if (b.VertexCount == 0) continue;
+                    meshes.Add(b.Build());
+                    centers.Add(new Vector2(x0 + DecorCell * 0.5f, z0 + DecorCell * 0.5f));
+                }
+            _decor = meshes.ToArray();
+            _decorCenter = centers.ToArray();
+        }
+
+        void DrawDecor()
+        {
+            if (_decor == null) return;
+            for (int i = 0; i < _decor.Length; i++)
+            {
+                var c = _decorCenter[i];
+                if (!InView(c.X, c.Y, DecorCell)) continue;
+                Models.Draw(_decor[i], Matrix4x4.Identity, Dim(FogAmount(c.X, c.Y)));
+            }
         }
 
         static Color Mix(Color a, Color b, float t)
@@ -244,10 +316,11 @@ namespace Vexillum.Desktop
             float h = map.HeightAt(x, z);
             map.GradientAt(x, z, out float gx, out float gz);
             float grade = MathF.Sqrt(gx * gx + gz * gz);
-            var low = new Color(88, 138, 72, 255);
-            var mid = new Color(128, 148, 76, 255);
-            var high = new Color(166, 144, 94, 255);
-            var rock = new Color(128, 124, 118, 255);
+            // toni naturali: prato verde oliva in basso, erba più secca in alto, roccia grigio-bruna
+            var low = new Color(78, 112, 56, 255);
+            var mid = new Color(104, 116, 62, 255);
+            var high = new Color(138, 126, 88, 255);
+            var rock = new Color(118, 114, 106, 255);
             Color c;
             if (h < 0f) c = Mix(new Color(60, 100, 136, 255), low, (h + 8f) / 8f);
             else if (h < 22f) c = Mix(low, mid, h / 22f);
@@ -334,12 +407,12 @@ namespace Vexillum.Desktop
 
         public bool IsRegimentVisible(SimRegiment r)
         {
-            return r.Team == Session.PlayerTeam || !FogActive || _visibleEnemies.Contains(r.Id);
+            return Session.Friendly(_match, r.Team) || !FogActive || _visibleEnemies.Contains(r.Id);
         }
 
         public bool IsWorkerVisible(SimWorker w)
         {
-            return w.Team == Session.PlayerTeam || !FogActive || _visibleWorkers.Contains(w.Id);
+            return Session.Friendly(_match, w.Team) || !FogActive || _visibleWorkers.Contains(w.Id);
         }
 
         /// <summary>Il punto è nell'area visibile della finestra.</summary>
@@ -352,7 +425,7 @@ namespace Vexillum.Desktop
 
         public bool IsBuildingVisible(SimBuilding b)
         {
-            return b.Team == Session.PlayerTeam || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
+            return Session.Friendly(_match, b.Team) || !FogActive || _match.IsBuildingKnown(Session.PlayerTeam, b);
         }
 
         /// <summary>Raggio approssimato dell'area occupata dal reggimento (m).</summary>
@@ -383,20 +456,11 @@ namespace Vexillum.Desktop
             if (!FogActive) { Array.Fill(visible, true); }
             else
             {
-                void Reveal(Vec2 c, float rad)
-                {
-                    int x0 = Math.Max(0, (int)((c.X - rad + match.Map.Half) / cell)), x1 = Math.Min(_fogN - 1, (int)((c.X + rad + match.Map.Half) / cell));
-                    int y0 = Math.Max(0, (int)((c.Y - rad + match.Map.Half) / cell)), y1 = Math.Min(_fogN - 1, (int)((c.Y + rad + match.Map.Half) / cell));
-                    for (int iy = y0; iy <= y1; iy++)
-                        for (int ix = x0; ix <= x1; ix++)
-                        {
-                            float wx = -match.Map.Half + (ix + 0.5f) * cell - c.X, wz = -match.Map.Half + (iy + 0.5f) * cell - c.Y;
-                            if (wx * wx + wz * wz <= rad * rad) visible[iy * _fogN + ix] = true;
-                        }
-                }
-                foreach (var r in match.Regiments) if (r.Team == Session.PlayerTeam && r.Alive > 0) Reveal(r.Centroid, SimMatch.VisionOfRegiment(r));
-                foreach (var b in match.Buildings) if (b.Team == Session.PlayerTeam && !b.Destroyed && b.Complete) Reveal(b.Pos, SimMatch.VisionOfBuilding(b.Kind));
-                foreach (var w in match.Workers) if (w.Team == Session.PlayerTeam && !w.Dead) Reveal(w.Pos, GameRules.WorkerVision);
+                // La visibilità viene dalla griglia del simulatore (raggi, altezza e linea di vista): la stessa che usa l'IA
+                int team = Session.PlayerTeam;
+                for (int iy = 0; iy < _fogN; iy++)
+                    for (int ix = 0; ix < _fogN; ix++)
+                        visible[iy * _fogN + ix] = match.IsPointVisible(team, -match.Map.Half + (ix + 0.5f) * cell, -match.Map.Half + (iy + 0.5f) * cell);
             }
             // Bordo sfumato: media 3×3 della visibilità
             for (int iy = 0; iy < _fogN; iy++)
@@ -419,12 +483,12 @@ namespace Vexillum.Desktop
             _visibleEnemies.Clear();
             foreach (var r in match.Regiments)
             {
-                if (r.Team == Session.PlayerTeam || r.Alive <= 0) continue;
+                if (Session.Friendly(match, r.Team) || r.Alive <= 0) continue;
                 if (!FogActive || match.IsVisibleTo(Session.PlayerTeam, r.Centroid, RegimentRadius(r))) _visibleEnemies.Add(r.Id);
             }
             _visibleWorkers.Clear();
             foreach (var w in match.Workers)
-                if (w.Team != Session.PlayerTeam && !w.Dead && (!FogActive || match.IsVisibleTo(Session.PlayerTeam, w.Pos, 2f))) _visibleWorkers.Add(w.Id);
+                if (!Session.Friendly(match, w.Team) && !w.Dead && (!FogActive || match.IsVisibleTo(Session.PlayerTeam, w.Pos, 2f))) _visibleWorkers.Add(w.Id);
         }
 
         /// <summary>Scurisce i vertici del rilievo dove la nebbia copre, e li ricarica sulla GPU.</summary>
@@ -499,17 +563,29 @@ namespace Vexillum.Desktop
             if (match.StepCount != _lastStep) Capture(match);
             UpdateFog();
             EnsureCamera();
-            Raylib.ClearBackground(new Color(22, 26, 36, 255));
+            CollectLights(match);
+            // ombre: mappa di profondità dal sole attorno al centro della vista, larga quanto basta a coprirla
+            float camDist = Vector3.Distance(_cam.Position, _cam.Target);
+            Models.Shadows = Settings.Shadows;
+            Models.RenderShadows(_cam.Target, Math.Clamp(camDist * 1.15f, 60f, 900f), _cam.Position);
+            Raylib.ClearBackground(new Color(92, 106, 122, 255));
 
             Rlgl.SetClipPlanes(6.0, 4000.0);
             Raylib.BeginMode3D(_cam);
             Rlgl.DisableBackfaceCulling();
+            Models.CastShadows = true;
+            Models.SetTerrainDetail(true);
             Models.Draw(_terrainMesh, Matrix4x4.Identity, Color.White);
+            Models.SetTerrainDetail(false);
+            DrawDecor();
+            Models.CastShadows = false;
             Models.Draw(_waterMesh, Matrix4x4.Identity, Color.White);
+            Models.CastShadows = true;
             DrawDeposits(match);
             DrawBuildings(match, controls);
             DrawSoldiers(match, session.Alpha, controls);
             DrawWorkers(match, session.Alpha, controls);
+            Models.CastShadows = false;
             DrawProjectiles(match);
             DrawBuildingGlow(match);
             DrawGroundMarks(match, controls);
@@ -536,17 +612,43 @@ namespace Vexillum.Desktop
                 if (!InView(x, z, 4f)) continue;
                 float y = GroundY(x, z);
                 var m = Matrix4x4.CreateScale(1.7f);
-                if (w.State == WorkerState.Moving) y += MathF.Abs(MathF.Sin(time * 10f + w.Id)) * 0.25f;
+                // Arnese e posa: martello al cantiere, ascia alla segheria, piccone alla miniera; gambe e braccio ruotano nello shader
+                int tool = 0;
+                float legs = 0f, arm = 0f, ph = w.Id * 0.37f;
+                if (w.State == WorkerState.Moving)
+                {
+                    float st = MathF.Sin(time * 9f + ph * 6f);
+                    legs = 0.55f * st;
+                    arm = 0.35f * st;   // il braccio con l'arnese oscilla col passo
+                    y += MathF.Abs(MathF.Cos(time * 9f + ph * 6f)) * 0.12f;
+                }
                 else if (w.State == WorkerState.Building)
                 {
-                    // Martellate: il busto si piega avanti e indietro
-                    float swing = MathF.Max(0f, MathF.Sin(time * 7f + w.Id * 1.3f));
-                    m *= Matrix4x4.CreateRotationX(0.35f * swing);
+                    var site = w.Site != 0 ? Controls.FindBuilding(match, w.Site) : null;
+                    bool gather = site != null && site.Complete && SimMatch.IsGatherSite(site);
+                    if (gather) tool = site.Kind == BuildingKind.Miniera ? 2 : 1;
+                    // Colpo: alza lentamente (70% del ciclo), poi cala di scatto; chi raccoglie ha un ritmo più lento e un colpo più ampio
+                    float rate = gather ? 0.9f : 1.6f;
+                    float c = (time * rate + ph) % 1f;
+                    float lift = c < 0.7f ? c / 0.7f : 1f - (c - 0.7f) / 0.3f;
+                    lift = lift * lift * (3f - 2f * lift);
+                    // angolo negativo = testa dell'arnese dietro la spalla (carica), positivo = avanti e in basso (colpo)
+                    arm = gather ? 0.75f - 2.2f * lift : 0.6f - 1.8f * lift;
+                    legs = gather ? 0.12f : 0f;   // gambe un po' divaricate
+                    // il busto accompagna il colpo
+                    m *= Matrix4x4.CreateRotationX((gather ? 0.28f : 0.18f) * (1f - lift));
+                }
+                else
+                {
+                    // A riposo: respiro e un piccolo movimento del braccio
+                    arm = 0.08f * MathF.Sin(time * 1.3f + ph * 5f);
                 }
                 m *= Matrix4x4.CreateRotationY(w.Heading) * Matrix4x4.CreateTranslation(x, y, z);
-                Models.Draw(Models.Worker(w.Team), m, Color.White);
+                Models.SetAnim(legs, arm);
+                Models.Draw(Models.Worker(w.Team, tool), m, Color.White);
                 if (controls.SelectedWorkers.Contains(w.Id)) GroundRing(x, z, 1.8f, 2.6f, Ui.Accent, 20);
             }
+            Models.SetAnim(0f, 0f);
             // Linee verso il cantiere dei lavoratori selezionati
             foreach (var id in controls.SelectedWorkers)
             {
@@ -670,7 +772,21 @@ namespace Vexillum.Desktop
 
         // ───── Edifici ─────
 
-        static float NominalRadius(BuildingKind k)
+        /// <summary>Ingrandimento dei modelli rispetto all'ingombro di gioco: gli edifici piccoli erano minuscoli accanto ai soldati.</summary>
+        public static float VisualMul(BuildingKind k)
+        {
+            switch (k)
+            {
+                case BuildingKind.Muro: return 1f;
+                case BuildingKind.Municipio: case BuildingKind.Castello: return 1.35f;
+                case BuildingKind.Torre: return 1.45f;
+                default: return 1.45f;
+            }
+        }
+
+        static float NominalRadius(BuildingKind k) { return BaseNominalRadius(k) / VisualMul(k); }
+
+        static float BaseNominalRadius(BuildingKind k)
         {
             switch (k)
             {
@@ -693,7 +809,9 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Altezza approssimativa del modello (m), per ancorare barre ed etichette.</summary>
-        static float ModelHeight(BuildingKind k)
+        static float ModelHeight(BuildingKind k) { return BaseModelHeight(k) * VisualMul(k) * GameRules.BuildingSizeMul(k); }
+
+        static float BaseModelHeight(BuildingKind k)
         {
             switch (k)
             {
@@ -708,7 +826,7 @@ namespace Vexillum.Desktop
         }
 
         /// <summary>Rotazione di un edificio: la facciata guarda verso il nemico (+Z del modello → est per la squadra ovest).</summary>
-        static float BuildingYaw(SimBuilding b) { return b.Team == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f; }
+        static float BuildingYaw(SimBuilding b) { return b.Team % 2 == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f; }
 
         void DrawBuildings(SimMatch match, Controls controls)
         {
@@ -718,7 +836,7 @@ namespace Vexillum.Desktop
                 if (b.Destroyed || !IsBuildingVisible(b)) continue;
                 if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 25f)) continue;
                 float y = GroundY(b.Pos.X, b.Pos.Y);
-                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
                 var tint = Dim(fog);
                 float s = b.Radius / NominalRadius(b.Kind);
                 float progress = b.Complete || b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
@@ -733,7 +851,7 @@ namespace Vexillum.Desktop
                     for (int i = 0; i < 6; i++)
                     {
                         float z0 = b.Pos.Y - r2 + i * fr / 6f, z1 = z0 + fr / 6f - 0.6f;
-                        var c = i % 2 == 0 ? new Color(206, 186, 86, 255) : new Color(172, 150, 64, 255);
+                        var c = i % 2 == 0 ? new Color(150, 134, 72, 255) : new Color(112, 92, 60, 255); // grano e terra arata (disegnati senza luce: toni già spenti)
                         GroundRect(b.Pos.X - r2, z0, b.Pos.X + r2, z1, new Color((int)(c.R * tint.R / 255f), (int)(c.G * tint.R / 255f), (int)(c.B * tint.R / 255f), 255), 3, 0.35f);
                     }
                 }
@@ -747,11 +865,19 @@ namespace Vexillum.Desktop
                         if (len > GameRules.WallSpacing * 1.8f) continue;
                         float mx = (b.Pos.X + o.Pos.X) * 0.5f, mz = (b.Pos.Y + o.Pos.Y) * 0.5f;
                         float phi = MathF.Atan2(-dz, dx);
-                        Models.Draw(Models.Building(BuildingKind.Muro, b.Team), Place(mx, GroundY(mx, mz), mz, phi, len / 5.6f, 1f, 1.1f), tint);
+                        float wy = WallHeightMul(Math.Min(b.Level, o.Level));
+                        Models.Draw(Models.Building(BuildingKind.Muro, b.Team), Place(mx, GroundY(mx, mz), mz, phi, len / 5.6f, wy, 1.1f * (0.9f + 0.1f * wy)), WallTint(tint, Math.Min(b.Level, o.Level)));
                     }
                 }
                 var mesh = Models.Building(b.Kind, b.Team);
-                if (b.Complete || b.BuildTime <= 0f)
+                if (b.Kind == BuildingKind.Muro && b.Complete)
+                {
+                    // Livelli del muro: la pietra è più alta e grigia, le mura merlate hanno uno stendardo ogni tre segmenti
+                    float wy = WallHeightMul(b.Level);
+                    Models.Draw(mesh, Place(b.Pos.X, y, b.Pos.Y, yaw, s, s * wy, s), WallTint(tint, b.Level));
+                    if (b.Level >= 3 && b.Id % 3 == 0) Models.Draw(Models.Banner(b.Team), Place(b.Pos.X, y + ModelHeight(b.Kind) * s * wy, b.Pos.Y, yaw, 0.7f), tint);
+                }
+                else if (b.Complete || b.BuildTime <= 0f)
                 {
                     var place = Place(b.Pos.X, y, b.Pos.Y, yaw, s);
                     Models.Draw(mesh, place, tint);
@@ -765,8 +891,84 @@ namespace Vexillum.Desktop
                     float sc = b.Radius * 0.9f;
                     Models.Draw(Models.Scaffold, Place(b.Pos.X, y, b.Pos.Y, 0f, sc, Math.Max(2f, ModelHeight(b.Kind) * g) * 1.2f, sc), tint);
                 }
-                if (b.Id == controls.SelectedBuilding) GroundRing(b.Pos.X, b.Pos.Y, b.Radius + 1.5f, b.Radius + 3.5f, Ui.Accent);
+                if (b.Id == controls.SelectedBuilding || controls.SameBuildings.Contains(b.Id)) { float vr = b.Radius * VisualMul(b.Kind); GroundRing(b.Pos.X, b.Pos.Y, vr + 1.5f, vr + 3.5f, Ui.Accent); }
             }
+        }
+
+        // ───── Luci dinamiche ─────
+
+        readonly List<(float d2, Vector4 pos, Vector4 col)> _lightCand = new List<(float, Vector4, Vector4)>();
+        readonly Vector4[] _lightPosBuf = new Vector4[Models.MaxLights], _lightColBuf = new Vector4[Models.MaxLights];
+
+        /// <summary>
+        /// Raccoglie le luci del fotogramma (torce, fucine, edifici in fiamme) e le passa allo shader dei modelli:
+        /// illuminano terreno, edifici e soldati vicini con un tremolio caldo. Si tengono le più vicine al centro della vista.
+        /// </summary>
+        void CollectLights(SimMatch match)
+        {
+            _lightCand.Clear();
+            if (Settings.BuildingEffects)
+            {
+                float time = (float)Raylib.GetTime();
+                foreach (var b in match.Buildings)
+                {
+                    if (b.Destroyed || !IsBuildingVisible(b)) continue;
+                    if (!InView(b.Pos.X, b.Pos.Y, b.Radius + 30f)) continue;
+                    float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                    if (fog > 0.5f) continue;
+                    bool done = b.Complete || b.BuildTime <= 0f;
+                    float s = b.Radius / NominalRadius(b.Kind);
+                    var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
+                    if (done)
+                    {
+                        var anchors = Models.Anchors(b.Kind);
+                        for (int i = 0; i < anchors.Length; i++)
+                        {
+                            var a = anchors[i];
+                            if (a.Kind != FxKind.Torch && a.Kind != FxKind.Forge) continue;
+                            var wp = Vector3.Transform(a.Pos, place);
+                            float t = time * 1.3f + b.Id * 0.37f + i * 1.7f;
+                            float flick = 0.82f + 0.1f * MathF.Sin(t * 13f) + 0.08f * MathF.Sin(t * 29f + 1.3f);
+                            if (a.Kind == FxKind.Torch)
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.4f, 0), Math.Clamp(a.Size * s * 5f, 4f, 12f), new Vector3(1.0f, 0.56f, 0.22f) * (0.85f * flick));
+                            else
+                            {
+                                float pulse = 0.75f + 0.25f * MathF.Sin(time * 3.1f + b.Id) * MathF.Sin(time * 1.7f + i);
+                                AddLight(wp + new Vector3(0, a.Size * s * 0.5f, 0), Math.Clamp(a.Size * s * 7f, 6f, 16f), new Vector3(1.2f, 0.52f, 0.16f) * (pulse * flick));
+                            }
+                        }
+                    }
+                    float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
+                    if (hpMul < 0.5f)
+                    {
+                        // incendio: una luce forte e tremolante sopra l'edificio
+                        float k = Math.Clamp((0.5f - hpMul) * 2f, 0f, 1f);
+                        float t = time * 1.6f + b.Id;
+                        float flick = 0.8f + 0.12f * MathF.Sin(t * 11f) + 0.08f * MathF.Sin(t * 23f + 0.7f);
+                        var top = Vector3.Transform(new Vector3(0, Models.BuildingTop(b.Kind) * 0.55f, 0), place);
+                        AddLight(top, b.Radius * (1.4f + 0.8f * k), new Vector3(1.3f, 0.5f, 0.15f) * ((0.6f + 0.6f * k) * flick));
+                    }
+                }
+                _lightCand.Sort((x, y) => x.d2.CompareTo(y.d2));
+            }
+            int n = Math.Min(_lightCand.Count, Models.MaxLights);
+            for (int i = 0; i < n; i++) { _lightPosBuf[i] = _lightCand[i].pos; _lightColBuf[i] = _lightCand[i].col; }
+            Models.SetLights(_lightPosBuf, _lightColBuf, n);
+        }
+
+        void AddLight(Vector3 p, float radius, Vector3 col)
+        {
+            float dx = p.X - Center.X, dz = p.Z - Center.Y;
+            _lightCand.Add((dx * dx + dz * dz, new Vector4(p, radius), new Vector4(col, 1f)));
+        }
+
+        static float WallHeightMul(int level) { return level >= 3 ? 1.45f : level == 2 ? 1.22f : 1f; }
+
+        /// <summary>Tinta del muro per livello: la palizzata è bruna (legno), pietra e mura merlate hanno il colore del modello.</summary>
+        static Color WallTint(Color tint, int level)
+        {
+            if (level >= 2) return tint; // pietra: il colore del modello
+            return new Color((int)(tint.R * 0.95f), (int)(tint.G * 0.80f), (int)(tint.B * 0.62f), 255); // palizzata: legno
         }
 
         /// <summary>Fiamme, bagliori e fumo degli edifici: dopo tutto l'opaco, senza scrivere la profondità (le parti trasparenti non si tagliano a vicenda).</summary>
@@ -783,7 +985,7 @@ namespace Vexillum.Desktop
                 bool done = b.Complete || b.BuildTime <= 0f;
                 float hpMul = b.MaxHp > 0f ? Math.Clamp(b.Hp / b.MaxHp, 0f, 1f) : 1f;
                 if (!done && hpMul >= 0.5f) continue;
-                float fog = b.Team == Session.PlayerTeam ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
+                float fog = Session.Friendly(match, b.Team) ? 0f : FogAmount(b.Pos.X, b.Pos.Y);
                 float s = b.Radius / NominalRadius(b.Kind);
                 var place = Place(b.Pos.X, GroundY(b.Pos.X, b.Pos.Y), b.Pos.Y, BuildingYaw(b), s);
                 // nella nebbia di guerra si vede l'edificio ricordato, non quello che succede adesso: niente fumo né fiamme
@@ -822,13 +1024,23 @@ namespace Vexillum.Desktop
 
         static float ModelScale(UnitClass c, UnitClass archetype)
         {
-            if (GameRules.IsSiegeClass(c)) return 1.15f;
-            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || archetype == UnitClass.CavalleriaPesante) return 1.3f;
-            return 1.7f;
+            if (GameRules.IsSiegeClass(c)) return 1.35f;
+            if (c == UnitClass.CavalleriaPesante || c == UnitClass.CavalleriaLeggera || c == UnitClass.ArcieriACavallo || c == UnitClass.Esploratore || archetype == UnitClass.CavalleriaPesante) return 1.6f;
+            return 2.1f;
         }
+
+        // Stato visivo per soldato (posizione e direzione levigate, "in marcia" con isteresi): toglie scatti e rotazioni nervose in mischia
+        struct SoldierLook { public float X, Z, Yaw, Move; public int Frame; }
+        readonly Dictionary<uint, SoldierLook> _look = new Dictionary<uint, SoldierLook>();
+        int _lookFrame;
+
+        static float WrapAngle(float a) { while (a > MathF.PI) a -= MathF.PI * 2f; while (a < -MathF.PI) a += MathF.PI * 2f; return a; }
 
         void DrawSoldiers(SimMatch match, float alpha, Controls controls)
         {
+            _lookFrame++;
+            float fdt = Math.Clamp(Raylib.GetFrameTime(), 0f, 0.1f);
+            float kPos = 1f - MathF.Exp(-fdt * 14f), kMove = 1f - MathF.Exp(-fdt * 5f);
             int n = Math.Min(_curN, match.SoldierCount);
             int prevCursor = 0;
             float time = (float)Raylib.GetTime();
@@ -855,17 +1067,286 @@ namespace Vexillum.Desktop
                     if (Settings.UnitDetail == 1 && ppmD < 0.9f && (id & 1) == 1) continue;
                     if (Settings.UnitDetail == 0 && ppmD < 1.6f && id % 3 != 0) continue;
                 }
-                float yaw;
                 float sp2 = mvx * mvx + mvz * mvz;
-                bool moving = sp2 > 0.0025f;
-                if (moving) yaw = MathF.Atan2(mvx, mvz);
-                else yaw = MathF.Atan2(r.Facing.X, r.Facing.Y);
+                bool has = _look.TryGetValue(id, out var lk);
+                if (!has || MathF.Abs(lk.X - x) + MathF.Abs(lk.Z - z) > 6f) lk = new SoldierLook { X = x, Z = z, Yaw = MathF.Atan2(r.Facing.X, r.Facing.Y), Move = sp2 > 0.0025f ? 1f : 0f };
+                // Posizione levigata: le piccole spinte fra vicini non si vedono più come scatti
+                lk.X += (x - lk.X) * kPos; lk.Z += (z - lk.Z) * kPos;
+                x = lk.X; z = lk.Z;
+                // In marcia solo se si muove davvero per un po' (isteresi): niente gambe che partono e si fermano in mischia
+                lk.Move += ((sp2 > 0.004f ? 1f : 0f) - lk.Move) * kMove;
+                bool moving = lk.Move > 0.5f;
+                // Direzione: verso il nemico vicino in combattimento, altrimenti verso dove si cammina o il fronte del reggimento;
+                // gira a velocità limitata invece di saltare da un vicino all'altro
+                float want;
+                var foe = r.Enemy != null && r.Enemy.Alive > 0 ? r.Enemy : null;
+                var eb = r.EnemyBuilding != null && !r.EnemyBuilding.Destroyed ? r.EnemyBuilding : null;
+                if (foe != null && Vec2.DistanceSq(foe.Centroid, new Vec2(x, z)) < 18f * 18f) want = MathF.Atan2(foe.Centroid.X - x, foe.Centroid.Y - z);
+                else if (eb != null && Vec2.Distance(eb.Pos, new Vec2(x, z)) < eb.Radius + 6f) want = MathF.Atan2(eb.Pos.X - x, eb.Pos.Y - z);
+                else if (moving && sp2 > 1e-6f) want = MathF.Atan2(mvx, mvz);
+                else want = MathF.Atan2(r.Facing.X, r.Facing.Y);
+                float turn = WrapAngle(want - lk.Yaw);
+                float maxTurn = 4.5f * fdt;
+                lk.Yaw = WrapAngle(lk.Yaw + Math.Clamp(turn, -maxTurn, maxTurn));
+                lk.Frame = _lookFrame;
+                _look[id] = lk;
+                float yaw = lk.Yaw;
                 float y = map.HeightAt(x, z);
-                if (moving) y += MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * (r.Archetype == UnitClass.CavalleriaPesante ? 0.4f : 0.3f);
+                int kind = BodyKind(r);
+                // sobbalzo: passo dei fanti, galoppo dei cavalli; le macchine rotolano sulle ruote
+                if (moving) y += kind == 1 ? MathF.Abs(MathF.Sin((time * 7f + id * 0.7f) * 0.5f)) * 0.3f : kind == 0 ? MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * 0.12f : 0f;
                 float s = ModelScale(r.Class, r.Archetype);
+                float lunge;
+                Models.HumanPose pose;
+                if (kind == 1) MountedPose(r, id, moving, time, out pose, out lunge);
+                else if (kind == 2) SiegePose(r, id, moving, time, out pose, out lunge);
+                else HumanPose(r, id, moving, time, out pose, out lunge);
+                Models.SetPose(pose);
+                if (lunge != 0f) { x += MathF.Sin(yaw) * lunge; z += MathF.Cos(yaw) * lunge; }
                 Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
             }
+            Models.SetAnim(0f, 0f);
+            Models.SetPose(default);
+            // Pulizia dei soldati non più disegnati (morti o fuori vista da un po')
+            if ((_lookFrame & 255) == 0)
+            {
+                var gone = new List<uint>();
+                foreach (var kv in _look) if (_lookFrame - kv.Value.Frame > 120) gone.Add(kv.Key);
+                foreach (var g in gone) _look.Remove(g);
+            }
         }
+
+        /// <summary>Tipo di figura: 0 fante (tools/icons/humans.py), 1 cavaliere a cavallo, 2 macchina d'assedio con i serventi.</summary>
+        static int BodyKind(SimRegiment r)
+        {
+            switch (r.Class)
+            {
+                case UnitClass.CavalleriaPesante: case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: case UnitClass.Esploratore: return 1;
+                case UnitClass.Ariete: case UnitClass.Mangano: case UnitClass.Balista: return 2;
+                case UnitClass.Speciale: return r.Archetype == UnitClass.CavalleriaPesante ? 1 : 0;
+                default: return 0;
+            }
+        }
+
+        /// <summary>
+        /// Posa di cavallo e cavaliere. In marcia il cavallo galoppa: le zampe avanzano a turno piegando il ginocchio (le posteriori
+        /// il garretto) e il collo segue il passo. Il cavaliere tiene le redini con la sinistra e la lancia alta con la destra;
+        /// in battaglia abbassa la lancia in resta e affonda con il busto, mentre il cavallo scalpita; l'arciere a cavallo tende l'arco.
+        /// </summary>
+        static void MountedPose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        {
+            p = default;
+            lunge = 0f;
+            float ph = id * 0.7f;
+            bool archer = r.Class == UnitClass.ArcieriACavallo;
+            bool fight = r.Mode == RegimentMode.Combattimento;
+            p.ShL = -0.15f; p.ElL = -0.35f;            // redini
+            p.ShR = -0.1f; p.ElR = -1.2f;              // lancia alta
+            if (archer) { p.ShR = -0.1f; p.ElR = -0.4f; }
+            if (moving)
+            {
+                float w = time * 7f + ph;
+                p.HorseUp = new Vector4(-0.6f * MathF.Sin(w), -0.6f * MathF.Sin(w - 0.6f), 0.5f * MathF.Sin(w - 2.4f), 0.5f * MathF.Sin(w - 3.0f));
+                p.HorseLow = new Vector4(1.0f * Math.Max(0f, MathF.Cos(w)), 1.0f * Math.Max(0f, MathF.Cos(w - 0.6f)),
+                    -0.7f * Math.Max(0f, MathF.Cos(w - 2.4f)), -0.7f * Math.Max(0f, MathF.Cos(w - 3.0f)));
+                p.Neck = 0.12f * MathF.Sin(w + 1f);
+                p.Lean = 0.1f + 0.05f * MathF.Sin(w);
+            }
+            else
+            {
+                float b = MathF.Sin(time * 0.8f + id * 1.3f);
+                p.Neck = 0.06f + 0.06f * b;
+                p.Lean = 0.02f * b;
+            }
+            if (!fight) return;
+            if (archer)
+            {
+                float q = Frac(time * 0.55f + id * 0.37f);
+                p.ShL = -1.5f; p.ElL = 0f;
+                if (q < 0.15f) { float k = Smooth(q / 0.15f); p.ShR = Lerp(-0.6f, -1.45f, k); p.ElR = Lerp(-0.8f, -0.3f, k); }
+                else if (q < 0.7f) { float k = Smooth((q - 0.15f) / 0.55f); p.ShR = Lerp(-1.45f, -1.15f, k); p.ElR = Lerp(-0.3f, -1.95f, k); }
+                else if (q < 0.78f) { p.ShR = -1.15f; p.ElR = -1.95f; }
+                else { float k = Smooth((q - 0.78f) / 0.22f); p.ShR = Lerp(-0.7f, -0.6f, k); p.ElR = Lerp(-1.2f, -0.8f, k); }
+                p.Lean -= 0.08f;
+                return;
+            }
+            // lancia in resta: carica all'indietro, affondo con il busto, ritorno
+            float t = Frac(time * 0.9f + id * 0.37f);
+            float a;
+            if (t < 0.5f) a = -Smooth(t / 0.5f);
+            else if (t < 0.62f) a = -1f + 2f * Smooth((t - 0.5f) / 0.12f);
+            else a = 1f - Smooth((t - 0.62f) / 0.38f);
+            // la lancia resta quasi orizzontale (spalla + gomito costante) mentre la mano va avanti nell'affondo
+            p.ShR = 0.25f - 0.35f * a; p.ElR = -0.15f - p.ShR;
+            p.Lean = 0.15f + 0.2f * a;
+            p.ShL = -0.3f; p.ElL = -0.4f;
+            if (!moving)
+            {
+                // il cavallo scalpita con un anteriore e alza la testa nel colpo
+                float k = MathF.Sin(time * 5f + ph);
+                p.HorseUp = new Vector4(-0.5f * Math.Max(0f, k), 0f, 0.05f, 0.05f);
+                p.HorseLow = new Vector4(0.9f * Math.Max(0f, k), 0f, 0f, 0f);
+                p.Neck = -0.15f * Math.Max(0f, a) + 0.05f;
+            }
+            lunge = (a > 0f ? a * 1.6f : a * 0.4f) * 1.4f;
+        }
+
+        /// <summary>
+        /// Posa di una macchina d'assedio: le ruote girano in marcia e i serventi spingono. In battaglia l'ariete tira indietro la trave
+        /// e la scaglia in avanti, il mangano abbassa il braccio caricando il contrappeso (i serventi tirano le funi) e lo libera di scatto,
+        /// la balista punta in alto e rincula al tiro.
+        /// </summary>
+        static void SiegePose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        {
+            p = default;
+            lunge = 0f;
+            float ph = id * 0.7f;
+            bool fight = r.Mode == RegimentMode.Combattimento;
+            // serventi: in marcia spingono, fermi stanno pronti
+            if (moving)
+            {
+                float w = time * 9f + ph, sw = MathF.Sin(w), cw = MathF.Cos(w);
+                p.HipL = -0.5f * sw; p.HipR = 0.5f * sw;
+                p.KneeL = 0.1f + 0.8f * MathF.Pow(Math.Max(0f, cw), 1.5f);
+                p.KneeR = 0.1f + 0.8f * MathF.Pow(Math.Max(0f, -cw), 1.5f);
+                p.ShL = p.ShR = -1.3f; p.ElL = p.ElR = -0.3f; p.Lean = 0.35f;
+                p.Wheel = time * 4f;
+            }
+            else
+            {
+                float b = MathF.Sin(time * 1.3f + id * 1.7f);
+                p.ShL = -0.2f + 0.03f * b; p.ShR = -0.2f - 0.03f * b; p.ElL = p.ElR = -0.3f; p.Lean = 0.02f * b;
+            }
+            if (!fight) return;
+            switch (r.Class)
+            {
+                case UnitClass.Ariete:
+                {
+                    float q = Frac(time * 0.6f + id * 0.37f);
+                    float a = q < 0.6f ? Smooth(q / 0.6f) : q < 0.7f ? 1f - 1.7f * Smooth((q - 0.6f) / 0.1f) : -0.7f + 0.7f * Smooth((q - 0.7f) / 0.3f);
+                    p.Arm = 0.09f * a;                 // positivo = trave indietro
+                    p.ShL = p.ShR = -1.2f - 0.3f * Math.Max(0f, -a); p.ElL = p.ElR = -0.4f; p.Lean = 0.3f - 0.15f * a;
+                    if (!moving) { p.HipL = -0.4f; p.HipR = 0.35f; p.KneeL = 0.35f; p.KneeR = 0.3f; }
+                    break;
+                }
+                case UnitClass.Mangano:
+                {
+                    float q = Frac(time * 0.22f + id * 0.37f);
+                    float load = q < 0.75f ? Smooth(q / 0.75f) : q < 0.8f ? 1f - 1.1f * Smooth((q - 0.75f) / 0.05f) : -0.1f + 0.1f * Smooth((q - 0.8f) / 0.2f);
+                    p.Arm = -2.5f * load;
+                    float haul = q < 0.75f ? MathF.Sin(q * 40f) : 0f; // tirano le funi a strappi
+                    p.ShL = p.ShR = -1.8f + 0.5f * haul; p.ElL = p.ElR = -0.3f; p.Lean = 0.1f - 0.15f * haul;
+                    if (!moving) { p.HipL = -0.3f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.3f; }
+                    break;
+                }
+                case UnitClass.Balista:
+                {
+                    float q = Frac(time * 0.4f + id * 0.37f);
+                    float kick = q > 0.85f ? MathF.Sin((q - 0.85f) / 0.15f * MathF.PI) : 0f;
+                    p.Arm = -0.1f + 0.18f * kick;      // negativo = punta in alto
+                    p.ShL = p.ShR = -1.1f - 0.2f * kick; p.ElL = p.ElR = -0.5f; p.Lean = 0.2f - 0.1f * kick;
+                    if (!moving) { p.HipL = -0.3f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.3f; }
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Posa di un fante articolato. Camminata: passi alterni con il ginocchio che si piega mentre la gamba avanza, braccia
+        /// che oscillano in controfase, busto appena in avanti. Mischia con la spada: scudo alzato davanti, spada caricata sopra
+        /// la testa e calata in un fendente con il busto e un passo avanti. Picca: affondi. Arco: alza l'arco, incocca, tende fino
+        /// al viso, rilascia. Balestra: mira a braccio teso, rinculo. Ogni soldato è sfasato dagli altri.
+        /// </summary>
+        static void HumanPose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        {
+            p = default;
+            lunge = 0f;
+            float ph = id * 0.7f;
+            bool shield = r.Class == UnitClass.FanteriaPesante || r.Class == UnitClass.FanteriaLeggera;
+            bool fight = r.Mode == RegimentMode.Combattimento;
+            if (moving)
+            {
+                float w = time * 9f + ph, sw = MathF.Sin(w), cw = MathF.Cos(w);
+                p.HipL = -0.55f * sw; p.HipR = 0.55f * sw;
+                p.KneeL = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, cw), 1.5f);
+                p.KneeR = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, -cw), 1.5f);
+                p.ShL = 0.4f * sw; p.ShR = -0.4f * sw;
+                p.ElL = -0.3f - 0.15f * Math.Max(0f, -sw); p.ElR = -0.3f - 0.15f * Math.Max(0f, sw);
+                p.Lean = 0.1f;
+                // in marcia lo scudo resta davanti al corpo e la picca dritta
+                if (shield) { p.ShL = -0.3f + 0.08f * sw; p.ElL = -0.7f; }
+                if (r.Class == UnitClass.Picchieri) { p.ShR = -0.05f * sw; p.ElR = -0.58f; }
+                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+            }
+            else
+            {
+                // a riposo: respiro, peso un po' spostato
+                float b = MathF.Sin(time * 1.3f + id * 1.7f);
+                p.Lean = 0.02f * b; p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f;
+                p.ShL = 0.03f * b; p.ShR = -0.03f * b; p.ElL = -0.2f; p.ElR = -0.2f;
+                // scudo verticale davanti al fianco (spalla + gomito = -1, vedi SHIELD_TILT in humans.py); picca in verticale
+                if (shield) { p.ShL = -0.3f; p.ElL = -0.7f; }
+                if (r.Class == UnitClass.Picchieri) { p.ShR = 0f; p.ElR = -0.58f; }
+                // balestra imbracciata bassa davanti al corpo, non trascinata per terra
+                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+            }
+            if (!fight) return;
+            if (!moving) { p.HipL = -0.35f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.35f; p.Lean = 0.12f; }
+            switch (r.Class)
+            {
+                case UnitClass.Arcieri:
+                {
+                    float q = Frac(time * 0.55f + id * 0.37f);
+                    p.ShL = -1.5f; p.ElL = 0f;
+                    if (q < 0.15f) { float k = Smooth(q / 0.15f); p.ShR = Lerp(-0.6f, -1.45f, k); p.ElR = Lerp(-0.8f, -0.3f, k); } // incocca
+                    else if (q < 0.7f) { float k = Smooth((q - 0.15f) / 0.55f); p.ShR = Lerp(-1.45f, -1.15f, k); p.ElR = Lerp(-0.3f, -1.95f, k); } // tende
+                    else if (q < 0.78f) { p.ShR = -1.15f; p.ElR = -1.95f; } // mira
+                    else { float k = Smooth((q - 0.78f) / 0.22f); p.ShR = Lerp(-0.7f, -0.6f, k); p.ElR = Lerp(-1.2f, -0.8f, k); p.Lean -= 0.05f * (1f - k); } // rilascio
+                    p.Lean -= 0.1f;
+                    break;
+                }
+                case UnitClass.Balestrieri:
+                {
+                    float q = Frac(time * 0.4f + id * 0.37f);
+                    float kick = q > 0.85f ? MathF.Sin((q - 0.85f) / 0.15f * MathF.PI) : 0f;
+                    p.ShR = -1.5f - 0.35f * kick; p.ElR = 0f;
+                    p.ShL = -1.35f - 0.3f * kick; p.ElL = -0.35f;
+                    p.Lean = 0.05f - 0.12f * kick;
+                    break;
+                }
+                case UnitClass.Picchieri:
+                {
+                    float q = Frac(time * 1.0f + id * 0.37f);
+                    float a = q < 0.5f ? -Smooth(q / 0.5f) : q < 0.62f ? -1f + 2f * Smooth((q - 0.5f) / 0.12f) : 1f - Smooth((q - 0.62f) / 0.38f);
+                    // picca abbassata in orizzontale sotto il braccio, la sinistra davanti la guida; l'affondo è il passo del corpo
+                    p.ShR = 0.9f - 0.15f * a; p.ElR = 0f;
+                    p.ShL = -0.6f - 0.2f * a; p.ElL = -0.6f;
+                    p.Lean = 0.15f + 0.15f * a;
+                    lunge = a > 0f ? a * 1.0f : a * 0.3f;
+                    break;
+                }
+                default:
+                {
+                    // spada: carica sopra la testa, fendente in avanti con busto e passo, ritorno in guardia
+                    float q = Frac(time * 1.1f + id * 0.37f);
+                    float sh, el, lean, a;
+                    if (q < 0.45f) { float k = Smooth(q / 0.45f); sh = Lerp(-0.7f, -2.6f, k); el = Lerp(-0.4f, -0.6f, k); lean = Lerp(0.12f, -0.05f, k); a = -k; }
+                    else if (q < 0.58f) { float k = Smooth((q - 0.45f) / 0.13f); sh = Lerp(-2.6f, -0.5f, k); el = Lerp(-0.6f, -0.1f, k); lean = Lerp(-0.05f, 0.4f, k); a = -1f + 2f * k; }
+                    else { float k = Smooth((q - 0.58f) / 0.42f); sh = Lerp(-0.5f, -0.7f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.4f, 0.12f, k); a = 1f - k; }
+                    p.ShR = sh; p.ElR = el; p.Lean = lean;
+                    if (shield) { p.ShL = -0.45f; p.ElL = -0.6f; }
+                    else { p.ShL = -0.1f; p.ElL = -0.2f; }
+                    if (!moving) { p.HipL = -0.35f - 0.25f * Math.Max(0f, a); p.KneeL = 0.3f + 0.2f * Math.Max(0f, a); }
+                    lunge = a > 0f ? a * 1.2f : a * 0.3f;
+                    break;
+                }
+            }
+        }
+
+        static float Lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+        static float Frac(float v) { return v - MathF.Floor(v); }
+        static float Smooth(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * (3f - 2f * t); }
 
         // ───── Proiettili ─────
 
@@ -895,8 +1376,9 @@ namespace Vexillum.Desktop
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
                 bool selected = controls.Selected.Contains(r.Id);
                 if (!selected) continue;
-                float rad = RegimentRadius(r);
-                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + 1.4f, Ui.Accent, 64);
+                bool single = r.Alive <= 1;
+                float rad = single ? 2.2f : RegimentRadius(r);
+                GroundRing(r.Centroid.X, r.Centroid.Y, rad, rad + (single ? 0.6f : 1.4f), Ui.Accent, single ? 24 : 64);
                 if (r.Team == Session.PlayerTeam && r.Order.Active)
                 {
                     var d = r.Order.Destination;
@@ -912,9 +1394,21 @@ namespace Vexillum.Desktop
                 float rr = 2f + 6f * k;
                 GroundRing(controls.OrderMark.X, controls.OrderMark.Y, rr, rr + 1.2f, col, 28, 0.9f);
             }
-            var td = match.Teams[Session.PlayerTeam];
-            if (td.HasRally && Session.Human(match))
-                Models.Draw(Models.Banner(Session.PlayerTeam), Place(td.Rally.X, GroundY(td.Rally.X, td.Rally.Y), td.Rally.Y, 0f, 1.2f), Color.White);
+            // Raduno: si vede solo quello degli edifici selezionati, con una linea tratteggiata dall'edificio alla bandiera
+            if (Session.Human(match))
+                foreach (var rb in controls.SelectedSameKind(match))
+                {
+                    if (!rb.HasRally || rb.Team != Session.PlayerTeam) continue;
+                    var rp = rb.Rally;
+                    Models.Draw(Models.Banner(Session.PlayerTeam), Place(rp.X, GroundY(rp.X, rp.Y), rp.Y, 0f, 1.2f), Color.White);
+                    float len = Vec2.Distance(rb.Pos, rp);
+                    int seg = Math.Max(1, (int)(len / 3f));
+                    for (int s = 0; s < seg; s += 2)
+                    {
+                        var a = rb.Pos + (rp - rb.Pos) * (s / (float)seg); var e = rb.Pos + (rp - rb.Pos) * Math.Min(1f, (s + 1) / (float)seg);
+                        Raylib.DrawLine3D(new Vector3(a.X, GroundY(a.X, a.Y) + 0.3f, a.Y), new Vector3(e.X, GroundY(e.X, e.Y) + 0.3f, e.Y), new Color(120, 255, 140, 200));
+                    }
+                }
         }
 
         public static string ClassTag(UnitClass c)
@@ -933,6 +1427,7 @@ namespace Vexillum.Desktop
                 case UnitClass.Ariete: return "AT";
                 case UnitClass.Mangano: return "MG";
                 case UnitClass.Balista: return "BL";
+                case UnitClass.Esploratore: return "ES";
                 default: return "??";
             }
         }
@@ -942,9 +1437,11 @@ namespace Vexillum.Desktop
             foreach (var r in match.Regiments)
             {
                 if (r.Alive <= 0 || !IsRegimentVisible(r)) continue;
+                // Soldati singoli: niente etichetta (decine di cartellini coprirebbero la vista); l'anello di selezione basta
+                if (r.Alive <= 1 && r.MaxSoldiers <= 1) continue;
                 var c = ToScreenUp(r.Centroid.X, r.Centroid.Y, 7f);
                 if (c.X < -80 || c.Y < -80 || c.X > Raylib.GetScreenWidth() + 80 || c.Y > Raylib.GetScreenHeight() + 80) continue;
-                var team = Session.TeamColors[Math.Clamp(r.Team, 0, 1)];
+                var team = Session.ColorOf(r.Team);
                 bool selected = controls.Selected.Contains(r.Id);
                 string tag = ClassTag(r.Class);
                 string num = r.Alive.ToString();
@@ -983,8 +1480,10 @@ namespace Vexillum.Desktop
                     float x = -66f + c * 12f, z = t * 16f;
                     var cls = (UnitClass)c;
                     var arch = cls == UnitClass.Speciale ? UnitClass.CavalleriaPesante : cls;
+                    Models.SetPose(GalleryPose(cls, arch));
                     Models.Draw(Models.Unit(cls, arch, t), Place(x, GroundY(x, z), z, 0.4f, ModelScale(cls, arch)), Color.White);
                 }
+            Models.SetPose(default);
             int k = 0;
             foreach (BuildingKind bk in Enum.GetValues(typeof(BuildingKind)))
             {
@@ -992,6 +1491,24 @@ namespace Vexillum.Desktop
                 Models.Draw(Models.Building(bk, 0), Place(x, GroundY(x, z), z, 0.5f, 1f), Color.White);
                 k++;
             }
+        }
+
+        /// <summary>Posa a riposo per la galleria dei modelli (la stessa di un reparto fermo fuori combattimento).</summary>
+        static Models.HumanPose GalleryPose(UnitClass cls, UnitClass arch)
+        {
+            var p = new Models.HumanPose();
+            bool mounted = cls == UnitClass.CavalleriaPesante || cls == UnitClass.CavalleriaLeggera || cls == UnitClass.ArcieriACavallo || cls == UnitClass.Esploratore
+                || (cls == UnitClass.Speciale && arch == UnitClass.CavalleriaPesante);
+            if (mounted)
+            {
+                p.ShL = -0.15f; p.ElL = -0.35f; p.ShR = -0.1f; p.ElR = cls == UnitClass.ArcieriACavallo ? -0.4f : -1.2f; p.Neck = 0.06f;
+                return p;
+            }
+            p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f; p.ElL = -0.2f; p.ElR = -0.2f;
+            if (cls == UnitClass.FanteriaPesante || cls == UnitClass.FanteriaLeggera) { p.ShL = -0.3f; p.ElL = -0.7f; }
+            if (cls == UnitClass.Picchieri) { p.ShR = 0f; p.ElR = -0.58f; }
+            if (cls == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+            return p;
         }
 
         // ───── Anteprima di costruzione ─────
@@ -1006,14 +1523,40 @@ namespace Vexillum.Desktop
             GroundRing(GhostPos.X, GhostPos.Y, r - 1.0f, r, col, 48);
             GroundRect(GhostPos.X - r, GhostPos.Y - r, GhostPos.X + r, GhostPos.Y + r, new Color((int)col.R, (int)col.G, (int)col.B, 60), 3, 0.5f);
             var tint = GhostValid ? new Color(190, 255, 190, 170) : new Color(255, 170, 160, 170);
-            float yaw = Session.PlayerTeam == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
+            float yaw = Session.PlayerTeam % 2 == 0 ? MathF.PI * 0.5f : -MathF.PI * 0.5f;
             Models.Draw(Models.Building(kind, Session.PlayerTeam), Place(GhostPos.X, y, GhostPos.Y, yaw, r / NominalRadius(kind)), tint);
+            // Granaio: gli 8 posti delle fattorie che avrà attorno (giallo = utilizzabile, rosso = terreno o edificio che lo impedisce)
             if (kind == BuildingKind.Granaio)
-                GroundRing(GhostPos.X, GhostPos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 170), 96);
+                foreach (var s in SimMatch.FarmSlotsOf(kind, GhostPos)) FarmSlotMark(match, s, FarmSlotUsable(match, s) ? new Color(255, 225, 120, 200) : new Color(255, 110, 90, 150));
+            // Fattoria: tutti i posti liberi attorno ai propri granai e al Municipio
             if (kind == BuildingKind.Fattoria)
                 foreach (var b in match.Buildings)
                     if (b.Team == Session.PlayerTeam && !b.Destroyed && (b.Kind == BuildingKind.Granaio || b.Kind == BuildingKind.Municipio))
-                        GroundRing(b.Pos.X, b.Pos.Y, GameRules.GranaryReach - 0.8f, GameRules.GranaryReach, new Color(255, 230, 130, 80), 96);
+                        foreach (var s in SimMatch.FarmSlotsOf(b.Kind, b.Pos))
+                            if (FarmSlotUsable(match, s) && Vec2.DistanceSq(s, GhostPos) > 1f) FarmSlotMark(match, s, new Color(255, 225, 120, 150));
+        }
+
+        /// <summary>Posto fattoria su terreno libero e piano, senza edifici sopra.</summary>
+        static bool FarmSlotUsable(SimMatch match, Vec2 s)
+        {
+            float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria);
+            if (match.Map.IsBlockedAt(s.X, s.Y)) return false;
+            for (int k = 0; k < 4; k++) if (match.Map.IsBlockedAt(s.X + ((k & 1) == 0 ? -fr : fr), s.Y + ((k & 2) == 0 ? -fr : fr))) return false;
+            match.Map.GradientAt(s.X, s.Y, out float gx, out float gz);
+            if (gx * gx + gz * gz > 0.30f * 0.30f) return false;
+            return !match.FarmSlotTaken(s);
+        }
+
+        /// <summary>Contorno di un posto fattoria a terra, con un velo leggero dentro.</summary>
+        void FarmSlotMark(SimMatch match, Vec2 s, Color col)
+        {
+            float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria) * 0.92f;
+            GroundRect(s.X - fr, s.Y - fr, s.X + fr, s.Y + fr, new Color((int)col.R, (int)col.G, (int)col.B, 45), 3, 0.4f);
+            float t = 0.7f;
+            GroundRect(s.X - fr, s.Y - fr, s.X + fr, s.Y - fr + t, col, 3, 0.45f);
+            GroundRect(s.X - fr, s.Y + fr - t, s.X + fr, s.Y + fr, col, 3, 0.45f);
+            GroundRect(s.X - fr, s.Y - fr, s.X - fr + t, s.Y + fr, col, 3, 0.45f);
+            GroundRect(s.X + fr - t, s.Y - fr, s.X + fr, s.Y + fr, col, 3, 0.45f);
         }
     }
 }

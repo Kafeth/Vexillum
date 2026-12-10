@@ -20,6 +20,11 @@ namespace Vexillum.Desktop
         string _message = "";
         int _map, _civ;
         bool _battle;
+        /// <summary>Partita a squadre: giocatori per lato (1–4), l'amico nel tuo lato, livello dell'IA che riempie gli altri posti.</summary>
+        int _perSide = 1, _level = 1;
+        bool _ally = true;
+        static readonly string[] Formats = { "1 contro 1", "2 contro 2", "3 contro 3", "4 contro 4" };
+        static readonly AiLevel[] Levels = { AiLevel.Facile, AiLevel.Media, AiLevel.Difficile };
         int _seed = Environment.TickCount & 0x7FFFFFFF;
         readonly TerrainMap[] _maps = MapLibrary.All;
         readonly CivDefinition[] _civs = Civilizations.All;
@@ -81,12 +86,25 @@ namespace Vexillum.Desktop
             Menu.Selector(new Rectangle(cx, y, cw, 50), "Mappa", _maps[_map].Name, ref _map, _maps.Length); y += 62;
             Menu.Selector(new Rectangle(cx, y, cw, 50), "La tua civiltà", _civs[_civ].Name, ref _civ, _civs.Length); y += 62;
             int mode = _battle ? 1 : 0;
-            if (Menu.Selector(new Rectangle(cx, y, cw, 50), "Modalità (la sceglie chi crea la partita)", _battle ? "Battaglia campale" : "Partita completa", ref mode, 2)) _battle = mode == 1; y += 76;
-            Ui.Label("Chi crea la partita gioca con i blu; chi entra gioca con i rossi.", cx, y - 14, 13, Ui.Dim);
+            float half = (cw - 20) * 0.5f;
+            if (Menu.Selector(new Rectangle(cx, y, half, 50), "Modalità (la sceglie l'host)", _battle ? "Battaglia campale" : "Partita completa", ref mode, 2)) _battle = mode == 1;
+            int fmt = _perSide - 1;
+            if (Menu.Selector(new Rectangle(cx + half + 20, y, half, 50), "Formato (lo sceglie l'host)", Formats[fmt], ref fmt, Formats.Length)) _perSide = fmt + 1;
+            y += 62;
+            if (_perSide > 1)
+            {
+                int al = _ally ? 0 : 1;
+                if (Menu.Selector(new Rectangle(cx, y, half, 50), "Il tuo amico gioca", _ally ? "con te (alleato)" : "contro di te", ref al, 2)) _ally = al == 0;
+                Menu.Selector(new Rectangle(cx + half + 20, y, half, 50), "IA negli altri posti", Levels[_level].ToString(), ref _level, Levels.Length);
+                y += 62;
+            }
+            y += 14;
+            Ui.Label(_perSide == 1 ? "Chi crea la partita gioca con i blu; chi entra gioca con i rossi."
+                : "Host: blu, lato ovest. L'amico: " + (_ally ? "verde acqua, nel tuo lato." : "rosso, lato est.") + " Gli altri posti sono dell'IA.", cx, y - 14, 13, Ui.Dim);
             y += 14;
             if (Ui.Button(new Rectangle(cx, y, cw, 50), "Crea una partita (fai da host)", true, null, 18, new Color(70, 110, 70, 255)))
             {
-                _host = new HostLobby(_maps[_map].Id, _civs[_civ].Id, _battle, _seed);
+                _host = new HostLobby(_maps[_map].Id, _civs[_civ].Id, _battle, _seed, _perSide, _ally, Levels[_level]);
                 if (_host.Open()) { _mode = Mode.Host; _message = ""; }
                 else { _message = _host.Error; _host.Dispose(); _host = null; }
             }

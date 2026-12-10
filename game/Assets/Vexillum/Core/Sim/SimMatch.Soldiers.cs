@@ -10,16 +10,18 @@ namespace Vexillum.Core.Sim
         int _n;
         float[] _px = new float[4096], _py = new float[4096];
         float[] _hp = new float[4096], _cd = new float[4096], _run = new float[4096];
+        // Soldati incastrati: secondi senza avanzare, e deviazione in corso (tappa e secondi rimasti)
+        float[] _stk = new float[4096], _dtx = new float[4096], _dty = new float[4096], _dtt = new float[4096];
         int[] _slot = new int[4096], _lastVolley = new int[4096], _cell = new int[4096], _next = new int[4096];
         uint[] _id = new uint[4096];
         SimRegiment[] _reg = new SimRegiment[4096];
         readonly int[] _head = MakeHead();
 
         struct Hit { public int Target; public float Amount; public SimRegiment Src; }
-        struct ArrowSpawn { public Vec2 From, To; public float Damage, Delay, Splash, BMul, SMul; public int Team; public SimRegiment Src; }
+        struct ArrowSpawn { public Vec2 From, To; public float Damage, Delay, Splash, BMul, SMul; public bool Siege; public int Team; public SimRegiment Src; }
         struct Arrow
         {
-            public float Px, Py, Pz, Vx, Vy, Vz, Delay, Damage, Splash, BMul, SMul;
+            public float Px, Py, Pz, Vx, Vy, Vz, Delay, Damage, Splash, BMul, SMul; public bool Siege;
             public int Team;
             public SimRegiment Src;
         }
@@ -63,6 +65,7 @@ namespace Vexillum.Core.Sim
             Array.Resize(ref _hp, cap); Array.Resize(ref _cd, cap); Array.Resize(ref _run, cap);
             Array.Resize(ref _slot, cap); Array.Resize(ref _lastVolley, cap); Array.Resize(ref _cell, cap); Array.Resize(ref _next, cap);
             Array.Resize(ref _id, cap); Array.Resize(ref _reg, cap);
+            Array.Resize(ref _stk, cap); Array.Resize(ref _dtx, cap); Array.Resize(ref _dty, cap); Array.Resize(ref _dtt, cap);
         }
 
         static int CellOf(float x, float y)
@@ -103,7 +106,7 @@ namespace Vexillum.Core.Sim
 
                 float sepX = 0f, sepY = 0f;
                 int enemy = -1;
-                if (reg.EnemyDistance < 40f || reg.Mode == RegimentMode.Combattimento)
+                if (reg.EnemyDistance < 40f || reg.Mode == RegimentMode.Combattimento || reg.FormationSize <= 1) // i soldati singoli si scostano sempre: non si sovrappongono
                 {
                     float best = CellSize * CellSize;
                     float personal = reg.Spacing * 0.55f;
@@ -119,7 +122,7 @@ namespace Vexillum.Core.Sim
                                 if (k == i) continue;
                                 float ddx = _px[k] - px, ddy = _py[k] - py;
                                 float d2 = ddx * ddx + ddy * ddy;
-                                if (_reg[k].Team != reg.Team)
+                                if (!Allied(_reg[k].Team, reg.Team))
                                 {
                                     if (d2 < best) { best = d2; enemy = k; }
                                 }
@@ -134,6 +137,7 @@ namespace Vexillum.Core.Sim
                         }
                 }
 
+                if (enemy >= 0 && GameRules.IsNonCombat(reg.Class)) enemy = -1; // gli esploratori non combattono
                 if (enemy >= 0)
                 {
                     float ex = _px[enemy] - px, ey = _py[enemy] - py;
@@ -175,7 +179,7 @@ namespace Vexillum.Core.Sim
                         face = new Vec2(bx / bl, by / bl);
                         if (_cd[i] <= 0f)
                         {
-                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * (GameRules.IsSiegeClass(reg.Class) ? 1f : GameRules.NonSiegeBuildingMul) * AttackMul(reg.Team, 0);
+                            float dmg = st.MeleeDamage * GameRules.BuildingMeleeFactor * st.BuildingFactor * GameRules.BuildingDamageMul(GameRules.IsSiegeClass(reg.Class), bd.Kind) * AttackMul(reg.Team, 0);
                             DamageBuilding(bd, dmg, reg);
                             _cd[i] = st.MeleeInterval * Hash.Range(_salt ^ _id[i] * 7919u, tick, 0.85f, 1.15f);
                             _run[i] = 0f;
@@ -200,8 +204,26 @@ namespace Vexillum.Core.Sim
                         {
                             From = new Vec2(px, py),
                             To = reg.VolleyTarget + new Vec2((float)Math.Sin(ang), (float)Math.Cos(ang)) * rad,
-                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(_salt ^ seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor * (GameRules.IsSiegeClass(reg.Class) ? 1f : GameRules.NonSiegeBuildingMul), SMul = st.SiegeFactor,
+                            Damage = st.RangedDamage * AttackMul(reg.Team, 1) * HeightMul(new Vec2(px, py), reg.VolleyTarget), Delay = Hash.Range(_salt ^ seed, 13u, 0f, 0.7f), Team = reg.Team, Src = reg, Splash = st.Splash, BMul = st.BuildingFactor, Siege = GameRules.IsSiegeClass(reg.Class), SMul = st.SiegeFactor,
                         });
+                    }
+                }
+
+                // Deviazione: un soldato rimasto dietro una roccia segue il percorso sulla griglia finché non vede di nuovo il suo posto
+                if (_dtt[i] > 0f)
+                {
+                    if (inMelee) _dtt[i] = 0f;
+                    else
+                    {
+                        _dtt[i] -= dt;
+                        float wx = _dtx[i] - px, wy = _dty[i] - py;
+                        if (wx * wx + wy * wy < 6.25f)
+                        {
+                            var here = new Vec2(px, py);
+                            if (NavFor[reg.Team].LineClear(here, desired)) _dtt[i] = 0f;
+                            else { var w = NavFor[reg.Team].Unstick(here, desired); _dtx[i] = w.X; _dty[i] = w.Y; _dtt[i] = 8f; }
+                        }
+                        if (_dtt[i] > 0f) desired = new Vec2(_dtx[i], _dty[i]);
                     }
                 }
 
@@ -216,8 +238,16 @@ namespace Vexillum.Core.Sim
                     vx = tx / toLen * v0;
                     vy = ty / toLen * v0;
                 }
-                vx += sepX * 3f;
-                vy += sepY * 3f;
+                // Separazione: una piccola sovrapposizione si ignora e in mischia la spinta è debole, così chi combatte resta al suo posto
+                // invece di scostarsi a scatti a ogni passo (prima i soldati in mischia si agitavano di continuo)
+                float sepL2 = sepX * sepX + sepY * sepY;
+                float dead = reg.Spacing * 0.12f;
+                if (sepL2 > dead * dead)
+                {
+                    float sk = inMelee ? 0.8f : 3f;
+                    vx += sepX * sk;
+                    vy += sepY * sk;
+                }
                 float vl0 = (float)Math.Sqrt(vx * vx + vy * vy);
                 if (vl0 > 1e-4f)
                 {
@@ -230,15 +260,39 @@ namespace Vexillum.Core.Sim
                     // Parete o montagna: scivola lungo un asse se possibile, altrimenti resta
                     if (!Map.IsBlockedAt(nx, py)) ny = py;
                     else if (!Map.IsBlockedAt(px, ny)) nx = px;
-                    else { nx = px; ny = py; }
+                    else
+                    {
+                        // Angolo: prova direzioni ruotate di 45° e 90° (prima i soldati restavano incastrati negli spigoli tra le celle)
+                        float mx = nx - px, my = ny - py;
+                        nx = px; ny = py;
+                        for (int a = 1; a <= 4; a++)
+                        {
+                            float ang = (a & 1) == 1 ? (a + 1) / 2 * 0.785398f : -(a / 2) * 0.785398f;
+                            float ca = (float)Math.Cos(ang), sa = (float)Math.Sin(ang);
+                            float qx = px + mx * ca - my * sa, qy = py + mx * sa + my * ca;
+                            if (!Map.IsBlockedAt(qx, qy)) { nx = qx; ny = qy; break; }
+                        }
+                    }
                 }
-                if (_walls[1 - reg.Team].Count > 0 && WallBlocks(reg.Team, nx, ny) && !WallBlocks(reg.Team, px, py))
+                if (_foeWalls[reg.Team].Count > 0 && WallBlocks(reg.Team, nx, ny) && !WallBlocks(reg.Team, px, py))
                 {
                     // Muro nemico: scivola lungo un asse se libero, altrimenti si ferma
                     if (!WallBlocks(reg.Team, nx, py) && !Map.IsBlockedAt(nx, py)) ny = py;
                     else if (!WallBlocks(reg.Team, px, ny) && !Map.IsBlockedAt(px, ny)) nx = px;
                     else { nx = px; ny = py; }
                 }
+                // Incastrato: vuole andare lontano ma non si muove (parete concava, rocce sparse)
+                if (!inMelee && toLen > 6f && (nx - px) * (nx - px) + (ny - py) * (ny - py) < 0.04f * speed * speed * dt * dt)
+                {
+                    _stk[i] += dt;
+                    if (_stk[i] > 1.5f)
+                    {
+                        _stk[i] = 0f;
+                        var w = NavFor[reg.Team].Unstick(new Vec2(px, py), _dtt[i] > 0f ? reg.Anchor : desired);
+                        _dtx[i] = w.X; _dty[i] = w.Y; _dtt[i] = 8f;
+                    }
+                }
+                else if (_stk[i] > 0f) _stk[i] = Math.Max(0f, _stk[i] - dt);
                 _px[i] = nx;
                 _py[i] = ny;
                 float vlen = (float)Math.Sqrt(vx * vx + vy * vy);
@@ -272,6 +326,7 @@ namespace Vexillum.Core.Sim
                 {
                     _px[j] = _px[i]; _py[j] = _py[i]; _hp[j] = _hp[i]; _cd[j] = _cd[i]; _run[j] = _run[i];
                     _lastVolley[j] = _lastVolley[i]; _id[j] = _id[i]; _reg[j] = r;
+                    _stk[j] = _stk[i]; _dtx[j] = _dtx[i]; _dty[j] = _dty[i]; _dtt[j] = _dtt[i];
                 }
                 _slot[j] = slot;
                 j++;
@@ -287,13 +342,14 @@ namespace Vexillum.Core.Sim
             if (Teams[b.Team].Techs[GameRules.TechMuratura]) amount *= GameRules.MasonryDamageMul;
             if (Teams[b.Team].Techs[GameRules.TechArchitettura]) amount *= GameRules.MasonryDamageMul;
             if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
+            if (b.Kind == BuildingKind.Muro && (src == null || !GameRules.IsSiegeClass(src.Class))) amount *= GameRules.WallNonSiegeDamageMul;
             if (src != null) src.DamageDealt += Math.Min(b.Hp, amount);
             b.Hp -= amount;
         }
 
         bool WallBlocks(int team, float x, float y)
         {
-            var list = _walls[1 - team];
+            var list = _foeWalls[team];
             for (int i = 0; i < list.Count; i++)
             {
                 var w = list[i];
@@ -315,7 +371,7 @@ namespace Vexillum.Core.Sim
                 for (int x = x0; x <= x1; x++)
                     for (int k = _head[z * GridSide + x]; k >= 0; k = _next[k])
                     {
-                        if (_reg[k].Team == team || _hp[k] <= 0f) continue;
+                        if (Allied(_reg[k].Team, team) || _hp[k] <= 0f) continue;
                         float dx = _px[k] - pos.X, dy = _py[k] - pos.Y;
                         if (dx * dx + dy * dy > r2) continue;
                         buf[n++] = k;
@@ -327,7 +383,7 @@ namespace Vexillum.Core.Sim
         readonly int[] _gather = new int[96];
 
         /// <summary>Colpo ad area: danneggia tutti i soldati nemici nel raggio e gli edifici nemici toccati.</summary>
-        void SplashDamage(Vec2 center, float radius, float damage, int team, SimRegiment src, float buildingMul)
+        void SplashDamage(Vec2 center, float radius, float damage, int team, SimRegiment src, float buildingMul, bool siege = true)
         {
             var buf = new int[512];
             // Le unità sono distanziate SpacingScale volte di più: il raggio sui soldati cresce come la spaziatura, così ogni colpo
@@ -336,10 +392,10 @@ namespace Vexillum.Core.Sim
             for (int i = 0; i < n; i++) ApplyHit(buf[i], damage, src);
             foreach (var b in Buildings)
             {
-                if (b.Team == team || b.Destroyed) continue;
+                if (Allied(b.Team, team) || b.Destroyed) continue;
                 float rr = radius + b.Radius;
                 float dx = b.Pos.X - center.X, dy = b.Pos.Y - center.Y;
-                if (dx * dx + dy * dy <= rr * rr) DamageBuilding(b, damage * GameRules.BuildingArrowFactor * buildingMul, src);
+                if (dx * dx + dy * dy <= rr * rr) DamageBuilding(b, damage * GameRules.BuildingArrowFactor * buildingMul * GameRules.BuildingDamageMul(siege, b.Kind), src);
             }
         }
 
@@ -351,7 +407,13 @@ namespace Vexillum.Core.Sim
             {
                 var b = Buildings[bi];
                 if (b.Destroyed || !b.Complete) continue;
-                if (!GameRules.BuildingWeapon(b.Kind, out float range, out int shots, out float damage, out float interval, out float splash, out float minRange)) continue;
+                float range, damage, interval, splash, minRange; int shots;
+                if (b.Kind == BuildingKind.Muro && b.Level >= 3)
+                {
+                    range = GameRules.WallArcherRange; shots = GameRules.WallArcherShots; damage = GameRules.WallArcherDamage;
+                    interval = GameRules.WallArcherInterval; splash = 0f; minRange = 0f;
+                }
+                else if (!GameRules.BuildingWeapon(b.Kind, out range, out shots, out damage, out interval, out splash, out minRange)) continue;
                 if (b.Kind == BuildingKind.Torre)
                 {
                     int tl = TowerLevel(b.Team);
@@ -518,7 +580,7 @@ namespace Vexillum.Core.Sim
                 _arrows.Add(new Arrow
                 {
                     Px = sp.From.X, Py = launchHeight, Pz = sp.From.Y, Vx = dx / t, Vy = vy, Vz = dz / t,
-                    Delay = sp.Delay, Damage = sp.Damage, Splash = sp.Splash, BMul = sp.BMul, SMul = sp.SMul, Team = sp.Team, Src = sp.Src,
+                    Delay = sp.Delay, Damage = sp.Damage, Splash = sp.Splash, BMul = sp.BMul, SMul = sp.SMul, Siege = sp.Siege, Team = sp.Team, Src = sp.Src,
                 });
             }
         }
@@ -526,7 +588,7 @@ namespace Vexillum.Core.Sim
         void ArrowImpact(Arrow a)
         {
             float px = a.Px, pz = a.Pz;
-            if (a.Splash > 0f) { SplashDamage(new Vec2(px, pz), a.Splash, a.Damage, a.Team, a.Src, a.BMul); return; }
+            if (a.Splash > 0f) { SplashDamage(new Vec2(px, pz), a.Splash, a.Damage, a.Team, a.Src, a.BMul, a.Siege); return; }
             int cell = CellOf(px, pz);
             int cx = cell % GridSide, cz = cell / GridSide;
             const float hitR = 0.9f * GameRules.SpacingScale; // raggio di impatto proporzionale alla spaziatura
@@ -539,7 +601,7 @@ namespace Vexillum.Core.Sim
                     if (x < 0 || z < 0 || x >= GridSide || z >= GridSide) continue;
                     for (int k = _head[z * GridSide + x]; k >= 0; k = _next[k])
                     {
-                        if (_reg[k].Team == a.Team || _hp[k] <= 0f) continue;
+                        if (Allied(_reg[k].Team, a.Team) || _hp[k] <= 0f) continue;
                         float ddx = _px[k] - px, ddz = _py[k] - pz;
                         float d2 = ddx * ddx + ddz * ddz;
                         if (d2 < best) { best = d2; hit = k; }
@@ -554,10 +616,10 @@ namespace Vexillum.Core.Sim
             }
             foreach (var b in Buildings)
             {
-                if (b.Team == a.Team || b.Destroyed) continue;
+                if (Allied(b.Team, a.Team) || b.Destroyed) continue;
                 float ddx = b.Pos.X - px, ddz = b.Pos.Y - pz;
                 float rr = b.Radius + 0.5f;
-                if (ddx * ddx + ddz * ddz <= rr * rr) { DamageBuilding(b, a.Damage * GameRules.BuildingArrowFactor * a.BMul, a.Src); break; }
+                if (ddx * ddx + ddz * ddz <= rr * rr) { DamageBuilding(b, a.Damage * GameRules.BuildingArrowFactor * a.BMul * GameRules.BuildingDamageMul(a.Siege, b.Kind), a.Src); break; }
             }
         }
     }

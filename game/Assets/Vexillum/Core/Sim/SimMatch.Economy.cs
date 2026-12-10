@@ -8,7 +8,7 @@ namespace Vexillum.Core.Sim
     {
         /// <summary>Diagnostica: legno speso per squadra; indici 0–9 edifici per tipo, 10 unità, 11 miglioramenti degli estrattori, 12 evoluzioni del Municipio.</summary>
         /// <summary>Legno speso per voce: 0–13 per tipo di edificio, poi <see cref="SpentUnits"/>, <see cref="SpentExtractorUpgrades"/>, <see cref="SpentTier"/>.</summary>
-        public readonly float[,] WoodSpent = new float[2, 17];
+        public readonly float[,] WoodSpent = new float[SimSettings.MaxPlayers, 17];
         public const int SpentUnits = 14, SpentExtractorUpgrades = 15, SpentTier = 16;
         const float EconomyTick = 0.2f;
         float _economyAccum;
@@ -47,7 +47,8 @@ namespace Vexillum.Core.Sim
                 foreach (var b in Buildings)
                     if (b.Team == team && b.Kind == BuildingKind.Fattoria) farms++;
                 if (farms >= GameRules.MaxFarms) return false;
-                if (!HasFarmSlot(team, pos)) return false;
+                if (!FindFarmSlot(team, pos, out var slot, out _)) return false;
+                pos = slot;
             }
             else if (kind == BuildingKind.Granaio)
             {
@@ -81,6 +82,7 @@ namespace Vexillum.Core.Sim
         public string PlaceProblem(int team, BuildingKind kind, Vec2 pos)
         {
             if (kind == BuildingKind.Municipio) return "Il Municipio non si costruisce";
+            if (kind == BuildingKind.Fattoria && FindFarmSlot(team, pos, out var fslot, out _)) pos = fslot;
             var td = Teams[team];
             if (td.Tier < GameRules.BuildingTier(kind)) return "Richiede il tier " + GameRules.BuildingTier(kind) + " (" + GameRules.TierName(GameRules.BuildingTier(kind)) + ")";
             GameRules.BuildingCostFull(kind, out float wood, out float gold, out _);
@@ -93,7 +95,7 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings) if (b.Team == team && b.Kind == kind && !b.Destroyed) count++;
             if (kind == BuildingKind.Fabbro && count > 0) return "Si può avere un solo Fabbro";
             if (kind == BuildingKind.Fattoria && count >= GameRules.MaxFarms) return "Numero massimo di fattorie raggiunto";
-            if (kind == BuildingKind.Fattoria && !HasFarmSlot(team, pos)) return "Serve un granaio (o il Municipio) vicino con posti liberi";
+            if (kind == BuildingKind.Fattoria && !HasFarmSlot(team, pos)) return "Le fattorie vanno nei posti attorno a un granaio o al Municipio: qui non ce n'è uno libero";
             if (kind == BuildingKind.Granaio && count >= GameRules.MaxGranaries) return "Numero massimo di granai raggiunto";
             float rad = GameRules.BuildingRadiusOf(kind);
             if (Map.IsBlockedAt(pos.X, pos.Y)) return "Terreno impraticabile";
@@ -119,41 +121,82 @@ namespace Vexillum.Core.Sim
             return n;
         }
 
-        /// <summary>Esiste un granaio (Municipio compreso, anche in costruzione) con un posto libero a portata di <paramref name="pos"/>?</summary>
-        public bool HasFarmSlot(int team, Vec2 pos)
+        /// <summary>Esiste un posto fattoria libero vicino a <paramref name="pos"/>?</summary>
+        public bool HasFarmSlot(int team, Vec2 pos) { return FindFarmSlot(team, pos, out _, out _); }
+
+        /// <summary>Gli 8 posti fattoria attorno a un granaio o al Municipio: griglia 3×3 col granaio al centro, allineata agli assi.</summary>
+        public static Vec2[] FarmSlotsOf(BuildingKind host, Vec2 center)
         {
-            float r2 = GameRules.GranaryReach * GameRules.GranaryReach;
-            foreach (var g in Buildings)
-                if (g.Team == team && IsGranaryBuilding(g) && Vec2.DistanceSq(g.Pos, pos) <= r2 && FarmsInReach(team, g) < GameRules.GranaryCapacity) return true;
+            float p = GameRules.FarmSlotPitch(host);
+            var s = new Vec2[8];
+            int k = 0;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (dx != 0 || dz != 0) s[k++] = center + new Vec2(dx * p, dz * p);
+            return s;
+        }
+
+        /// <summary>Il posto è occupato da un edificio (fattoria o altro) che ci sta sopra?</summary>
+        public bool FarmSlotTaken(Vec2 slot)
+        {
+            float fr = GameRules.BuildingRadiusOf(BuildingKind.Fattoria);
+            foreach (var b in Buildings)
+                if (!b.Destroyed && Vec2.Distance(b.Pos, slot) < (b.Kind == BuildingKind.Muro ? GameRules.WallSpacing : b.Radius + fr + 1f) - 0.01f) return true;
             return false;
         }
 
-        /// <summary>Assegna ogni fattoria completa al granaio completo più vicino con posti liberi: solo le assegnate producono cibo.</summary>
+        /// <summary>
+        /// Posto fattoria libero più vicino a <paramref name="pos"/> (entro mezzo passo), attorno a un proprio granaio o al Municipio,
+        /// anche in costruzione. La fattoria si posa esattamente lì.
+        /// </summary>
+        public bool FindFarmSlot(int team, Vec2 pos, out Vec2 slot, out SimBuilding host)
+        {
+            slot = pos; host = null;
+            float bd = float.MaxValue;
+            foreach (var g in Buildings)
+            {
+                if (g.Team != team || !IsGranaryBuilding(g)) continue;
+                float snap = GameRules.FarmSlotPitch(g.Kind) * 0.6f;
+                if (Vec2.Distance(g.Pos, pos) > GameRules.FarmSlotPitch(g.Kind) * 2f) continue;
+                foreach (var s in FarmSlotsOf(g.Kind, g.Pos))
+                {
+                    float d = Vec2.Distance(s, pos);
+                    if (d > snap || d >= bd || FarmSlotTaken(s)) continue;
+                    bd = d; slot = s; host = g;
+                }
+            }
+            return host != null;
+        }
+
+        /// <summary>
+        /// Ogni fattoria completa è servita dal granaio (o Municipio) completo nella cui griglia di posti sta; se quello cade non produce,
+        /// e non passa a un altro granaio (una fattoria fuori da ogni griglia non produce).
+        /// </summary>
         void AssignFarms(int team)
         {
             var slots = new Dictionary<SimBuilding, int>();
             foreach (var g in Buildings)
                 if (g.Team == team && IsGranaryBuilding(g) && g.Complete) slots[g] = 0;
-            float r2 = GameRules.GranaryReach * GameRules.GranaryReach;
             foreach (var f in Buildings)
             {
                 if (f.Team != team || f.Kind != BuildingKind.Fattoria) continue;
                 f.Granary = null;
                 if (f.Destroyed || !f.Complete) continue;
-                SimBuilding best = null; float bd = float.MaxValue;
-                foreach (var kv in slots)
+                SimBuilding host = null;
+                foreach (var g in Buildings)
                 {
-                    if (kv.Value >= GameRules.GranaryCapacity) continue;
-                    float d = Vec2.DistanceSq(kv.Key.Pos, f.Pos);
-                    if (d <= r2 && d < bd) { bd = d; best = kv.Key; }
+                    if (g.Team != team || !IsGranaryBuilding(g)) continue;
+                    foreach (var sl in FarmSlotsOf(g.Kind, g.Pos)) if (Vec2.DistanceSq(sl, f.Pos) < 0.25f) { host = g; break; }
+                    if (host != null) break;
                 }
-                if (best != null) { f.Granary = best; slots[best]++; }
+                if (host != null && host.Complete && slots.TryGetValue(host, out int used) && used < GameRules.GranaryCapacity) { f.Granary = host; slots[host] = used + 1; }
             }
         }
 
         /// <summary>Piazza un edificio pagando il legno. Parte da un terzo dei punti vita e avanza solo con un cantiere servito.</summary>
         public SimBuilding TryPlace(int team, BuildingKind kind, Vec2 pos)
         {
+            if (kind == BuildingKind.Fattoria && FindFarmSlot(team, pos, out var fs, out _)) pos = fs; // nel posto della griglia
             if (!CanPlace(team, kind, pos, out int deposit)) return null;
             var td = Teams[team];
             GameRules.BuildingCostFull(kind, out float wood, out float gold, out float seconds);
@@ -198,7 +241,7 @@ namespace Vexillum.Core.Sim
             if (uf > 0f) afford = Math.Min(afford, td.Food / uf);
             if (uw > 0f) afford = Math.Min(afford, td.Wood / uw);
             if (ug > 0f) afford = Math.Min(afford, td.Gold / ug);
-            int n = units > 0 ? units : (int)Math.Min(st.RegimentSize, Math.Floor(afford));
+            int n = units > 0 ? units : (int)Math.Min(GameRules.AiLotFor(st), Math.Floor(afford));
             if (n < GameRules.MinGroupFor(st) || (!payAsTrained && n > afford + 0.001f)) return false;
             if (!ignoreBacklog && RegimentBacklog(team) >= 8f) return false;
             // Non esistono reggimenti pronti: si addestrano unità singole, una alla volta, che poi si raggruppano
@@ -206,7 +249,7 @@ namespace Vexillum.Core.Sim
             SimBuilding best = null; int bestLoad = int.MaxValue;
             foreach (var b in Buildings)
             {
-                if (b.Team != team || !IsProducer(b) || !GameRules.CanTrain(b.Kind, cls)) continue;
+                if (b.Team != team || !IsUnitTrainer(b) || !GameRules.CanTrain(b.Kind, cls)) continue;
                 int load = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
                 if (load < bestLoad) { bestLoad = load; best = b; }
             }
@@ -221,8 +264,8 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings)
             {
                 if (b.Team != team || b.Destroyed) continue;
-                foreach (var c in b.TrainQueue) n += 1f / Math.Max(1, civ.Stats(c).RegimentSize);
-                if (b.Training >= 0) n += 1f / Math.Max(1, civ.Stats((UnitClass)b.Training).RegimentSize);
+                foreach (var c in b.TrainQueue) n += 1f / GameRules.AiLotFor(civ.Stats(c));
+                if (b.Training >= 0) n += 1f / GameRules.AiLotFor(civ.Stats((UnitClass)b.Training));
             }
             return n;
         }
@@ -237,19 +280,21 @@ namespace Vexillum.Core.Sim
                 foreach (var c in b.TrainQueue) if (c == cls) units++;
                 if (b.Training == (int)cls) units++;
             }
-            return units / Math.Max(1, Teams[team].Civ.Stats(cls).RegimentSize);
+            return units / GameRules.AiLotFor(Teams[team].Civ.Stats(cls));
         }
 
         /// <summary>Avvia il miglioramento di un estrattore al livello successivo (costo pagato subito). Richiede Municipio di tier pari al livello di arrivo.</summary>
         public bool TryUpgradeExtractor(int team, SimBuilding b)
         {
             if (b == null || b.Team != team || b.Destroyed || !b.Complete || b.UpgradeTo > 0) return false;
-            if (b.Kind != BuildingKind.Segheria && b.Kind != BuildingKind.Miniera) return false;
+            bool wall = b.Kind == BuildingKind.Muro;
+            if (b.Kind != BuildingKind.Segheria && b.Kind != BuildingKind.Miniera && !wall) return false;
             int to = b.Level + 1;
-            if (to > GameRules.MaxExtractorLevel) return false;
+            if (to > (wall ? GameRules.MaxWallLevel : GameRules.MaxExtractorLevel)) return false;
             var td = Teams[team];
             if (td.Tier < to) return false;
-            if (!GameRules.ExtractorUpgrade(to, out float wood, out float gold, out float seconds)) return false;
+            float wood, gold, seconds;
+            if (!(wall ? GameRules.WallUpgrade(to, out wood, out gold, out seconds) : GameRules.ExtractorUpgrade(to, out wood, out gold, out seconds))) return false;
             if (td.Wood < wood || td.Gold < gold) return false;
             td.Wood -= wood; td.Gold -= gold; WoodSpent[team, SpentExtractorUpgrades] += wood;
             b.UpgradeTo = to;
@@ -328,9 +373,27 @@ namespace Vexillum.Core.Sim
             for (int i = 0; i < _n; i++) if (_reg[i] == r && _hp[i] > 0f) _hp[i] = r.St.Health * frac;
         }
 
+        /// <summary>
+        /// Partita a squadre: un giocatore che perde il Municipio esce dal gioco e i suoi edifici, reggimenti e lavoratori scompaiono
+        /// (gli edifici crollano nel passo seguente). Gli alleati continuano.
+        /// </summary>
+        void DisbandPlayer(int t)
+        {
+            foreach (var b in Buildings) if (b.Team == t && !b.Destroyed) b.Hp = 0f;
+            for (int i = 0; i < _n; i++) if (_reg[i] != null && _reg[i].Team == t) _hp[i] = 0f;
+            foreach (var r in Regiments) if (r.Team == t) r.Order = default;
+            foreach (var w in Workers) if (w.Team == t && !w.Dead) w.Dead = true;
+            Workers.RemoveAll(x => x.Dead);
+            var td = Teams[t];
+            td.Queue.Clear(); td.WorkerQueue = 0; td.HasRally = false;
+            for (int c = 0; c < td.Pool.Length; c++) td.Pool[c] = 0;
+        }
+
         void MedicineUpdate(float step)
         {
-            if (!Teams[0].Techs[GameRules.TechMedicina] && !Teams[1].Techs[GameRules.TechMedicina]) return;
+            bool anyMed = false;
+            for (int t = 0; t < N; t++) anyMed |= Teams[t].Techs[GameRules.TechMedicina];
+            if (!anyMed) return;
             bool any = false;
             float reach2 = GameRules.MedicineReach * GameRules.MedicineReach;
             foreach (var r in Regiments)
@@ -480,7 +543,7 @@ namespace Vexillum.Core.Sim
             }
 
             // Ricerca dell'Università: avanza finché esiste un'Università completa
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 bool changed = false;
@@ -507,7 +570,7 @@ namespace Vexillum.Core.Sim
             }
 
             // Ricerca del fabbro: avanza finché esiste un Fabbro completo
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 if (td.ResearchLine < 0 || !HasSmith(t)) continue;
@@ -527,9 +590,9 @@ namespace Vexillum.Core.Sim
                 b.Destroyed = true;
                 removed = true;
                 if (b.Deposit >= 0) DepositOwner[b.Deposit] = null;
-                if (b.Kind == BuildingKind.Muro) { _walls[b.Team].Remove(b); _wallsDirty = true; }
+                if (b.Kind == BuildingKind.Muro) { _walls[b.Team].Remove(b); WallsChanged(); }
                 if (Settings.RecordEvents)
-                    Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(b.Demolished ? b.Team : 1 - b.Team)));
+                    Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(b.Demolished ? b.Team : PrimaryFoe(b.Team))));
             }
             if (removed) Buildings.RemoveAll(b => b.Destroyed);
 
@@ -537,17 +600,17 @@ namespace Vexillum.Core.Sim
             {
                 _wallsDirty = false;
                 // I muri di una squadra sono ostacoli per la navigazione dell'altra
-                for (int t = 0; t < 2; t++)
+                for (int t = 0; t < N; t++)
                 {
                     var centers = new List<Vec2>();
-                    foreach (var w in _walls[1 - t]) centers.Add(w.Pos);
+                    foreach (var w in _foeWalls[t]) centers.Add(w.Pos);
                     NavFor[t].SetObstacles(centers, GameRules.MuroRadius);
                 }
             }
 
-            var spawnClass = new UnitClass[2];
-            var spawn = new bool[2];
-            for (int t = 0; t < 2; t++)
+            var spawnClass = new UnitClass[N];
+            var spawn = new bool[N];
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 var civ = td.Civ;
@@ -560,9 +623,9 @@ namespace Vexillum.Core.Sim
                     if (b.Team != t || !b.Complete) continue;
                     switch (b.Kind)
                     {
-                        case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood * (1f + (td.Techs[GameRules.TechRotazione] ? GameRules.FarmTechBonus : 0f) + (td.Techs[GameRules.TechAratro] ? GameRules.FarmTechBonus : 0f)); break;
-                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level); break;
-                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level); break;
+                        case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood * FarmMul(b) * (1f + (td.Techs[GameRules.TechRotazione] ? GameRules.FarmTechBonus : 0f) + (td.Techs[GameRules.TechAratro] ? GameRules.FarmTechBonus : 0f)); break;
+                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
+                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
                     }
                 }
                 pf *= civ.FoodProduction; pw *= civ.WoodProduction; pg *= civ.GoldProduction;
@@ -617,32 +680,39 @@ namespace Vexillum.Core.Sim
                     bool lost = !townAlive;
                     bool noArmy = soldiers == 0 && td.Queue.Count == 0 && !spawn[t] && PoolTotal(td) == 0 && !AnyTraining(t);
                     if (Settings.BattleMode && noArmy && Time > 5f) lost = true;
-                    if (!Settings.BattleMode && noArmy && regiments == 0 && !CanAffordAny(td)) lost = true;
-                    if (lost) td.Eliminated = true;
+                    // Fuori dalla battaglia campale si perde solo con la distruzione del Municipio (dicembre 2026: prima si perdeva
+                    // anche senza esercito e senza risorse per addestrarne uno).
+                    if (lost) { td.Eliminated = true; td.EliminatedAt = Time; if (TeamGame) DisbandPlayer(t); }
                 }
             }
 
             if (!Over)
             {
-                int alive = 0, last = -1;
-                for (int t = 0; t < 2; t++)
-                    if (!Teams[t].Eliminated) { alive++; last = t; }
-                if (alive <= 1)
+                // Vince il lato che resta con almeno un giocatore in gioco (nel 1 contro 1 il lato è la squadra)
+                int aliveSides = 0, lastSide = -1;
+                for (int side = 0; side < 2; side++)
+                {
+                    bool any = false;
+                    for (int t = 0; t < N; t++) if (Teams[t].Side == side && !Teams[t].Eliminated) any = true;
+                    if (any) { aliveSides++; lastSide = side; }
+                }
+                if (aliveSides <= 1)
                 {
                     Over = true;
-                    Winner = alive == 1 ? last : -1;
-                    bool townDown = Teams[0].Municipio.Destroyed || Teams[1].Municipio.Destroyed;
-                    EndReason = townDown ? "Municipio distrutto" : (Settings.BattleMode ? "esercito nemico annientato" : "nessun superstite");
+                    Winner = aliveSides == 1 ? lastSide : -1;
+                    bool townDown = false;
+                    for (int t = 0; t < N; t++) townDown |= Teams[t].Municipio.Destroyed;
+                    EndReason = townDown ? (TeamGame ? "Municipi nemici distrutti" : "Municipio distrutto") : (Settings.BattleMode ? "esercito nemico annientato" : "nessun superstite");
                     if (Settings.RecordEvents) Events.Add(ReplayEvent.MatchEnded(Time, Winner < 0 ? ReplayFormat.NoTeam : (byte)Winner));
                 }
             }
 
             // Nuovi reggimenti (a fine passo), davanti al Municipio verso il nemico
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 if (!spawn[t]) continue;
                 var td = Teams[t];
-                var toEnemy = Vec2.NormalizeSafe(Teams[1 - t].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+                var toEnemy = ToEnemy(t);
                 var right = SideOf(t, toEnemy);
                 float lateral = ((_nextRegimentId % 3) - 1) * 48f;
                 SpawnRegiment(t, spawnClass[t], td.CapitalPos + toEnemy * 60f + right * lateral, toEnemy);
@@ -661,6 +731,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Edificio che addestra: il Municipio o una Caserma completa.</summary>
         public static bool IsProducer(SimBuilding b) { return !b.Destroyed && b.Complete && GameRules.IsTrainingBuilding(b.Kind); }
 
+        /// <summary>Edificio con una coda di unità: quelli militari e il Municipio (che oltre ai lavoratori addestra gli esploratori).</summary>
+        public static bool IsUnitTrainer(SimBuilding b) { return IsProducer(b) || (!b.Destroyed && b.Complete && b.Kind == BuildingKind.Municipio); }
+
         /// <summary>La squadra ha un edificio completo che addestra questa classe?</summary>
         public bool HasProducer(int team, UnitClass cls)
         {
@@ -672,7 +745,7 @@ namespace Vexillum.Core.Sim
         public bool TryTrain(int team, ushort building, UnitClass cls, int n)
         {
             var b = Buildings.Find(x => x.Id == building && x.Team == team);
-            if (b == null || !IsProducer(b) || n <= 0 || !GameRules.CanTrain(b.Kind, cls)) return false;
+            if (b == null || !IsUnitTrainer(b) || n <= 0 || !GameRules.CanTrain(b.Kind, cls)) return false;
             if (Teams[team].Civ.Stats(cls).Tier > Teams[team].Tier) return false;
             if (b.TrainQueue.Count + n > 2000) return false;
             for (int i = 0; i < n; i++) b.TrainQueue.Add(cls);
@@ -778,60 +851,42 @@ namespace Vexillum.Core.Sim
         Vec2 FormingPoint(int team, int c)
         {
             var td = Teams[team];
-            var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
+            var toEnemy = ToEnemy(team);
             var right = SideOf(team, toEnemy);
             return td.CapitalPos + toEnemy * (55f + (c / 4) * 45f) + right * (((c % 4) - 1.5f) * 70f);
         }
 
-        /// <summary>Una unità appena addestrata compare nell'edificio e raggiunge il reggimento in formazione della sua classe.</summary>
-        void AddRecruit(int team, UnitClass cls, Vec2 from)
+        /// <summary>
+        /// Una unità appena addestrata compare accanto all'edificio come unità a sé (reggimento di un soldato), subito selezionabile,
+        /// e va al punto di raduno se c'è. Si possono unire in blocchi col comando Unisci.
+        /// </summary>
+        void AddRecruit(int team, UnitClass cls, Vec2 from, float radius = 6f, SimBuilding src = null)
         {
             var td = Teams[team];
-            int c = (int)cls;
-            SyncForming(td, c);
-            var st = td.Civ.Stats(cls);
-            var reg = td.Forming[c];
-            if (reg == null)
-            {
-                var toEnemy = Vec2.NormalizeSafe(Teams[1 - team].CapitalPos - td.CapitalPos, new Vec2(1f, 0f));
-                reg = SpawnRegiment(team, cls, FormingPoint(team, c), toEnemy, 1);
-                reg.Forming = true;
-                td.Forming[c] = reg;
-                _px[_n - 1] = from.X; _py[_n - 1] = from.Y;
-            }
-            else
-            {
-                EnsureSoldierCapacity(_n + 1);
-                int k = _n++;
-                _px[k] = from.X; _py[k] = from.Y;
-                _hp[k] = st.Health;
-                _cd[k] = Hash.Range(_salt ^ _nextSoldierId, 2u, 0f, st.MeleeInterval);
-                _run[k] = 0f;
-                _slot[k] = reg.FormationSize;
-                _lastVolley[k] = 0;
-                _id[k] = _nextSoldierId++;
-                _reg[k] = reg;
-                reg.Alive++; reg.MaxSoldiers++; reg.FormationSize++;
-                // Gli accumulatori del passo valgono già per la recluta: il conteggio non torna indietro di uno al passo dopo
-                if (reg.AccValid) { reg.AccCount++; reg.AccSum += from; }
-                reg.Columns = Formation.ColumnsFor(reg.FormationSize, reg.Archetype, reg.Kind);
-            }
-            td.Pool[c] = reg.Alive;
-            // Reggimento completo: si scioglie dalla formazione e diventa utilizzabile (con raggruppamento automatico)
-            if (td.AutoGroup && reg.Alive >= st.RegimentSize) { reg.Forming = false; td.Forming[c] = null; td.Pool[c] = 0; SendToRally(td, reg); }
+            var toEnemy = ToEnemy(team);
+            var right = SideOf(team, toEnemy);
+            // Uscita davanti all'edificio, sparse a ventaglio perché non si sovrappongano
+            int k = (int)(_nextRegimentId % 9);
+            var pos = from + toEnemy * (radius + 4f + (k / 3) * 2.5f) + right * ((k % 3 - 1) * 3f);
+            if (Map.IsBlockedAt(pos.X, pos.Y)) pos = from + toEnemy * (radius + 2f);
+            var reg = SpawnRegiment(team, cls, pos, toEnemy, 1);
+            _px[_n - 1] = from.X + toEnemy.X * radius; _py[_n - 1] = from.Y + toEnemy.Y * radius;
+            // Il raduno dell'edificio da cui esce; senza, quello generale della squadra (solo comandi vecchi o IA)
+            if (src != null && src.HasRally) reg.Order = new SimOrder { Active = true, Destination = src.Rally };
+            else SendToRally(td, reg);
         }
 
         /// <summary>Addestramento delle unità singole in ogni edificio che addestra, autoproduzione e raggruppamento automatico.</summary>
         void TrainingUpdate(float dt)
         {
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < N; t++)
             {
                 var td = Teams[t];
                 if (td.Eliminated) continue;
                 for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
                 foreach (var b in Buildings)
                 {
-                    if (b.Team != t || !IsProducer(b)) continue;
+                    if (b.Team != t || !IsUnitTrainer(b)) continue;
                     // Più unità nello stesso passo se il tempo per unità è inferiore al passo (il tempo residuo si riporta)
                     float time = dt;
                     for (int guard = 0; guard < 40; guard++)
@@ -839,7 +894,7 @@ namespace Vexillum.Core.Sim
                         if (b.Training >= 0)
                         {
                             if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
-                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos); b.Training = -1;
+                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos, b.Radius, b); b.Training = -1;
                         }
                         // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
                         int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;

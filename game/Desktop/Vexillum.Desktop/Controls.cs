@@ -19,6 +19,8 @@ namespace Vexillum.Desktop
         public bool OrderMarkAttack;
         int _idleCursor;
         public ushort SelectedBuilding;
+        /// <summary>Altri edifici propri dello stesso tipo presi col riquadro insieme a <see cref="SelectedBuilding"/> (lui compreso): l'addestramento si distribuisce fra tutti.</summary>
+        public readonly List<ushort> SameBuildings = new List<ushort>();
         /// <summary>Reggimento nemico sotto ispezione (solo informazioni).</summary>
         public ushort Inspected;
         public int PlaceKind = -1;
@@ -44,6 +46,9 @@ namespace Vexillum.Desktop
         double _lastGroupTime;
         int _lastGroupKey = -1;
         Vector2 _midLast;
+
+        /// <summary>Esiste almeno un gruppo di controllo assegnato (per il tutorial).</summary>
+        public bool AnyGroup { get { foreach (var g in _groups) if (g.Count > 0) return true; return false; } }
 
         public Controls() { for (int i = 0; i < _groups.Length; i++) { _groups[i] = new List<ushort>(); _workerGroups[i] = new List<ushort>(); } }
 
@@ -97,7 +102,7 @@ namespace Vexillum.Desktop
             return list.ToArray();
         }
 
-        public void ClearSelection() { Selected.Clear(); SelectedWorkers.Clear(); SelectedBuilding = 0; Inspected = 0; }
+        public void ClearSelection() { Selected.Clear(); SelectedWorkers.Clear(); SelectedBuilding = 0; SameBuildings.Clear(); Inspected = 0; }
 
         void Mark(Vec2 p, bool attack) { OrderMark = p; OrderMarkTime = Raylib.GetTime(); OrderMarkAttack = attack; Audio.Play(Sfx.Order, 0.7f, 0.95f + (float)(Raylib.GetTime() % 0.1)); }
 
@@ -106,6 +111,8 @@ namespace Vexillum.Desktop
             SelectedWorkers.RemoveAll(id => match.FindWorker(id) == null || match.FindWorker(id).Team != Session.PlayerTeam);
             Selected.RemoveAll(id => FindRegiment(match, id) == null || FindRegiment(match, id).Team != Session.PlayerTeam);
             if (SelectedBuilding != 0 && FindBuilding(match, SelectedBuilding) == null) SelectedBuilding = 0;
+            SameBuildings.RemoveAll(id => FindBuilding(match, id) == null);
+            if (SelectedBuilding == 0) { if (SameBuildings.Count > 0) SelectedBuilding = SameBuildings[0]; }
             if (Inspected != 0 && FindRegiment(match, Inspected) == null) Inspected = 0;
         }
 
@@ -114,7 +121,7 @@ namespace Vexillum.Desktop
             if (!add) { Selected.Clear(); SelectedWorkers.Clear(); }
             if (Selected.Contains(id)) { if (add) Selected.Remove(id); }
             else Selected.Add(id);
-            SelectedBuilding = 0;
+            SelectedBuilding = 0; SameBuildings.Clear();
             Inspected = 0;
         }
 
@@ -123,6 +130,7 @@ namespace Vexillum.Desktop
             Selected.Clear();
             SelectedWorkers.Clear();
             SelectedBuilding = id;
+            SameBuildings.Clear();
             Inspected = 0;
         }
 
@@ -207,12 +215,15 @@ namespace Vexillum.Desktop
             {
                 if (b.Destroyed || !view.IsBuildingVisible(b)) continue;
                 float d = Vec2.Distance(b.Pos, p);
-                if (d <= b.Radius + 4f && d < bestD) { bestD = d; best = b; }
+                if (d <= b.Radius * WorldView.VisualMul(b.Kind) + 4f && d < bestD) { bestD = d; best = b; }
             }
             return best;
         }
 
         // ───────────── Aggiornamento ─────────────
+
+        /// <summary>Esc nel pannello comandi: torna dal sottomenu alla pagina principale (vero se c'era un sottomenu).</summary>
+        public Func<bool> CardBack;
 
         public void Update(Session session, WorldView view, float frameSeconds)
         {
@@ -280,6 +291,7 @@ namespace Vexillum.Desktop
             if (Raylib.IsKeyPressed(KeyboardKey.Escape))
             {
                 if (PlaceKind >= 0) PlaceKind = -1;
+                else if (CardBack != null && CardBack()) { }
                 else if (BuildPopup != null) BuildPopup = null;
                 else if (ShowHelp) ShowHelp = false;
                 else if (Selected.Count > 0 || SelectedBuilding != 0 || SelectedWorkers.Count > 0) ClearSelection();
@@ -394,11 +406,15 @@ namespace Vexillum.Desktop
             {
                 if (_lastClickWorker == wk.Id && Raylib.GetTime() - _lastClickTime < 0.35)
                 {
-                    // Doppio clic: tutti i lavoratori propri sullo schermo
+                    // Doppio clic su un lavoratore inattivo: tutti gli inattivi sullo schermo. Su uno che lavora (o va a lavorare):
+                    // quelli sullo schermo impegnati nello stesso edificio (cantiere, riparazione, segheria o miniera).
+                    bool idle = wk.State == WorkerState.Idle || wk.Site == 0;
                     if (!shift) ClearSelection();
                     foreach (var o in match.Workers)
                     {
                         if (o.Team != Session.PlayerTeam || o.Dead) continue;
+                        bool oIdle = o.State == WorkerState.Idle || o.Site == 0;
+                        if (idle ? !oIdle : (oIdle || o.Site != wk.Site)) continue;
                         var sp = view.ToScreen(o.Pos);
                         if (sp.X < 0 || sp.Y < 0 || sp.X > Raylib.GetScreenWidth() || sp.Y > Raylib.GetScreenHeight()) continue;
                         if (!SelectedWorkers.Contains(o.Id)) SelectedWorkers.Add(o.Id);
@@ -461,13 +477,17 @@ namespace Vexillum.Desktop
         {
             var rect = new Rectangle(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
             if (!shift) { Selected.Clear(); SelectedWorkers.Clear(); }
-            SelectedBuilding = 0;
+            SelectedBuilding = 0; SameBuildings.Clear();
             Inspected = 0;
-            foreach (var r in match.Regiments)
-            {
-                if (r.Team != Session.PlayerTeam || r.Alive <= 0 || r.Forming) continue;
-                if (Ui.Contains(rect, view.ToScreen(r.Centroid)) && !Selected.Contains(r.Id)) Selected.Add(r.Id);
-            }
+            // Alt: solo i lavoratori. Senza Alt, i lavoratori entrano nel riquadro solo se l'opzione lo permette (altrimenti mai, come in AoE2)
+            bool alt = Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt);
+            if (!alt)
+                foreach (var r in match.Regiments)
+                {
+                    if (r.Team != Session.PlayerTeam || r.Alive <= 0 || r.Forming) continue;
+                    if (Ui.Contains(rect, view.ToScreen(r.Centroid)) && !Selected.Contains(r.Id)) Selected.Add(r.Id);
+                }
+            if (alt || Settings.WorkersInBox)
             foreach (var w in match.Workers)
             {
                 if (w.Team != Session.PlayerTeam || w.Dead) continue;
@@ -475,6 +495,64 @@ namespace Vexillum.Desktop
             }
             if (Selected.Count > 0) Audio.Play(Sfx.Select, 0.7f);
             else if (SelectedWorkers.Count > 0) Audio.Play(Sfx.Worker, 0.6f);
+            else BoxSelectBuildings(match, view, rect);
+        }
+
+        /// <summary>
+        /// Riquadro senza unità né lavoratori: si selezionano gli edifici propri che tocca. Vince il tipo che addestra (Caserma, Scuderia…),
+        /// altrimenti il più numeroso; l'edificio principale è quello più vicino al centro del riquadro. Prima il riquadro li ignorava.
+        /// </summary>
+        void BoxSelectBuildings(SimMatch match, WorldView view, Rectangle rect)
+        {
+            SameBuildings.Clear();
+            var hits = new List<SimBuilding>();
+            foreach (var bd in match.Buildings)
+            {
+                if (bd.Team != Session.PlayerTeam || bd.Destroyed) continue;
+                bool inside = Ui.Contains(rect, view.ToScreen(bd.Pos));
+                float rr = bd.Radius * WorldView.VisualMul(bd.Kind) * 0.7f;
+                for (int k = 0; k < 4 && !inside; k++)
+                {
+                    var off = k == 0 ? new Vec2(rr, 0f) : k == 1 ? new Vec2(-rr, 0f) : k == 2 ? new Vec2(0f, rr) : new Vec2(0f, -rr);
+                    inside = Ui.Contains(rect, view.ToScreen(bd.Pos + off));
+                }
+                if (inside) hits.Add(bd);
+            }
+            if (hits.Count == 0) return;
+            BuildingKind best = hits[0].Kind; int bestScore = -1;
+            foreach (var h in hits)
+            {
+                int n = 0; foreach (var o in hits) if (o.Kind == h.Kind) n++;
+                int score = (SimMatch.IsProducer(h) ? 1000 : 0) + (h.Kind == BuildingKind.Municipio ? 500 : 0) + (h.Kind == BuildingKind.Muro ? -100 : 0) + n;
+                if (score > bestScore) { bestScore = score; best = h.Kind; }
+            }
+            var c = new Vector2(rect.X + rect.Width * 0.5f, rect.Y + rect.Height * 0.5f);
+            SimBuilding primary = null; float pd = float.MaxValue;
+            foreach (var h in hits)
+            {
+                if (h.Kind != best) continue;
+                SameBuildings.Add(h.Id);
+                float d = Vector2.Distance(view.ToScreen(h.Pos), c);
+                if (d < pd) { pd = d; primary = h; }
+            }
+            SelectedBuilding = primary.Id;
+            if (SameBuildings.Count < 2) SameBuildings.Clear();
+            Audio.Play(Sfx.Click, 0.6f);
+        }
+
+        /// <summary>Gli edifici selezionati dello stesso tipo (almeno quello principale).</summary>
+        public List<SimBuilding> SelectedSameKind(SimMatch match)
+        {
+            var list = new List<SimBuilding>();
+            var main = SelectedBuilding != 0 ? FindBuilding(match, SelectedBuilding) : null;
+            if (main == null) return list;
+            list.Add(main);
+            foreach (var id in SameBuildings)
+            {
+                var o = FindBuilding(match, id);
+                if (o != null && o != main && o.Kind == main.Kind && o.Team == main.Team) list.Add(o);
+            }
+            return list;
         }
 
         void RightClick(Session session, WorldView view, SimMatch match, Vector2 mouse)
@@ -485,9 +563,9 @@ namespace Vexillum.Desktop
             var at = view.ToWorld(mouse);
             if (ws.Length > 0)
             {
-                // Lavoratori: clic destro su un proprio edificio da finire o da riparare = ci lavorano; altrove = vanno lì
+                // Lavoratori: clic destro su un proprio edificio da finire o da riparare, o su una segheria o miniera (raccolta) = ci lavorano; altrove = vanno lì
                 var tb = PickBuilding(match, view, mouse);
-                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f))
+                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f || SimMatch.IsGatherSite(tb)))
                 {
                     session.Issue(GameCommand.WorkerBuild(team, ws, tb.Id));
                     Mark(tb.Pos, false);
@@ -506,8 +584,10 @@ namespace Vexillum.Desktop
                 var sb = SelectedBuilding != 0 ? FindBuilding(match, SelectedBuilding) : null;
                 if (sb != null && sb.Team == team)
                 {
-                    session.Issue(GameCommand.Rally(team, at));
-                    session.Notify("Punto di raduno fissato.", true);
+                    // Solo per questo edificio (e per gli altri dello stesso tipo presi col riquadro)
+                    var all = SelectedSameKind(match);
+                    foreach (var o in all) session.Issue(GameCommand.Rally(team, o.Id, at));
+                    session.Notify(all.Count > 1 ? "Punto di raduno fissato per " + all.Count + " edifici." : "Punto di raduno fissato per questo edificio.", true);
                     Mark(at, false);
                 }
                 // Niente di proprio selezionato: menu di costruzione accanto al puntatore
@@ -515,9 +595,9 @@ namespace Vexillum.Desktop
                 return;
             }
             var target = PickRegiment(match, view, mouse);
-            if (target != null && target.Team != team) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
+            if (target != null && !match.Allied(target.Team, team)) { session.Issue(GameCommand.Attack(team, own, target.Id)); Mark(target.Centroid, true); return; }
             var b = PickBuilding(match, view, mouse);
-            if (b != null && b.Team != team) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
+            if (b != null && !match.Allied(b.Team, team)) { session.Issue(GameCommand.AttackBuilding(team, own, b.Id)); Mark(b.Pos, true); return; }
             if (Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl)) session.Issue(GameCommand.Patrol(team, own, at));
             else session.Issue(GameCommand.Move(team, own, at));
             Mark(at, false);
@@ -544,6 +624,8 @@ namespace Vexillum.Desktop
                     if (d2 < best) { best = d2; pos = new Vec2(d.X, d.Z); }
                 }
             }
+            // Fattoria: si aggancia al posto libero più vicino della griglia attorno a un granaio o al Municipio
+            if (kind == BuildingKind.Fattoria && match.FindFarmSlot(team, pos, out var fslot, out _)) pos = fslot;
             string problem = match.PlaceProblem(team, kind, pos);
             bool valid = problem == null;
             view.GhostKind = PlaceKind;

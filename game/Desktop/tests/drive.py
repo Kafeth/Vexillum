@@ -19,11 +19,14 @@ time.sleep(4)
 d = display.Display(DISP)
 root = d.screen().root
 
+# Con il rendering software e le ombre un fotogramma può durare più di 60 ms: VEXILLUM_TEST_HOLD allunga la pressione dei tasti
+HOLD = float(os.environ.get("VEXILLUM_TEST_HOLD", "0.06"))
+
 def move(x, y):
     xtest.fake_input(d, X.MotionNotify, x=x, y=y); d.sync(); time.sleep(0.08)
 def click(x, y, button=1):
     move(x, y)
-    xtest.fake_input(d, X.ButtonPress, button); d.sync(); time.sleep(0.07)
+    xtest.fake_input(d, X.ButtonPress, button); d.sync(); time.sleep(max(0.07, HOLD))
     xtest.fake_input(d, X.ButtonRelease, button); d.sync(); time.sleep(0.2)
 def drag(x1, y1, x2, y2, button=1, steps=8):
     move(x1, y1)
@@ -35,7 +38,7 @@ def key(name, shift=False):
     ks = XK.string_to_keysym(name); kc = d.keysym_to_keycode(ks)
     if shift:
         sk = d.keysym_to_keycode(XK.string_to_keysym("Shift_L")); xtest.fake_input(d, X.KeyPress, sk)
-    xtest.fake_input(d, X.KeyPress, kc); d.sync(); time.sleep(0.06)
+    xtest.fake_input(d, X.KeyPress, kc); d.sync(); time.sleep(HOLD)
     xtest.fake_input(d, X.KeyRelease, kc)
     if shift: xtest.fake_input(d, X.KeyRelease, sk)
     d.sync(); time.sleep(0.25)

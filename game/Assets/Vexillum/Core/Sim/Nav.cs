@@ -93,9 +93,50 @@ namespace Vexillum.Core.Sim
         }
 
         /// <summary>
+        /// Prossima tappa per un soldato rimasto incastrato tra le rocce mentre andava verso <paramref name="to"/>: prima il centro
+        /// della cella libera più vicina (le celle libere hanno 6 m di margine dagli ostacoli), poi il primo punto del percorso da lì.
+        /// </summary>
+        public Vec2 Unstick(Vec2 from, Vec2 to)
+        {
+            NearestFree(from, out int sx, out int sz);
+            var c = new Vec2(Cx(sx), Cz(sz));
+            if (Vec2.Distance(c, from) > 3f) return c;
+            var p = FindPath(c, to);
+            return p.Count > 0 ? p[0] : to;
+        }
+
+        /// <summary>
         /// Il punto stesso se è praticabile, altrimenti il centro della cella libera più vicina: serve a non mandare ancore e
         /// destinazioni dentro le rocce (prima un reggimento poteva entrarci e i suoi soldati non riuscivano più a raggiungerlo).
         /// </summary>
+        /// <summary>Celle raggiungibili da un punto (riempimento a 8 direzioni senza tagliare gli angoli), come fa A*.</summary>
+        public bool[] Reachable(Vec2 from)
+        {
+            var seen = new bool[_n * _n];
+            NearestFree(from, out int fx, out int fz);
+            var q = new Queue<int>();
+            int s0 = fz * _n + fx;
+            seen[s0] = true; q.Enqueue(s0);
+            while (q.Count > 0)
+            {
+                int cur = q.Dequeue(), cx = cur % _n, cz = cur / _n;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int x = cx + dx, z = cz + dz;
+                        if ((dx == 0 && dz == 0) || x < 0 || z < 0 || x >= _n || z >= _n) continue;
+                        int nb = z * _n + x;
+                        if (seen[nb] || B(nb)) continue;
+                        if (dx != 0 && dz != 0 && (B(cz * _n + x) || B(z * _n + cx))) continue;
+                        seen[nb] = true; q.Enqueue(nb);
+                    }
+            }
+            return seen;
+        }
+
+        /// <summary>Il punto cade in una cella raggiungibile secondo <see cref="Reachable"/>.</summary>
+        public bool ReachableAt(bool[] reach, float x, float z) { return reach[IZ(z) * _n + IX(x)]; }
+
         public Vec2 FreePoint(Vec2 p)
         {
             if (!_map.IsBlockedAt(p.X, p.Y) && !_extra[IZ(p.Y) * _n + IX(p.X)]) return p;

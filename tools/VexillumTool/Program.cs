@@ -30,13 +30,39 @@ namespace VexillumTool
                 case "balance": return SimCommands.Balance(args);
                 case "levels": return SimCommands.Levels(args);
                 case "perf": return SimCommands.Perf(args);
+                case "costs": // costi e tempi per unità di ogni civiltà
+                    foreach (var civ in Civilizations.All)
+                    {
+                        Console.WriteLine(civ.Id);
+                        for (int c = 0; c < Vexillum.Core.UnitClasses.Count; c++)
+                        {
+                            var st = civ.Stats((Vexillum.Core.UnitClass)c);
+                            GameRules.UnitCost(st, out float f, out float w, out float g);
+                            Console.WriteLine($"  {civ.UnitName((Vexillum.Core.UnitClass)c),-28} size {st.RegimentSize,4} cibo {f,4} legno {w,4} oro {g,4} tempo {GameRules.UnitTrainTime(st):F1}s tier {st.Tier}");
+                        }
+                    }
+                    return 0;
                 case "info": return Info(args[1]);
                 case "map": return PrintMap(args.Length > 1 ? args[1] : MapLibrary.ValleDelFalco);
+                case "pathdebug":
+                {
+                    var pm = MapLibrary.Get(args[1]);
+                    var nav = new Vexillum.Core.Sim.NavGrid(pm);
+                    var to = new Vec2(float.Parse(args[2]), float.Parse(args[3]));
+                    var reach = nav.Reachable(new Vec2(pm.StartX[0], pm.StartZ[0]));
+                    Console.WriteLine($"raggiungibile (riempimento): {nav.ReachableAt(reach, to.X, to.Y)} bloccato {pm.IsBlockedAt(to.X, to.Y)}");
+                    var cur = new Vec2(pm.StartX[0], pm.StartZ[0]);
+                    foreach (var p in nav.FindPath(cur, to)) { Console.WriteLine($"  {p.X:F0},{p.Y:F0} libero {nav.LineClear(cur, p)}"); cur = p; }
+                    return 0;
+                }
+                case "mapdump": return DumpMap(args[1], args.Length > 2 ? int.Parse(args[2]) : 1, args.Length > 3 ? args[3] : args[1] + ".bin");
                 case "digest": return Digest(args[1]);
                 case "docs": return DocCommands.Units(args);
                 case "evolve": return EvolveCommands.Run(args);
                 case "timeline": return EvolveCommands.Timeline(args);
                 case "duel": return DuelCommand.Run(args);
+                case "fingerprint": return SimCommands.Fingerprint(args);
+                case "teams": return SimCommands.Teams(args);
                 case "battletrace": return DuelCommand.Trace(args);
                 case "idlecheck": return DuelCommand.IdleCheck(args);
                 default: Console.WriteLine("Comando sconosciuto: " + args[0]); return 1;
@@ -105,6 +131,27 @@ namespace VexillumTool
             return 0;
         }
 
+        /// <summary>
+        /// Esporta una mappa in binario per le anteprime (tools/maps/render.py): grid (i32), size (f32), altezze (f32), bloccato (u8),
+        /// numero di giacimenti (i32) con tipo (u8), x, z (f32), numero di basi (i32) con x, z (f32).
+        /// </summary>
+        static int DumpMap(string id, int per, string path)
+        {
+            var map = MapLibrary.Get(id, per);
+            using (var w = new BinaryWriter(File.Create(path)))
+            {
+                w.Write(map.Grid); w.Write(map.Size);
+                foreach (var h in map.Height) w.Write(h);
+                foreach (var b in map.Blocked) w.Write((byte)(b ? 1 : 0));
+                w.Write(map.Deposits.Length);
+                foreach (var d in map.Deposits) { w.Write((byte)d.Kind); w.Write(d.X); w.Write(d.Z); }
+                w.Write(map.StartX.Length);
+                for (int i = 0; i < map.StartX.Length; i++) { w.Write(map.StartX[i]); w.Write(map.StartZ[i]); }
+            }
+            Console.WriteLine($"{map.Name}: {map.Deposits.Length} giacimenti, {map.StartX.Length} basi -> {path}");
+            return 0;
+        }
+
         /// <summary>Rilievo in ASCII: '#' impraticabile, cifre 0-9 per l'altezza (0 = bassa), 'L' legno, 'O' oro, 'A' e 'B' basi.</summary>
         static int PrintMap(string id)
         {
@@ -118,6 +165,9 @@ namespace VexillumTool
             int blocked = 0;
             foreach (var b in map.Blocked) if (b) blocked++;
             Console.WriteLine($"impraticabile: {100.0 * blocked / map.Blocked.Length:F1}%");
+            int under = 0, deep = 0;
+            foreach (var h in map.Height) { if (h < -0.3f) under++; if (h < GameRules.DeepWater) deep++; }
+            Console.WriteLine($"sott'acqua: {100.0 * under / map.Height.Length:F1}% · acqua profonda: {100.0 * deep / map.Height.Length:F1}%");
             var rows = new List<string>();
             for (int iz = map.Grid - step; iz >= 0; iz -= step)
             {
@@ -126,7 +176,9 @@ namespace VexillumTool
                 {
                     float x = map.WorldX(ix), z = map.WorldZ(iz);
                     char c;
-                    if (map.Blocked[iz * map.Grid + ix]) c = '#';
+                    if (map.Height[iz * map.Grid + ix] < GameRules.DeepWater) c = '~';
+                    else if (map.Blocked[iz * map.Grid + ix]) c = '#';
+                    else if (map.Height[iz * map.Grid + ix] < -0.3f) c = ',';
                     else
                     {
                         int lvl = (int)Math.Max(0, Math.Min(9, (map.Height[iz * map.Grid + ix] - minH) / Math.Max(1f, maxH - minH) * 10f));
@@ -179,6 +231,35 @@ namespace VexillumTool
         static void MapTests()
         {
             Check(MapLibrary.All.Length >= 3, "almeno tre mappe");
+            // Varianti a squadre: basi a coppie speculari, praticabili, distanti tra loro; ogni base ha legno e oro vicini
+            foreach (var bm in MapLibrary.All)
+                for (int per = 2; per <= 4; per++)
+                {
+                    var tm = MapLibrary.Get(bm.Id, per);
+                    Check(tm.StartX.Length == per * 2, "basi " + per + "v" + per + " " + bm.Id);
+                    bool ok = true, far = true, res = true;
+                    for (int i = 0; i < tm.StartX.Length; i++)
+                    {
+                        if (i % 2 == 0 && (Math.Abs(tm.StartX[i] + tm.StartX[i + 1]) > 1e-3f || Math.Abs(tm.StartZ[i] - tm.StartZ[i + 1]) > 1e-3f)) ok = false;
+                        if (tm.IsBlockedAt(tm.StartX[i], tm.StartZ[i])) ok = false;
+                        for (int j = 0; j < i; j++)
+                        {
+                            float dx = tm.StartX[i] - tm.StartX[j], dz = tm.StartZ[i] - tm.StartZ[j];
+                            if (dx * dx + dz * dz < 160f * 160f) far = false;
+                        }
+                        bool wood = false, gold = false;
+                        foreach (var d in tm.Deposits)
+                        {
+                            float dx = d.X - tm.StartX[i], dz = d.Z - tm.StartZ[i];
+                            if (dx * dx + dz * dz > 125f * 125f) continue;
+                            if (d.Kind == DepositKind.Legno) wood = true; else gold = true;
+                        }
+                        if (!wood || !gold) res = false;
+                    }
+                    Check(ok, "basi speculari e praticabili " + per + "v" + per + " " + bm.Id);
+                    Check(far, "basi distanti " + per + "v" + per + " " + bm.Id);
+                    Check(res, "legno e oro vicino a ogni base " + per + "v" + per + " " + bm.Id);
+                }
             foreach (var m in MapLibrary.All)
             {
                 string id = m.Id;
@@ -251,7 +332,8 @@ namespace VexillumTool
                 for (int i = 0; i < UnitClasses.Count; i++)
                 {
                     var s = civ.Units[i];
-                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && s.MeleeDamage > 0 && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
+                    bool nonCombat = GameRules.IsNonCombat((UnitClass)i);
+                    Check(s.RegimentSize > 0 && s.Health > 0 && s.Speed > 0 && (s.MeleeDamage > 0) != nonCombat && s.RecruitTime > 0, $"statistiche positive {civ.Id}/{i}");
                     bool earlyCav = civ.Id == Civilizations.Grifone && (UnitClass)i == UnitClass.CavalleriaLeggera; // eccezione voluta: cavalleggeri del Grifone al tier 1
                     Check(s.Tier == (earlyCav ? 1 : GameRules.TierOf((UnitClass)i)), $"tier coerente {civ.Id}/{i}");
                     Check((int)s.Archetype < UnitClasses.BaseCount, $"archetipo base {civ.Id}/{i}");

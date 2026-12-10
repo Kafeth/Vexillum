@@ -77,7 +77,9 @@ namespace VexillumTool
             bool same = Array.IndexOf(args, "--same-mix") >= 0;
             int mi = Array.IndexOf(args, "--map");
             string map = mi >= 0 && mi + 1 < args.Length ? args[mi + 1] : MapLibrary.ValleDelFalco;
-            var m = new SimMatch(new SimSettings { Seed = seed, MapId = map, CivA = a, CivB = b, BattleMode = true, BattleRegiments = 24, BattleSameMix = same, MaxSeconds = 900f });
+            int ri = Array.IndexOf(args, "--regs");
+            int regs = ri >= 0 && ri + 1 < args.Length ? int.Parse(args[ri + 1], CultureInfo.InvariantCulture) : 24;
+            var m = new SimMatch(new SimSettings { Seed = seed, MapId = map, CivA = a, CivB = b, BattleMode = true, BattleRegiments = regs, BattleSameMix = same, MaxSeconds = 900f });
             var arch = new[] { UnitClass.FanteriaPesante, UnitClass.Picchieri, UnitClass.Arcieri, UnitClass.CavalleriaPesante };
             Console.WriteLine($"costo: {m.BattleArmyCost(0):F0} contro {m.BattleArmyCost(1):F0}");
             Console.WriteLine("  t    | " + a + " (fant pic arc cav | vita)  ||  " + b);
@@ -107,6 +109,9 @@ namespace VexillumTool
                 foreach (var r in m.Regiments)
                     if (r.Alive > 0)
                         Console.WriteLine($"  sq{r.Team} {r.Class,-18} vivi {r.Alive,3} pos ({r.Centroid.X,6:F0},{r.Centroid.Y,6:F0}) modo {r.Mode,-14} ordine {(r.Order.Active ? "sì" : "no")} dest ({r.Order.Destination.X,5:F0},{r.Order.Destination.Y,5:F0}) bersaglio {(r.Order.Target != null ? r.Order.Target.Id + "/" + r.Order.Target.Alive : "-")} nemico {(r.Enemy != null ? r.Enemy.Id.ToString() : "-")} d {r.EnemyDistance,6:F0} id {r.Id} anc ({r.Anchor.X:F0},{r.Anchor.Y:F0}) path {(r.Path == null ? "-" : r.PathIndex + "/" + r.Path.Count + (r.PathIndex < r.Path.Count ? $" wp ({r.Path[r.PathIndex].X:F0},{r.Path[r.PathIndex].Y:F0})" : ""))} bloccata {m.Map.IsBlockedAt(r.Order.Destination.X, r.Order.Destination.Y)} ancora-bloccata {m.Map.IsBlockedAt(r.Anchor.X, r.Anchor.Y)} lag {Vec2.Distance(r.Anchor, r.Centroid):F0}");
+            if (Array.IndexOf(args, "--soldiers") >= 0)
+                for (int i = 0; i < m.SoldierCount; i++)
+                    Console.WriteLine($"    sold sq{m.SoldierRegiment(i).Team} reg {m.SoldierRegiment(i).Id} ({m.SoldierX(i):F1},{m.SoldierZ(i):F1}) h {m.Map.HeightAt(m.SoldierX(i), m.SoldierZ(i)):F1} blocc {m.Map.IsBlockedAt(m.SoldierX(i), m.SoldierZ(i))}");
             Console.WriteLine($"fine a {m.Time:F0}s: vince {(m.Winner < 0 ? "nessuno" : m.Teams[m.Winner].Civ.Id)} ({m.EndReason})");
             return 0;
         }

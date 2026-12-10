@@ -82,10 +82,11 @@ namespace Vexillum.Desktop
         {
             var t = _prev; _prev = _cur; _cur = t; _cur.Clear();
             int sw = Raylib.GetScreenWidth(), sh = Raylib.GetScreenHeight();
-            float want = Settings.TextScale;
             float fit = Math.Max(1f, Math.Min(sw / MinW, sh / MinH));
+            float want = Settings.AutoTextScale ? fit : Settings.TextScale;
             Scale = want > 1f ? Math.Min(want, fit) : want;
             ScaleLimited = Scale < want - 0.001f;
+            Fit = fit;
             W = (int)MathF.Floor(sw / Scale);
             H = (int)MathF.Floor(sh / Scale);
             ScreenMouse = Raylib.GetMousePosition();
@@ -126,12 +127,19 @@ namespace Vexillum.Desktop
         /// <summary>Prima lettera maiuscola (i nomi delle regole sono in minuscolo).</summary>
         public static string Cap(string s) { return string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1); }
 
+        /// <summary>Scala massima che lo schermo permette (l'interfaccia deve restare almeno 960×680 punti).</summary>
+        public static float Fit = 1f;
+
+        /// <summary>I testi piccoli (sotto 16 punti) si disegnano un po' più grandi, perché restino leggibili anche a scala 100%.</summary>
+        static float Sz(float size) { return size < 16f ? size * Math.Min(1.15f, 16f / size) : size; }
+
         public static void Label(string s, float x, float y, float size, Color c)
         {
-            Raylib.DrawTextEx(Font, s, new Vector2(MathF.Round(x), MathF.Round(y)), size, 0f, c);
+            float z = Sz(size);
+            Raylib.DrawTextEx(Font, s, new Vector2(MathF.Round(x), MathF.Round(y - (z - size) * 0.5f)), z, 0f, c);
         }
 
-        public static float Measure(string s, float size) { return Raylib.MeasureTextEx(Font, s, size, 0f).X; }
+        public static float Measure(string s, float size) { return Raylib.MeasureTextEx(Font, s, Sz(size), 0f).X; }
 
         public static void LabelRight(string s, float xRight, float y, float size, Color c) { Label(s, xRight - Measure(s, size), y, size, c); }
 
@@ -252,11 +260,16 @@ namespace Vexillum.Desktop
             float bw = r.Height;
             Label("Dimensione caratteri", r.X, r.Y + (r.Height - 14f) * 0.5f, 14f, Dim);
             float vx = r.X + r.Width - bw * 2 - vw;
+            // Scala automatica: equivale alla voce più vicina sotto la scala attuale; "+" oltre il massimo dello schermo torna ad "auto"
             int i = Settings.TextScaleIndex;
-            if (Button(new Rectangle(vx, r.Y, bw, r.Height), "−", i > 0, "Caratteri più piccoli", 16f)) { Settings.TextScaleIndex = i - 1; Settings.Save(); }
-            string v = (Settings.TextScale * 100f).ToString("0") + "%";
+            if (i < 0) { i = 0; for (int k = 0; k < Settings.TextScales.Length; k++) if (Settings.TextScales[k] <= Scale + 0.001f) i = k; }
+            bool atMax = Settings.AutoTextScale || Settings.TextScales[i] >= Fit - 0.001f;
+            if (Button(new Rectangle(vx, r.Y, bw, r.Height), "−", i > 0 || Settings.AutoTextScale, "Caratteri più piccoli", 16f))
+            { Settings.TextScaleIndex = Settings.AutoTextScale && Settings.TextScales[i] < Scale - 0.001f ? i : Math.Max(0, i - 1); Settings.Save(); }
+            string v = Settings.AutoTextScale ? "Auto" : (Settings.TextScale * 100f).ToString("0") + "%";
             LabelCenter(v, vx + bw + vw * 0.5f, r.Y + (r.Height - 16f) * 0.5f, 16f, ScaleLimited ? Accent : Text);
-            if (Button(new Rectangle(vx + bw + vw, r.Y, bw, r.Height), "+", i < Settings.TextScales.Length - 1, "Caratteri più grandi", 16f)) { Settings.TextScaleIndex = i + 1; Settings.Save(); }
+            if (Button(new Rectangle(vx + bw + vw, r.Y, bw, r.Height), "+", !Settings.AutoTextScale, atMax ? "Automatica: grande quanto lo schermo permette" : "Caratteri più grandi", 16f))
+            { Settings.TextScaleIndex = atMax || i >= Settings.TextScales.Length - 1 ? -1 : i + 1; Settings.Save(); }
         }
 
         public static void Bar(Rectangle r, float fraction, Color fill, Color? back = null)

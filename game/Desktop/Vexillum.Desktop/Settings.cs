@@ -13,6 +13,8 @@ namespace Vexillum.Desktop
         Hold, Stop, Merge, Pause, SpeedUp, SpeedDown,
         CenterSelection, JumpToAlert, IdleWorker, SelectArmy, BuildMenu, TrainWorker, Demolish,
         Fog, Help, ShowFps, Screenshot,
+        // Pannello comandi in basso a sinistra: griglia 3×5, un tasto per casella (righe QWERT / ASDFG / ZXCVB)
+        Grid0, Grid1, Grid2, Grid3, Grid4, Grid5, Grid6, Grid7, Grid8, Grid9, Grid10, Grid11, Grid12, Grid13, Grid14,
     }
 
     /// <summary>Impostazioni del giocatore salvate tra una sessione e l'altra (file di testo chiave=valore in %LOCALAPPDATA%\Vexillum).</summary>
@@ -20,9 +22,11 @@ namespace Vexillum.Desktop
     {
         // ───────── Interfaccia ─────────
         /// <summary>Dimensioni possibili di caratteri e interfaccia.</summary>
-        public static readonly float[] TextScales = { 0.85f, 1f, 1.15f, 1.3f, 1.5f, 1.75f, 2f };
+        public static readonly float[] TextScales = { 0.85f, 1f, 1.15f, 1.3f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 3f };
         /// <summary>Indice in <see cref="TextScales"/> scelto dal giocatore.</summary>
-        public static int TextScaleIndex = 1;
+        /// <summary>-1 = automatica: l'interfaccia si ingrandisce quanto lo schermo permette (su 1920×1080 circa 160%).</summary>
+        public static int TextScaleIndex = -1;
+        public static bool AutoTextScale { get { return TextScaleIndex < 0; } }
         public static float TextScale { get { return TextScales[Math.Clamp(TextScaleIndex, 0, TextScales.Length - 1)]; } }
         public static bool ShowFps;
         public static bool ShowLog = true;
@@ -46,6 +50,8 @@ namespace Vexillum.Desktop
         public static int UnitDetail = 2;
         /// <summary>Fumo, fiamme e animazioni degli edifici.</summary>
         public static bool BuildingEffects = true;
+        /// <summary>Ombre proiettate dal sole.</summary>
+        public static bool Shadows = true;
 
         // ───────── Audio (0–100) ─────────
         public static int MasterVolume = 80, MusicVolume = 45, SfxVolume = 80, AlertVolume = 90;
@@ -63,32 +69,35 @@ namespace Vexillum.Desktop
         public static int DefaultSpeedIndex = 1;
         public static bool PauseWhenUnfocused;
         public static bool ConfirmDemolish = true;
+        /// <summary>Riquadro: true = i lavoratori si selezionano insieme all'esercito; false = mai, solo tenendo Alt (come in AoE2).</summary>
+        public static bool WorkersInBox = true;
         public static bool Hints = true;
         public static bool AutoGroup;
         public static bool AttackAlerts = true;
 
         // ───────── Ultime scelte del menu ─────────
         public static string LastMap, LastCiv, LastEnemy;
-        public static int LastAi = 1, LastSeed = 1;
+        public static int LastAi = 1, LastSeed = 1, LastPerSide = 1;
         public static bool LastBattle;
 
         public static KeyboardKey Default(KeyAction a)
         {
             switch (a)
             {
-                case KeyAction.CamForward: return KeyboardKey.W;
-                case KeyAction.CamBack: return KeyboardKey.S;
-                case KeyAction.CamLeft: return KeyboardKey.A;
-                case KeyAction.CamRight: return KeyboardKey.D;
-                case KeyAction.RotateLeft: return KeyboardKey.Q;
-                case KeyAction.RotateRight: return KeyboardKey.E;
+                // Le lettre QWERT/ASDFG/ZXCVB restano al pannello comandi: la telecamera va con le frecce
+                case KeyAction.CamForward: return KeyboardKey.Up;
+                case KeyAction.CamBack: return KeyboardKey.Down;
+                case KeyAction.CamLeft: return KeyboardKey.Left;
+                case KeyAction.CamRight: return KeyboardKey.Right;
+                case KeyAction.RotateLeft: return KeyboardKey.PageUp;
+                case KeyAction.RotateRight: return KeyboardKey.PageDown;
                 case KeyAction.Hold: return KeyboardKey.H;
-                case KeyAction.Stop: return KeyboardKey.X;
+                case KeyAction.Stop: return KeyboardKey.Null;
                 case KeyAction.Merge: return KeyboardKey.M;
                 case KeyAction.Pause: return KeyboardKey.P;
                 case KeyAction.SpeedUp: return KeyboardKey.Equal;
                 case KeyAction.SpeedDown: return KeyboardKey.Minus;
-                case KeyAction.CenterSelection: return KeyboardKey.C;
+                case KeyAction.CenterSelection: return KeyboardKey.Home;
                 case KeyAction.JumpToAlert: return KeyboardKey.Space;
                 case KeyAction.IdleWorker: return KeyboardKey.Period;
                 case KeyAction.SelectArmy: return KeyboardKey.Comma;
@@ -99,7 +108,9 @@ namespace Vexillum.Desktop
                 case KeyAction.Help: return KeyboardKey.F1;
                 case KeyAction.ShowFps: return KeyboardKey.F3;
                 case KeyAction.Screenshot: return KeyboardKey.F12;
-                default: return KeyboardKey.Null;
+                default:
+                    if (a >= KeyAction.Grid0 && a <= KeyAction.Grid14) return GridDefaults[a - KeyAction.Grid0];
+                    return KeyboardKey.Null;
             }
         }
 
@@ -130,12 +141,31 @@ namespace Vexillum.Desktop
                 case KeyAction.Help: return "Aiuto";
                 case KeyAction.ShowFps: return "Mostra FPS";
                 case KeyAction.Screenshot: return "Istantanea";
-                default: return a.ToString();
+                default:
+                    if (a >= KeyAction.Grid0 && a <= KeyAction.Grid14) { int i = a - KeyAction.Grid0; return "Comandi: riga " + (i / 5 + 1) + ", casella " + (i % 5 + 1); }
+                    return a.ToString();
             }
         }
 
+        static readonly KeyboardKey[] GridDefaults =
+        {
+            KeyboardKey.Q, KeyboardKey.W, KeyboardKey.E, KeyboardKey.R, KeyboardKey.T,
+            KeyboardKey.A, KeyboardKey.S, KeyboardKey.D, KeyboardKey.F, KeyboardKey.G,
+            KeyboardKey.Z, KeyboardKey.X, KeyboardKey.C, KeyboardKey.V, KeyboardKey.B,
+        };
+        public static bool IsGrid(KeyAction a) { return a >= KeyAction.Grid0 && a <= KeyAction.Grid14; }
+        public static KeyAction Grid(int slot) { return KeyAction.Grid0 + slot; }
+        /// <summary>Tasti occupati in questo momento da una casella piena del pannello comandi: le azioni generali con lo stesso tasto tacciono.</summary>
+        public static readonly HashSet<KeyboardKey> CardKeys = new HashSet<KeyboardKey>();
+
         public static KeyboardKey Key(KeyAction a) { return Keys.TryGetValue(a, out var k) ? k : Default(a); }
-        public static bool Pressed(KeyAction a) { var k = Key(a); return k != KeyboardKey.Null && Raylib.IsKeyPressed(k); }
+        public static bool Pressed(KeyAction a)
+        {
+            var k = Key(a);
+            if (k == KeyboardKey.Null) return false;
+            if (!IsGrid(a) && CardKeys.Contains(k)) return false;
+            return Raylib.IsKeyPressed(k);
+        }
         public static bool Down(KeyAction a) { var k = Key(a); return k != KeyboardKey.Null && Raylib.IsKeyDown(k); }
 
         public static string KeyName(KeyboardKey k)
@@ -180,7 +210,18 @@ namespace Vexillum.Desktop
         public static Color TeamColor(int team)
         {
             if (team == 1 && ColorblindTeams) return new Color(236, 150, 40, 255);
-            return team == 0 ? new Color(64, 122, 224, 255) : new Color(217, 71, 59, 255);
+            switch (team)
+            {
+                // Lato ovest (indici pari) in toni freddi, lato est (dispari) in toni caldi: gli alleati si riconoscono a colpo d'occhio
+                case 0: return new Color(64, 122, 224, 255);   // blu
+                case 1: return new Color(217, 71, 59, 255);    // rosso
+                case 2: return new Color(40, 176, 170, 255);   // verde acqua
+                case 3: return ColorblindTeams ? new Color(250, 225, 80, 255) : new Color(236, 150, 40, 255); // arancio
+                case 4: return new Color(86, 170, 70, 255);    // verde
+                case 5: return new Color(196, 70, 170, 255);   // porpora
+                case 6: return new Color(140, 110, 230, 255);  // viola
+                default: return new Color(222, 196, 60, 255);  // giallo
+            }
         }
 
         static string FilePath
@@ -210,7 +251,8 @@ namespace Vexillum.Desktop
                     }
                     switch (key)
                     {
-                        case "dimensione_testo":
+                        case "scala_interfaccia":
+                            if (v == "auto") { TextScaleIndex = -1; break; }
                             if (float.TryParse(v, NumberStyles.Float, Ci, out float s))
                             {
                                 // Il valore salvato è la scala: si sceglie la voce più vicina
@@ -232,6 +274,7 @@ namespace Vexillum.Desktop
                         case "antialiasing": Msaa = Bool(v, Msaa); break;
                         case "dettaglio_truppe": UnitDetail = Int(v, UnitDetail, 0, 2); break;
                         case "effetti_edifici": BuildingEffects = Bool(v, BuildingEffects); break;
+                        case "ombre": Shadows = Bool(v, Shadows); break;
                         case "volume_generale": MasterVolume = Int(v, MasterVolume, 0, 100); break;
                         case "volume_musica": MusicVolume = Int(v, MusicVolume, 0, 100); break;
                         case "volume_effetti": SfxVolume = Int(v, SfxVolume, 0, 100); break;
@@ -246,6 +289,7 @@ namespace Vexillum.Desktop
                         case "velocita_partita": DefaultSpeedIndex = Int(v, DefaultSpeedIndex, 0, Session.Speeds.Length - 1); break;
                         case "pausa_in_background": PauseWhenUnfocused = Bool(v, PauseWhenUnfocused); break;
                         case "conferma_demolizione": ConfirmDemolish = Bool(v, ConfirmDemolish); break;
+                        case "lavoratori_nel_riquadro": WorkersInBox = Bool(v, WorkersInBox); break;
                         case "consigli": Hints = Bool(v, Hints); break;
                         case "raggruppa_da_solo": AutoGroup = Bool(v, AutoGroup); break;
                         case "avvisi_attacco": AttackAlerts = Bool(v, AttackAlerts); break;
@@ -255,6 +299,7 @@ namespace Vexillum.Desktop
                         case "ultima_ia": LastAi = Int(v, LastAi, 0, 2); break;
                         case "ultimo_seme": LastSeed = Int(v, LastSeed, 1, int.MaxValue); break;
                         case "ultima_battaglia": LastBattle = Bool(v, LastBattle); break;
+                        case "ultimo_formato": LastPerSide = Int(v, LastPerSide, 1, 4); break;
                     }
                 }
             }
@@ -269,17 +314,17 @@ namespace Vexillum.Desktop
                 var w = new System.Text.StringBuilder();
                 void P(string k, object v) { w.Append(k).Append('=').Append(Convert.ToString(v, Ci)).Append('\n'); }
                 void B(string k, bool v) { P(k, v ? "1" : "0"); }
-                P("dimensione_testo", TextScale.ToString("0.##", Ci));
+                P("scala_interfaccia", AutoTextScale ? "auto" : TextScale.ToString("0.##", Ci));
                 B("mostra_fps", ShowFps); B("registro", ShowLog); B("suggerimenti_tooltip", Tooltips); B("colori_daltonici", ColorblindTeams); P("etichette_reggimenti", RegimentTags);
                 P("finestra", WindowMode); P("larghezza", WindowW); P("altezza", WindowH); B("vsync", VSync); P("limite_fps", FpsLimitIndex); B("antialiasing", Msaa);
-                P("dettaglio_truppe", UnitDetail); B("effetti_edifici", BuildingEffects);
+                P("dettaglio_truppe", UnitDetail); B("effetti_edifici", BuildingEffects); B("ombre", Shadows);
                 P("volume_generale", MasterVolume); P("volume_musica", MusicVolume); P("volume_effetti", SfxVolume); P("volume_avvisi", AlertVolume); B("muto_in_background", MuteWhenUnfocused);
                 B("scorrimento_bordi", EdgeScroll); P("velocita_telecamera", CameraSpeed); P("velocita_bordi", EdgeScrollSpeed); P("velocita_rotazione", RotateSpeed); P("velocita_zoom", ZoomSpeed); B("trascina_invertito", InvertDrag);
-                P("velocita_partita", DefaultSpeedIndex); B("pausa_in_background", PauseWhenUnfocused); B("conferma_demolizione", ConfirmDemolish); B("consigli", Hints); B("raggruppa_da_solo", AutoGroup); B("avvisi_attacco", AttackAlerts);
+                P("velocita_partita", DefaultSpeedIndex); B("pausa_in_background", PauseWhenUnfocused); B("conferma_demolizione", ConfirmDemolish); B("lavoratori_nel_riquadro", WorkersInBox); B("consigli", Hints); B("raggruppa_da_solo", AutoGroup); B("avvisi_attacco", AttackAlerts);
                 if (LastMap != null) P("ultima_mappa", LastMap);
                 if (LastCiv != null) P("ultima_civilta", LastCiv);
                 if (LastEnemy != null) P("ultimo_nemico", LastEnemy);
-                P("ultima_ia", LastAi); P("ultimo_seme", LastSeed); B("ultima_battaglia", LastBattle);
+                P("ultima_ia", LastAi); P("ultimo_seme", LastSeed); B("ultima_battaglia", LastBattle); P("ultimo_formato", LastPerSide);
                 foreach (var kv in Keys) if (kv.Value != Default(kv.Key)) P("tasto." + kv.Key, kv.Value);
                 File.WriteAllText(FilePath, w.ToString());
             }

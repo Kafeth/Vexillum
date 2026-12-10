@@ -67,7 +67,7 @@ namespace Vexillum.Core.Replay
             }
             j.EndArray();
             j.Key("starts"); j.BeginArray();
-            for (int t = 0; t < 2; t++)
+            for (int t = 0; t < map.StartX.Length; t++)
             {
                 j.BeginObject();
                 j.Prop("team", t);

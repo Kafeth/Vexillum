@@ -17,8 +17,8 @@ RTS medievale su scala di battaglia campale: da qualche decina a qualche centina
 
 | Parametro | Prototipo (M0) | Obiettivo |
 |---|---|---|
-| Mappa | 1 × 1 km, 6 mappe fisse simmetriche | fino a 8 × 8 km |
-| Giacimenti | circa 50 per mappa (26 per lato) | in proporzione alla mappa |
+| Mappa | 1,4 × 1,4 km, 10 mappe fisse simmetriche (4 con acqua) | fino a 8 × 8 km |
+| Giacimenti | 50–58 per mappa (25–29 per lato) | in proporzione alla mappa |
 | Unità simultanee (1 contro 1) | in media circa 360 al picco, al massimo circa 850 (nessun tetto) | qualche migliaio nelle partite a 4–8 giocatori |
 | Unità per reggimento | 4–15 (assedio 1) | 1–20 |
 | Reggimenti per giocatore | 10–25 | 10–30 |
@@ -27,22 +27,27 @@ RTS medievale su scala di battaglia campale: da qualche decina a qualche centina
 
 ## 4. Mappe e terreno
 
-Le mappe **non sono casuali**: sono progettate a mano e **simmetriche** per l'1 contro 1 (specchio sull'asse centrale x = 0: altezze, montagne, giacimenti e basi sono identici per i due lati, verificato da test automatici). Ogni mappa è descritta nella sola metà ovest e specchiata.
+Le mappe **non sono casuali** ma nemmeno figure geometriche: sono **scolpite** (`Core/Maps/MapGen.cs`). Ogni mappa è un disegno (catene montuose lungo una spezzata con i loro passi, alture a cima piatta con pareti a strapiombo e poche rampe, colline, campi di rocce, mare, laghi, fiumi con i guadi, lingue di sabbia) a cui il rumore dà forma naturale: contorni deformati, picchi e speroni a creste, altezze che cambiano lungo le catene, colline sparse in pianura, rive frastagliate. Sono **simmetriche** per l'1 contro 1 (specchio sull'asse x = 0, con una piega morbida perché la cucitura non si veda; altezze, montagne, acqua, giacimenti e basi identici per i due lati, verificato da test automatici). Le basi si spianano da sole; i giacimenti (disegnati più quelli generati) stanno solo dove si costruisce e si arriva, e ogni base ne ha due di legno e uno d'oro a 65–110 m. Le basi non stanno per forza una di fronte all'altra: sul Golfo si guardano sull'acqua ma per terra si gira in fondo al golfo.
 
 | Mappa | Carattere |
 |---|---|
-| **Valle del Falco** | Due terrazze di partenza, valle ampia, due creste montuose a V che lasciano un corridoio; una collina sull'asse con l'oro centrale. |
-| **Passo del Corvo** | Un massiccio lungo l'asse con un solo valico stretto e due sentieri esterni; chi tiene le alture di guardia comanda il passo. |
-| **Altopiano** | Basi in conca e un altopiano centrale con l'oro migliore, raggiungibile da rampe ripide. |
-| **Tre Strade** | Creste parallele all'asse dividono la mappa in cinque corsie (centrale, due intermedie, due esterne) collegate agli estremi e da un valico centrale: si spinge al centro, si aggira dai lati o si fa il giro largo. |
-| **L'Anello** | Un massiccio centrale e quattro pilastri: non esiste una linea retta tra le basi, si gira a nord, a sud o tra i pilastri. |
-| **Rocce Sparse** | Un campo di pilastri impraticabili e altopiani: molte strade strette e larghe che si incrociano, imboscate e aggiramenti. |
+| **Valle del Falco** | Una valle tra due catene. Dietro passi stretti, valli nascoste con l'oro; al centro la Rocca, un'altura con due sole rampe. |
+| **Passo del Corvo** | Una catena divide la mappa da un bordo all'altro: una gola centrale stretta dominata da due alture e due valichi larghi ai lati. |
+| **Altopiano** | Un grande tavolato al centro con l'oro migliore, tre rampe per lato. Chi lo tiene vede la pianura; da sotto non si vede chi c'è sopra. |
+| **Tre Strade** | Due catene ondulate fanno tre corsie collegate da pochi passi stretti. |
+| **L'Anello** | Un massiccio impraticabile al centro, alture e rocce attorno: si gira a nord o a sud. |
+| **Rocce Sparse** | Un dedalo di pinnacoli e piccoli tavolati, sentieri stretti, basi negli angoli. |
+| **Il Golfo** | Il mare entra da un bordo fino al centro; per terra si gira in fondo al golfo; una lingua di sabbia lo attraversa a metà. |
+| **Lo Stretto** | Un braccio di mare taglia la mappa: due istmi stretti dominati da alture e un guado di sabbia. |
+| **Il Fiume** | Un fiume profondo sull'asse con quattro guadi, un affluente con il suo guado e un lago per lato. |
+| **I Laghi** | Laghi sparsi lasciano corridoi stretti e qualche lingua di sabbia; un'altura sorveglia la strada di mezzo. |
 
-- **Altezze.** Le mappe hanno colline, valli, mesas e creste. Il terreno è una griglia di altezze (100 × 100 punti per 1 km: celle da 10 m).
-- **Impraticabile.** Oltre 45 m di quota o con pendenza sopra 0,75 il terreno è invalicabile: montagne e pareti. I reggimenti le aggirano da soli con un percorso A* su griglia da 20 m (le mappe misurano 1 km per lato, basi a ±380 m) (costo crescente con la pendenza).
+- **Altezze.** Il terreno è una griglia di altezze (200 × 200 punti per 1,4 km: celle da 7 m).
+- **Impraticabile.** Oltre 45 m di quota, con pendenza sopra 0,75 (misurata sul lato più ripido, così una parete di un gradino resta una parete) o nell'acqua profonda (sotto −1,2 m) il terreno è invalicabile: montagne, pareti delle alture, mare, laghi e fiumi. L'acqua bassa (guadi, lingue di sabbia, rive) si attraversa. L'acqua è vera e bloccante anche in vista delle future unità navali. I reggimenti aggirano gli ostacoli da soli con un percorso A* su griglia da 20 m (costo crescente con la pendenza).
 - **Pendenza.** Salendo si rallenta (fino al 40% della velocità), scendendo si accelera un po' (fino al +20%).
 - **Altura.** Dislivello a favore: fino al +15% di danno (10 m = 15%); a sfavore fino al −15%. Vale per mischia e frecce.
 - **Giacimenti.** Punti fissi di legno o oro, infiniti. Chi vi costruisce sopra un estrattore ne ricava la risorsa.
+- **Visione e alture.** Raggi bassi per soldati (fanti 55 m, tiratori 62, cavalleria 70, assedio 40), lavoratori (30) ed edifici (35, Municipio 85), alti per esploratori (170), torri (190) e castelli (140). Guardando in basso il raggio cresce (fino a +60% con 30 m di dislivello); guardando in alto crolla (a 10 m di dislivello non si vede più nulla oltre il contatto, 16 m), e copre il terreno più alto di chi guarda (creste, bordo dell'altura). Esploratori, torri e castelli vedono sopra le alture: li copre solo una montagna. I bersagli si scelgono solo tra i nemici visti, quindi chi sta su un'altura colpisce chi sta sotto senza essere visto; dall'alto i tiratori tirano anche più lontano (+1,2% di gittata per metro di dislivello, fino a 25 m). La stessa griglia di visione (celle da 8 m, ogni 0,5 s) serve all'IA e alla nebbia del giocatore.
 
 ## 5. Economia
 
@@ -113,6 +118,7 @@ Otto classi di soldati, comuni a tutte le civiltà, più un'**unità speciale** 
 | Cavalleria leggera | 2 | velocità 9,5 m/s; caccia arcieri e balestrieri, distrugge le armi d'assedio | tiratori, arieti, mangani | picchieri, fanteria corazzata |
 | Cavalleria pesante | 3 | carica devastante, corazza 30% | fanteria, arcieri | picchieri, balestrieri |
 | Arcieri a cavallo | 3 | tiratori mobili (70 m, 8,5 m/s), fragili e costosi | fanteria lenta | cavalleria leggera, picchieri |
+| Esploratori | 1 | a cavallo (10,5 m/s), **non combattono**: vedono a 170 m e sopra le alture; 80 cibo, 20 s, dal Municipio e dalla Scuderia | — (danno a nessuno) | tutto: vanno tenuti lontani dal nemico |
 
 **Corazza e perforazione.** Ogni unità ha una corazza (0–80%) che riduce il danno di frecce, mischia e pietre. Un colpo perforante ignora una quota della corazza: i balestrieri (35%), le baliste (50%), i mangani (40%). Gli arcieri non perforano, quindi contro la fanteria pesante fanno pochissimo.
 
@@ -144,10 +150,10 @@ Edifici di produzione e ricerca (implementati nel nucleo; ogni classe si addestr
 
 | Edificio | Tier | Costo | Addestra / funzione |
 |---|---|---|---|
-| Municipio | — | già costruito | fanteria leggera; evoluzione dei tier |
+| Municipio | — | già costruito | lavoratori, esploratori; evoluzione dei tier |
 | Caserma | 1 | 150 legno, 30 s | fanteria leggera, fanteria pesante, picchieri |
 | Tiro con l'arco | 1 | 150 legno, 30 s | arcieri, balestrieri |
-| Scuderia | 1 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo |
+| Scuderia | 1 | 175 legno + 25 oro, 35 s | cavalleria leggera, cavalleria pesante, arcieri a cavallo, esploratori |
 | Laboratorio d'assedio | 2 | 200 legno + 50 oro, 40 s | arieti, mangani, baliste |
 | Fabbro | 2 | — | potenziamenti di attacco e armatura per linea |
 | Università | 3 | 250 legno + 150 oro, 60 s | tecnologie maggiori (elenco sotto) |
@@ -282,7 +288,7 @@ Da lontano (oltre 420 m dalla telecamera) ogni blocco di figure diventa un paral
 - **Battaglia campale**: l'IA non costruisce né recluta; ogni reggimento attacca il reggimento nemico visto più vicino e, se non ne vede, marcia verso il reggimento nemico più vicino. Gli edifici non contano: non si possono attaccare né danneggiare, e si vince solo annientando l'esercito. Fino a dicembre 2026 l'IA marciava sul Municipio nemico e attaccava solo con forze locali adeguate: la cavalleria del Grifone, più veloce, aggirava la battaglia e abbatteva il Municipio in 100 s pur avendola persa (117.000 punti vita rimasti contro 420.000 in una battaglia tracciata), e il Grifone vinceva il 98% delle battaglie. **Bilanciamento** (dicembre 2026): in uno scontro già schierato non conta l'economia che in partita pareggia le civiltà, quindi ogni civiltà ha un moltiplicatore del budget valido solo in questa modalità (`CivDefinition.BattleBudget`: Grifone 1,14, Comuni 0,88, Selvascura 0,78, Aldria 1,03). Il numero di reggimenti per classe si calcola sul budget comune e il moltiplicatore cambia solo le unità per reggimento (anche oltre la dimensione normale), così lo schieramento non cambia: prima, con reggimenti interi più uno parziale, ogni reggimento in più spostava tutta la linea e uno 0,6% di budget portava il Grifone dal 42% al 64%. Verifica su 1.152 battaglie (6 mappe, 16 coppie a lati scambiati, 12 semi): Grifone 48,4% [43,7–53,2], Comuni 52,6% [47,7–57,4], Selvascura 46,2% [41,5–51,0], Aldria 52,9% [48,1–57,7]; vantaggio di lato 49,0%; pareggi 6,3%. Restano forti contromosse fra coppie: Aldria batte il Grifone nel 71% delle battaglie decise, il Grifone batte Selvascura nel 68%.
 - **Obiettivo**: IA a due livelli. Livello operativo (fronti, priorità dei giacimenti, alture da tenere) e livello tattico (posizionamento, aggiramenti).
 
-- **Nebbia di guerra e scouting.** L'IA non conosce l'esercito nemico per magia. Si vede solo nel raggio di visione di propri reggimenti (90 m; cavalleria 130 m; assedio 60 m) e di propri edifici (Municipio 150 m, castello 180 m, torre 120 m, altri 55 m), senza occlusione del terreno. Ipotesi: terreno, giacimenti e posizioni di partenza sono noti (mappe fisse e simmetriche); ciò che va visto sono reggimenti ed edifici nemici. Ogni reggimento nemico visto lascia un avvistamento (classe, soldati, posizione) che scade dopo 150 s; gli edifici visti restano noti. La stima delle forze nemiche, l'adattamento della composizione e la scelta dei giacimenti usano solo questa conoscenza. L'assalto al Municipio parte solo con un avvistamento recente del Municipio nemico (Facile 240 s, Media 180 s, Difficile 120 s), salvo a partita molto lunga. Un **esploratore** (il reggimento non d'assedio più veloce, dopo 90 s) gira tra la zona del Municipio nemico e i giacimenti della sua metà; se muore ne parte un altro dopo 45 s. Il modulo di visione (`IsVisibleTo`) è pensato per riusarsi come nebbia di un giocatore umano.
+- **Nebbia di guerra e scouting.** L'IA non conosce l'esercito nemico per magia: usa la griglia di visione della sezione 4 (raggi, altezza, linea di vista), la stessa della nebbia del giocatore. Ipotesi: terreno, giacimenti e posizioni di partenza sono noti; ciò che va visto sono reggimenti ed edifici nemici. Ogni reggimento nemico visto lascia un avvistamento (classe, soldati, posizione) che scade dopo 150 s; gli edifici visti restano noti. La stima delle forze nemiche, l'adattamento della composizione e la scelta dei giacimenti usano solo questa conoscenza. L'assalto al Municipio parte solo con un avvistamento recente del Municipio nemico (Facile 240 s, Media 180 s, Difficile 120 s), salvo a partita molto lunga. **Esploratori** (dicembre 2026): l'IA addestra dal Municipio un esploratore dopo 25 s (due al livello Difficile); il primo gira tra i punti panoramici della mappa (cime praticabili che dominano i dintorni), la zona del Municipio nemico e i giacimenti della sua metà; il secondo fa da vedetta all'esercito, sul punto panoramico più vicino o 70 m davanti. Scappano quando un nemico combattente si avvicina; se ne muore uno, un altro parte dopo 50 s. Senza esploratori (prima che esca il primo) resta il vecchio ripiego: il reggimento non d'assedio più veloce.
 - **Corsie e aggiramenti.** Al lancio di un'ondata l'IA sceglie una corsia: un punto intermedio a frazioni 0,4–0,6 della linea tra il punto di raccolta e il Municipio nemico, con scarti laterali fino a 330 m, raggiungibile e non più lungo di 2,4 volte il percorso diretto. Il costo pesa poco l'allungamento e molto le forze nemiche note vicino al punto, e penalizza la corsia dell'ondata precedente: le ondate si alternano tra il centro e i fianchi. L'ondata marcia prima al punto intermedio (basta che metà dei reggimenti impegnati ci sia) e solo poi attacca il Municipio.
 - **Anti-stallo del movimento.** Se i soldati restano indietro oltre 10 m dall'ancora (incastrati dietro un ostacolo) l'ancora aspetta al massimo 6 s e riparte; se il ritardo supera 40 m per 15 s, i soldati lontani oltre 40 m dal loro posto vengono riportati sull'ancora. Prima di questa correzione reggimenti interi restavano in marcia per ore contro i pilastri.
 - **Ancore e destinazioni fuori dalle rocce** (dicembre 2026). Il percorso può tagliare lo spigolo di una roccia (il controllo in linea retta campiona ogni 6 m), e un'ancora poteva fermarsi lì dentro: i soldati non la raggiungevano, il ritardo restava a 60 m (oltre la soglia di ripartenza), il recupero dei soldati non poteva metterli su un punto impraticabile e il reggimento restava fermo per sempre. Ora il recupero (dopo 15 s di ritardo oltre 40 m) riporta prima l'ancora sulla cella libera più vicina; una destinazione dentro le rocce diventa il punto libero più vicino, così l'ordine si conclude; lo schieramento della battaglia campale evita le rocce. Sulle Rocce Sparse 23 delle 31 battaglie campali pareggiate su 288 finivano così, con eserciti interi immobili per 450 s. Un primo tentativo che vietava all'ancora di entrare nelle rocce a ogni passo, ricalcolando il percorso a ogni urto, rallentava le partite di 10 volte (45 s invece di 4,5 per 40 minuti di partita) ed è stato scartato.
