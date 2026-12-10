@@ -387,63 +387,141 @@ NECK = 25
 SEAT = (0.0, -0.1, 0.74)  # spostamento del cavaliere costruito a terra: anche sulla sella
 
 
-def horse(col=(0.55, 0.36, 0.22), mane=DWOOD, barding=None, sock=None):
-    """Cavallo con zampe articolate (spalla o anca, ginocchio o garretto, zoccolo) e collo che annuisce."""
-    dark = tuple(c_ * 0.8 for c_ in col)
-    sphere((0, 0, 1.3), 0.6, col, (0.68, 1.3, 0.62), 0.7)  # tronco
-    sphere((0, 0.62, 1.38), 0.5, col, (0.66, 0.7, 0.72), 0.7)  # petto
-    sphere((0, -0.62, 1.36), 0.5, col, (0.7, 0.72, 0.66), 0.7)  # groppa
-    for key, x, y in (("FL", 0.24, 0.68), ("FR", -0.24, 0.68), ("BL", 0.24, -0.72), ("BR", -0.24, -0.72)):
+_BLOB = [0]
+
+
+def blob(balls, col, res=0.06, rough=0.75, ratio=0.35, flat=(1, 1, 1)):
+    """Forma organica da metaball (sfere che si fondono), convertita in mesh e alleggerita.
+    balls: (centro, raggio) oppure (centro, raggio, (sx, sy, sz))."""
+    import bpy
+    _BLOB[0] += 1
+    name = "blob%03d" % _BLOB[0]
+    mb = bpy.data.metaballs.new(name)
+    mb.resolution = res
+    mb.render_resolution = res
+    mb.threshold = 0.6
+    ob = bpy.data.objects.new(name, mb)
+    bpy.context.collection.objects.link(ob)
+    for b in balls:
+        c, r = b[0], b[1]
+        sc = b[2] if len(b) > 2 else flat
+        el = mb.elements.new(type="ELLIPSOID")
+        el.co = c
+        el.radius = r
+        el.size_x, el.size_y, el.size_z = sc
+        el.stiffness = 2.0
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    bpy.data.metaballs.remove(mb)
+    o = bpy.data.objects.new(name + "m", me)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    if ratio and ratio < 1:
+        md = o.modifiers.new("d", "DECIMATE")
+        md.ratio = ratio
+        o.select_set(True)
+        bpy.ops.object.modifier_apply(modifier="d")
+        o.select_set(False)
+    return lib._fin(o, col, 0, True, rough, 0)
+
+
+def tube(pts, step=0.06):
+    """Catena di sfere lungo una spezzata: pts = [(punto, raggio), ...], raggio interpolato."""
+    out = []
+    for (a, ra), (b, rb) in zip(pts, pts[1:]):
+        d = math.dist(a, b)
+        n = max(1, int(d / step))
+        for i in range(n):
+            f = i / n
+            out.append((tuple(a[k] + (b[k] - a[k]) * f for k in range(3)), ra + (rb - ra) * f))
+    out.append(pts[-1])
+    return out
+
+
+def horse(col=(0.55, 0.36, 0.22), mane=DWOOD, barding=None, sock=None, chanfron=None):
+    """Cavallo modellato con forme organiche (metaball): groppa tonda, garrese, petto, ventre, collo arcuato
+    e testa lunga; zampe articolate (spalla o anca, ginocchio o garretto, nodello, zoccolo) e collo che annuisce."""
+    dark = shade(col, 0.8)
+    fx = (0.8, 1, 1)
+    # tronco: dalla groppa al petto, più stretto che alto; garrese, groppa doppia e petto
+    body = [(c, r, fx) for c, r in tube([((0, -0.92, 1.5), 0.3), ((0, -0.62, 1.47), 0.4), ((0, -0.2, 1.4), 0.4),
+                                          ((0, 0.25, 1.4), 0.4), ((0, 0.62, 1.45), 0.4), ((0, 0.86, 1.42), 0.3)], 0.08)]
+    body += [((0, 0.5, 1.72), 0.16, (0.7, 1.6, 1)), ((0.13, -0.72, 1.58), 0.28), ((-0.13, -0.72, 1.58), 0.28),
+             ((0, 0.92, 1.25), 0.26, (1.0, 0.9, 1.1)), ((0, 0.0, 1.16), 0.3, (0.9, 1.8, 0.7))]
+    blob(body, col, ratio=0.5)
+    for key, x, y in (("FL", 0.22, 0.66), ("FR", -0.22, 0.66), ("BL", 0.22, -0.74), ("BR", -0.22, -0.74)):
         front = key[0] == "F"
-        top, knee, hoof = (x, y, 1.15), (x, y + (0.02 if front else -0.1), 0.58), (x, y, 0.1)
+        lc = sock or col
+        if front:
+            top, knee = (x, y, 1.2), (x, y + 0.04, 0.6)
+            up = tube([((x, y, 1.32), 0.15), ((x, y + 0.02, 1.0), 0.14), ((x, y + 0.04, 0.64), 0.09)])
+        else:
+            top, knee = (x, y, 1.2), (x, y - 0.12, 0.6)
+            up = tube([((x, y + 0.04, 1.36), 0.2), ((x, y - 0.06, 1.05), 0.19), ((x, y - 0.14, 0.75), 0.11), ((x, y - 0.12, 0.62), 0.095)])
         with part(H_UP[key], top):
-            beam((x, y, 1.25), knee, 0.3 if front else 0.36, col, 8)
+            blob([(c, r, (0.85, 1, 1)) for c, r in up], col, ratio=0.35)
         with part(H_LOW[key], top, knee):
-            sphere(knee, 0.11, dark)
-            beam(knee, (x, y, 0.2), 0.14, sock or col, 10)
-            sphere((x, y + 0.01, 0.2), 0.1, sock or col, (1, 1, 0.9))                  # nodello
-            cyl((x, y + 0.03, 0.08), 0.12, 0.15, (0.18, 0.15, 0.13), 10, r2=0.1)       # zoccolo
-            cyl((x, y + 0.03, 0.155), 0.125, 0.03, shade(mane, 1.3), 10)              # ciuffo sopra lo zoccolo
+            fy = knee[1] + (0.0 if front else 0.04)
+            low = tube([(knee, 0.095), ((x, fy, 0.3), 0.075), ((x, fy + 0.01, 0.2), 0.09), ((x, fy + 0.05, 0.12), 0.075)])
+            blob(low, lc, ratio=0.4)
+            cyl((x, fy + 0.06, 0.06), 0.105, 0.12, (0.16, 0.13, 0.11), 12, r2=0.09)          # zoccolo
+            cyl((x, fy + 0.04, 0.16), 0.11, 0.05, shade(mane, 1.3), 10)                   # ciuffo
     with part(NECK, (0, 0.85, 1.45)):
-        beam((0, 0.82, 1.45), (0, 1.32, 2.15), 0.42, col, 10)
-        sphere((0, 1.48, 2.22), 0.26, col, (0.78, 1.55, 0.85))  # testa
-        sphere((0, 1.78, 2.12), 0.15, dark)  # muso
+        neck = tube([((0, 0.82, 1.52), 0.32), ((0, 1.05, 1.86), 0.25), ((0, 1.25, 2.15), 0.2), ((0, 1.4, 2.33), 0.17)], 0.06)
+        head = tube([((0, 1.44, 2.38), 0.17), ((0, 1.6, 2.26), 0.16), ((0, 1.8, 2.08), 0.13), ((0, 1.93, 1.98), 0.115)], 0.05)
+        blob([(c, r, (0.62, 1, 1)) for c, r in neck] + [(c, r, (0.72, 1, 1)) for c, r in head] +
+             [((0, 1.5, 2.22), 0.18, (0.8, 1, 0.9)), ((0, 1.92, 1.93), 0.1, (0.9, 1, 0.8))], col, ratio=0.35)
         for ex in (-1, 1):
-            box((ex * 0.16, 1.5, 2.32), (0.03, 0.07, 0.06), DARK, 0)                  # occhi
-            box((ex * 0.16, 1.51, 2.33), (0.032, 0.02, 0.02), WHITE, 0)
-            cone((ex * 0.1, 1.32, 2.48), 0.06, 0.22, col, 6, rot=(-0.2, ex * 0.2, 0))  # orecchie
-            sphere((ex * 0.06, 1.9, 2.08), 0.035, DARK)                                # narici
-            cyl((ex * 0.12, 1.8, 2.06), 0.04, 0.02, DSTEEL, 8, rot=(0, PI / 2, 0), metal=0.8)  # anelli del morso
-            beam((ex * 0.17, 1.38, 2.42), (ex * 0.13, 1.8, 2.06), 0.022, LEATHER, 4)  # montanti della briglia
-        cyl((0, 1.72, 2.13), 0.17, 0.04, LEATHER, 12, rot=(1.2, 0, 0))                # capezzina
-        beam((-0.18, 1.4, 2.43), (0.18, 1.4, 2.43), 0.025, LEATHER, 4)               # frontale
-        for i in range(6):                                                           # criniera a ciocche
-            f = i / 5
-            c = (0, 0.88 + 0.46 * f, 1.88 + 0.58 * f)
-            box(c, (0.07, 0.12, 0.24), shade(mane, 1.0 + 0.15 * (i % 2)), 0.02, rot=(-0.85, 0, 0.12 * (1 if i % 2 else -1)))
-        box((0, 1.5, 2.45), (0.06, 0.1, 0.16), mane, 0.02, rot=(0.6, 0, 0))          # ciuffo
-        beam((0.2, 1.8, 2.06), (0.18, 0.95, 1.85), 0.025, LEATHER)  # redini
-        beam((-0.2, 1.8, 2.06), (-0.18, 0.95, 1.85), 0.025, LEATHER)
-    for k, (dx, ln) in enumerate(((0, 0.8), (-0.06, 0.7), (0.06, 0.72))):         # coda in ciocche
-        beam((dx * 0.3, -1.12, 1.52), (dx, -1.42 - 0.05 * k, 1.52 - ln), 0.11 - 0.02 * k, shade(mane, 1.0 + 0.1 * k), 8)
-    # sella con arcione e paletta, sottosella bordato, sottopancia e pettorale
-    box((0, -0.05, 1.66), (0.8, 0.95, 0.05), (0.72, 0.66, 0.55) if not barding else barding, 0.02)
-    box((0, -0.05, 1.655), (0.84, 0.99, 0.03), shade(LEATHER, 0.7), 0)
-    box((0, -0.05, 1.71), (0.58, 0.68, 0.08), LEATHER, 0.03)
-    box((0, 0.29, 1.8), (0.4, 0.08, 0.16), shade(LEATHER, 0.85), 0.03)                # arcione
-    box((0, -0.4, 1.83), (0.48, 0.08, 0.2), shade(LEATHER, 0.85), 0.03)               # paletta
-    cyl((0, 0.0, 1.3), 0.43, 0.08, LEATHER, 16, rot=(PI / 2, 0, 0), r2=None)          # sottopancia (anello)
-    beam((0.34, 0.25, 1.62), (0.0, 0.95, 1.25), 0.03, LEATHER, 4)                     # pettorale
-    beam((-0.34, 0.25, 1.62), (0.0, 0.95, 1.25), 0.03, LEATHER, 4)
-    if barding:
-        box((0, -0.05, 1.6), (1.0, 1.6, 0.12), barding, 0.04)
-        for sx_ in (-0.43, 0.43):
-            box((sx_, -0.05, 1.3), (0.06, 1.5, 0.6), barding, 0.02)
-            box((sx_ * 1.02, -0.05, 1.0), (0.065, 1.52, 0.06), GOLD, 0)                 # bordo dorato
-            box((sx_ * 1.05, -0.05, 1.32), (0.02, 0.1, 0.32), GOLD, 0)                   # croce sulla gualdrappa
-            box((sx_ * 1.05, -0.05, 1.37), (0.02, 0.3, 0.08), GOLD, 0)
-        box((0.0, 0.95, 1.65), (0.75, 0.4, 0.4), barding, 0.04)
-        box((0.0, 0.95, 1.44), (0.77, 0.42, 0.04), GOLD, 0)
+            box((ex * 0.115, 1.53, 2.36), (0.03, 0.07, 0.05), DARK, 0)                  # occhi
+            box((ex * 0.118, 1.54, 2.37), (0.03, 0.02, 0.02), WHITE, 0)
+            cone((ex * 0.07, 1.4, 2.56), 0.05, 0.2, col, 6, rot=(-0.25, ex * 0.2, 0))   # orecchie
+            sphere((ex * 0.05, 2.0, 1.97), 0.028, DARK)                                 # narici
+            cyl((ex * 0.1, 1.86, 1.98), 0.035, 0.02, DSTEEL, 8, rot=(0, PI / 2, 0), metal=0.8)  # anelli del morso
+            beam((ex * 0.11, 1.42, 2.46), (ex * 0.1, 1.86, 1.98), 0.02, LEATHER, 4)    # montanti della briglia
+        cyl((0, 1.8, 2.06), 0.13, 0.035, LEATHER, 12, rot=(1.0, 0, 0))                 # capezzina
+        beam((-0.12, 1.43, 2.47), (0.12, 1.43, 2.47), 0.022, LEATHER, 4)              # frontale
+        for i in range(8):                                                           # criniera a ciocche sul crine
+            f = i / 7
+            c = (0.03 * (1 if i % 2 else -1), 0.82 + 0.6 * f, 1.86 + 0.6 * f)
+            box(c, (0.06, 0.1, 0.22), shade(mane, 1.0 + 0.15 * (i % 2)), 0.02, rot=(-0.7, 0, 0.1 * (1 if i % 2 else -1)))
+        box((0, 1.5, 2.5), (0.05, 0.1, 0.14), mane, 0.02, rot=(0.6, 0, 0))           # ciuffo
+        beam((0.15, 1.86, 1.98), (0.18, 0.95, 1.85), 0.022, LEATHER)  # redini
+        beam((-0.15, 1.86, 1.98), (-0.18, 0.95, 1.85), 0.022, LEATHER)
+        if chanfron:  # testiera d'acciaio
+            blob([(c, r * 1.08, (0.78, 1, 0.75)) for c, r in tube([((0, 1.48, 2.43), 0.15), ((0, 1.85, 2.13), 0.1)], 0.05)],
+                 chanfron, rough=0.3, ratio=0.4)
+            cone((0, 1.47, 2.62), 0.035, 0.18, chanfron, 6, metal=0.8)
+    tail = tube([((0, -1.08, 1.6), 0.09), ((0, -1.24, 1.42), 0.12), ((0, -1.32, 1.05), 0.11), ((0, -1.3, 0.7), 0.07)], 0.05)
+    blob([(c, r, (0.7, 0.9, 1)) for c, r in tail], mane, ratio=0.4)
+    # sella con arcione e paletta, sottosella, sottopancia e pettorale
+    cloth = barding or (0.42, 0.14, 0.11)
+    box((0, -0.05, 1.82), (0.62, 0.78, 0.04), cloth, 0.02)
+    for ex in (-1, 1):
+        box((ex * 0.34, -0.05, 1.66), (0.035, 0.74, 0.3), cloth, 0.01, rot=(0, ex * 0.3, 0))
+        box((ex * 0.385, -0.05, 1.515), (0.04, 0.76, 0.035), GOLD, 0, rot=(0, ex * 0.3, 0))
+    box((0, -0.05, 1.86), (0.52, 0.66, 0.08), LEATHER, 0.03)
+    box((0, 0.24, 1.95), (0.38, 0.08, 0.16), shade(LEATHER, 0.85), 0.03)                # arcione
+    box((0, -0.36, 1.98), (0.46, 0.08, 0.2), shade(LEATHER, 0.85), 0.03)                # paletta
+    beam((0.3, 0.3, 1.7), (0.0, 1.0, 1.38), 0.03, LEATHER, 4)                          # pettorale
+    beam((-0.3, 0.3, 1.7), (0.0, 1.0, 1.38), 0.03, LEATHER, 4)
+    if barding:  # gualdrappa di stoffa che avvolge il corpo e ricade a balze fin sopra le ginocchia
+        blob([(c, r + 0.09, (s[0] * 1.15, s[1], s[2])) for c, r, *s0 in body for s in [s0[0] if s0 else fx]], barding, ratio=0.35, rough=0.85)
+        import bpy
+        bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=0.62, radius2=0.5, depth=0.62, location=(0, -0.03, 1.1))
+        sk = bpy.context.active_object
+        sk.scale = (0.85, 1.95, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        lib._fin(sk, barding, 0, True, 0.85)
+        bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=0.635, radius2=0.625, depth=0.05, location=(0, -0.03, 0.8))
+        hm = bpy.context.active_object
+        hm.scale = (0.85, 1.95, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        lib._fin(hm, GOLD, 0, True, 0.4)
+        for ex in (-1, 1):  # croce dorata sui fianchi
+            box((ex * 0.5, -0.05, 1.12), (0.03, 0.1, 0.42), GOLD, 0, rot=(0, -ex * 0.2, 0))
+            box((ex * 0.49, -0.05, 1.2), (0.03, 0.36, 0.1), GOLD, 0, rot=(0, -ex * 0.2, 0))
 
 
 def rider(tunic, sleeves=None, trousers=DWOOD, boots=BOOT, hair=HAIR, head=None, left=None, right=None, greaves=None, **kw):
