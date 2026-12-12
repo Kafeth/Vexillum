@@ -164,6 +164,7 @@ namespace Vexillum.Core.Sim
 
                 if (!Settings.BattleMode)
                 {
+                    UpdateNeeds(t, td, _ai[t].Tick);
                     AITrainScouts(t, td, scouts.Count);
                     AIScouts(t, scouts, own);
                     AIWorkers(t, td);
@@ -250,7 +251,8 @@ namespace Vexillum.Core.Sim
                     float total = 0f, atStage = 0f;
                     foreach (var r in own) { total += r.Alive; if (Vec2.Distance(r.Centroid, stage) < 110f) atStage += r.Alive; }
                     // Colpo di grazia: con il Municipio nemico sotto il 30% si parte con il 40% delle forze (o dopo 60 s), dritti e senza corsia
-                    bool finish = EnemyTownFinishing(t);
+                    bool dominant = DominantOver(t, own);
+                    bool finish = EnemyTownFinishing(t) || dominant;
                     if (!_aiWave[t])
                     {
                         if (_aiWaitSince[t] < 0f) _aiWaitSince[t] = Time;
@@ -290,7 +292,7 @@ namespace Vexillum.Core.Sim
                             _aiReinfSince[t] = -1f;
                         }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
-                        bool stale = Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
+                        bool stale = !dominant && Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
                         if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
@@ -841,13 +843,16 @@ namespace Vexillum.Core.Sim
             foreach (var ob in Buildings)
                 if (ob.Team == team && !ob.Destroyed) { if (ob.Kind == BuildingKind.Segheria) saws++; else if (ob.Kind == BuildingKind.Miniera) mines++; }
             float woodBonus = saws < mines || saws == 0 ? 1f : 0f;
+            var nd = _needs[team];
+            if (nd.Wood) woodBonus += 1.5f;
+            float goldBonus = nd.Gold ? 1.5f : 0f;
             for (int i = 0; i < Map.Deposits.Length; i++)
             {
                 var d = Map.Deposits[i];
                 var owner = KnownOwner(team, i);
                 if (owner != null && Allied(owner.Team, team)) continue;
                 var p = new Vec2(d.X, d.Z);
-                float value = d.Kind == DepositKind.Oro ? 3f : 2.5f + woodBonus;
+                float value = d.Kind == DepositKind.Oro ? 3f + goldBonus : 2.5f + woodBonus;
                 if (owner != null) value += _ai[team].RaidBonus;
                 float dist = Vec2.Distance(p, center);
                 float enemyNear = IntelForce(team, p, 200f);
@@ -975,10 +980,11 @@ namespace Vexillum.Core.Sim
                 if (TryPlace(team, kind, new Vec2(d.X, d.Z)) != null) break;
             }
 
-            AIFortify(team, td);
+            var needs = _needs[team];
+            if (!needs.Frugal) AIFortify(team, td);
 
             // Miglioramenti degli estrattori: costosi, ma danno vantaggio duraturo; prima i più vicini al Municipio e di livello più basso
-            if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team])
+            if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team] && !needs.Frugal)
             {
                 int upgrading = 0;
                 SimBuilding pick = null;
@@ -1076,7 +1082,10 @@ namespace Vexillum.Core.Sim
             // Con legno fermo e cibo scarso l'obiettivo raddoppia (il legno in avanzo diventa cibo, cioè esercito)
             int farmTarget = _ai[team].FarmTarget;
             if (td.Wood - td.ReserveWood > 350f && td.Food < 800f) farmTarget *= 3;
-            if (farms < farmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood + td.ReserveWood && building < 2)
+            // Bisogno di cibo: le fattorie passano avanti a tutto (anche alla riserva del build order) e se ne costruiscono più in parallelo
+            if (needs.Food) farmTarget = Math.Max(farmTarget, GameRules.MaxFarms);
+            float farmReserve = needs.Food ? 0f : td.ReserveWood;
+            if (farms < farmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood + farmReserve && building < (needs.Food ? 3 : 2))
                 PlaceFarm(team, td);
         }
 
@@ -1620,7 +1629,9 @@ namespace Vexillum.Core.Sim
                 // Mentre risparmia per l'evoluzione, la risorsa che manca alla riserva si compra con quella in eccesso anche
                 // sotto la soglia normale: altrimenti si aspettava il legno per minuti con 1.400 cibo e 900 oro fermi
                 bool shortForTier = _aiSaving[team] && spare[lo] < 0f;
-                if (hi == lo || spare[hi] < (shortForTier ? 150f : 600f) || spare[lo] > 200f) return;
+                var nd = _needs[team];
+                bool needy = (lo == 0 && nd.Food) || (lo == 1 && nd.Wood) || (lo == 2 && nd.Gold);
+                if (hi == lo || spare[hi] < (shortForTier ? 150f : (needy ? 220f : 600f)) || spare[lo] > 200f) return;
                 if (TradeQuote(team, hi, lo) < 45f) return;
                 if (!TryTrade(team, hi, lo)) return;
             }

@@ -69,7 +69,7 @@ namespace VexillumTool
             var civs = Civilizations.All;
             for (int k = 0; k < 6; k++)
             {
-                var st = new SimSettings { Seed = 11 + k, MapId = maps[k % maps.Length].Id, CivA = civs[k % civs.Length].Id, CivB = civs[(k + 1) % civs.Length].Id, BattleMode = k == 5, MaxSeconds = k == 5 ? 240f : 0f };
+                var st = new SimSettings { Seed = 11 + k, MapId = maps[k % maps.Length].Id, CivA = civs[k % civs.Length].Id, CivB = civs[(k + 1) % civs.Length].Id, BattleMode = k == 5, MaxSeconds = k == 5 ? 240f : 0f, LegacyA = Flag(args, "--legacy"), LegacyB = Flag(args, "--legacy") };
                 var m = new SimMatch(st);
                 var sb = new System.Text.StringBuilder("partita " + k + ":");
                 for (int i = 1; i <= steps && !m.Over; i++) { m.Step(); if (i % 1500 == 0) sb.Append(" " + m.StateHash().ToString("x16").Substring(0, 8)); }
@@ -308,6 +308,7 @@ namespace VexillumTool
             int firstSeed = int.Parse(Arg(args, "--first-seed", "1000"), Ci);
             float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
             string mapArg = Arg(args, "--map", "all");
+            bool ab = Flag(args, "--ab"); // x = IA con diagnosi dei bisogni, y = senza (stesso livello)
             var all = Civilizations.All;
             var games = new List<(Game g, bool xFirst)>();
             foreach (var mp in MapLibrary.All)
@@ -328,7 +329,7 @@ namespace VexillumTool
                 var st = new SimSettings
                 {
                     Seed = p.g.Seed, MapId = p.g.MapId, CivA = all[p.g.CivA].Id, CivB = all[p.g.CivB].Id,
-                    MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x,
+                    MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x, LegacyA = ab && !p.xFirst, LegacyB = ab && p.xFirst,
                 };
                 p.g.Result = new SimMatch(st).Run();
             });
@@ -340,6 +341,7 @@ namespace VexillumTool
             {
                 var r = g.Result; int xt = xFirst ? 0 : 1;
                 int o = r.Winner < 0 ? 0 : r.Winner == xt ? 1 : -1;
+                if (o == 0 && Flag(args, "--draws")) Console.WriteLine($"  pareggio: {g.MapId} {all[g.CivA].Id},{all[g.CivB].Id} seme {g.Seed} (x = squadra {xt}) municipio {100 * r.MunicipioHp[0]:F0}%/{100 * r.MunicipioHp[1]:F0}%  soldati {r.SoldiersLeft[0]}/{r.SoldiersLeft[1]}");
                 Add(tot, o); Add(byCiv[xFirst ? g.CivA : g.CivB], o);
                 if (!byMap.TryGetValue(g.MapId, out var tm)) byMap[g.MapId] = tm = new Tally();
                 Add(tm, o); sumT += r.Time;
