@@ -659,6 +659,49 @@ def g_speciale_cav():
           right=lambda: lance_r(3.6, 1.2, 0.09, GOLD))
 
 
+# ───────────── Lavoratori ─────────────
+
+def tool_r(kind):
+    """Arnese nella destra: il manico esce dal pugno in avanti (a braccio disteso è orizzontale; col gomito piegato
+    si porta dritto, come in spalla; alzando il braccio sopra la testa la testa dell'arnese va dietro le spalle)."""
+    h = hand_pos("R")
+    x, y, z = h[0], h[1] + 0.06, h[2] + 0.02
+    with hand("R"):
+        if kind == 0:   # martello da carpentiere
+            beam((x, y - 0.08, z), (x, y + 0.5, z), 0.05, WOOD, 6)
+            box((x, y + 0.5, z), (0.1, 0.1, 0.24), DSTEEL, 0.015, rough=0.4, metal=0.8)
+        elif kind == 1:  # ascia da boscaiolo: lama larga verso il basso
+            beam((x, y - 0.1, z), (x, y + 0.78, z), 0.055, WOOD, 6)
+            box((x, y + 0.72, z - 0.1), (0.04, 0.16, 0.24), STEEL, 0.01, rough=0.35, metal=0.85)
+            box((x, y + 0.72, z + 0.03), (0.07, 0.1, 0.07), DSTEEL, 0.01, metal=0.8)
+        else:            # piccone: punte in alto e in basso
+            beam((x, y - 0.1, z), (x, y + 0.76, z), 0.055, WOOD, 6)
+            cone((x, y + 0.74, z + 0.2), 0.04, 0.34, DSTEEL, 6, metal=0.8)
+            cone((x, y + 0.74, z - 0.2), 0.04, 0.34, DSTEEL, 6, rot=(PI, 0, 0), metal=0.8)
+            box((x, y + 0.74, z), (0.07, 0.08, 0.1), DSTEEL, 0.01, metal=0.8)
+
+
+def g_lavoratore(kind):
+    """Lavoratore: tunica di lana e cappuccio con mantellina del colore di squadra, gerla sulla schiena, arnese in mano."""
+    wool = (0.52, 0.41, 0.28)
+    human(wool, sleeves=shade(wool, 0.9), trousers=(0.36, 0.3, 0.24), trim=shade(wool, 0.7), cuffs=shade(wool, 0.7),
+          beard=HAIR, hair=HAIR, pouch=True)
+    with body():
+        sphere((0, -0.03, 1.88), 0.225, BLUE, (1, 1.05, 1.0))                     # cappuccio
+        cyl((0, 0.07, 1.86), 0.2, 0.04, BLUE_D, 14, rot=(1.45, 0, 0))              # bordo del cappuccio
+        cone((0, -0.24, 1.84), 0.1, 0.24, BLUE, 8, rot=(1.9, 0, 0))                # punta
+        cyl((0, -0.02, 1.5), 0.38, 0.16, BLUE, 16, r2=0.24)                       # mantellina sulle spalle
+        # gerla di vimini con due spallacci
+        cyl((0, -0.42, 1.3), 0.22, 0.5, (0.62, 0.5, 0.28), 10, r2=0.26)
+        cyl((0, -0.42, 1.55), 0.27, 0.04, (0.45, 0.34, 0.18), 10)
+        for ex in (-1, 1):
+            beam((ex * 0.14, 0.2, 1.5), (ex * 0.14, -0.3, 1.5), 0.03, LEATHER, 4)
+            beam((ex * 0.14, -0.3, 1.1), (ex * 0.14, 0.15, 1.15), 0.03, LEATHER, 4)
+        for k in range(3):                                                           # legna nella gerla
+            beam((-0.1 + k * 0.1, -0.4, 1.45), (-0.08 + k * 0.08, -0.46, 1.78), 0.05, WOOD, 5)
+    tool_r(kind)
+
+
 # ───────────── Macchine d'assedio con i serventi ─────────────
 
 WHEEL, ARM = 15, 16

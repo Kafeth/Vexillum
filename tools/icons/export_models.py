@@ -194,13 +194,13 @@ def bake_ao(verts, rays=28, dist=2.2, strength=0.75, ground=True):
     return out
 
 
-def write_vxm(path, verts, scale, anchors=(), parts=None):
+def write_vxm(path, verts, scale, anchors=(), parts=None, zmin0=False):
     """scale: tripla (sx, sy, sz) applicata in assi Blender prima della rotazione verso gli assi del gioco.
     anchors: punti di aggancio delle animazioni (tipo, posizione Blender, dimensione), scritti in coda come
     "ANC1", int32 numero, poi per ognuno: 1 byte tipo, 3 float posizione (assi del gioco), 1 float dimensione.
     I lettori vecchi si fermano dopo i vertici e li ignorano."""
     sx, sy, sz = scale
-    zmin = min(v[0][2] for v in verts) * sz
+    zmin = 0.0 if zmin0 else min(v[0][2] for v in verts) * sz
     out = bytearray(b"VXM1" + struct.pack("<i", len(verts)))
     for (p, n, c) in verts:
         x, y, z = p[0] * sx, p[1] * sy, p[2] * sz - zmin
@@ -338,6 +338,8 @@ for k, f in gb.BUILDINGS.items():
 for i in range(4):
     SPECS.append(("forest_%d" % i, (lambda i=i: nature.forest(i)), ("k", 1.0)))
     SPECS.append(("ore_%d" % i, (lambda i=i: nature.ore(i)), ("k", 1.0)))
+for i in range(3):
+    SPECS.append(("worker_%d" % i, (lambda i=i: humans.g_lavoratore(i)), ("k", 1.3)))
 SPECS.append(("banner", w_banner, ("k", 1.0)))
 # decorazioni del terreno (sparse dal gioco sul prato, sui pendii e vicino all'acqua)
 for i in range(3):
@@ -384,7 +386,10 @@ def main():
                 half = HALF.get(kind) or max(abs(x0), abs(x1), abs(y0), abs(y1))
                 s = NOMINAL[kind] * 0.92 / half
                 sc = (s, s, s)
-        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS), list(PARTS))
+        # unità e lavoratori stanno con i piedi (z = 0 in Blender) a terra anche se scudi o armi scendono più in basso:
+        # le animazioni posano i piedi calcolando dall'anca a z = 1
+        ground = name.startswith("unit_") or name.startswith("worker_")
+        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS), list(PARTS), zmin0=ground)
         total += len(v) // 3
         print("ok %-26s %5d triangoli  scala %.2f  ingombro x %.2f..%.2f y %.2f..%.2f  agganci %d"
               % (name, len(v) // 3, sc[0], x0, x1, y0, y1, len(gb.ANCHORS)), flush=True)
