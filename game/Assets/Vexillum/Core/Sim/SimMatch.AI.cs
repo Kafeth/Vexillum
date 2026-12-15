@@ -167,6 +167,7 @@ namespace Vexillum.Core.Sim
                     UpdateNeeds(t, td, _ai[t].Tick);
                     AITrainScouts(t, td, scouts.Count);
                     AIScouts(t, scouts, own);
+                    AIWorkerSafety(t);
                     AIWorkers(t, td);
                     AIEconomy(t, td, own);
                     AIRecruit(t, td);
@@ -231,7 +232,7 @@ namespace Vexillum.Core.Sim
                             if (Allied(eb.Team, t) || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
                             if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
                             if (Vec2.Distance(eb.Pos, etown.Pos) > 200f) continue;
-                            float d = Vec2.Distance(eb.Pos, armyCenter);
+                            float d = Vec2.Distance(eb.Pos, Settings.Classic(t) ? armyCenter : AssaultFrom(t, own, armyCenter));
                             if (d < dbest) { dbest = d; defTarget = eb; }
                         }
                     }
@@ -258,7 +259,7 @@ namespace Vexillum.Core.Sim
                         if (_aiWaitSince[t] < 0f) _aiWaitSince[t] = Time;
                         if (atStage >= (finish ? 0.4f : 0.7f) * total || Time - _aiWaitSince[t] > (finish ? 60f : 150f))
                         {
-                            _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f;
+                            _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f; _aiSiegeTarget[t] = 0; _aiSiegeReleased[t].Clear();
                             _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[PrimaryFoe(t)].Municipio.Hp;
                             _aiWaveSet[t].Clear();
                             float slow = float.MaxValue;
@@ -307,6 +308,17 @@ namespace Vexillum.Core.Sim
                     if ((tot > 0f && near >= 0.5f * tot) || Time - _aiLaneSince[t] > 400f) _aiLaneOn[t] = false;
                 }
                 if (tg != -2) _aiLaneOn[t] = false;
+
+                // Correzione: le macchine d'assedio si radunano davanti al bersaglio e caricano insieme, con la scorta
+                var assaultFrom = armyCenter;
+                Vec2 siegeRally = Vec2.Zero; bool siegeHold = false;
+                if (tg == -2 && launch && !Settings.Classic(t) && !Settings.BattleMode)
+                {
+                    assaultFrom = AssaultFrom(t, own, armyCenter);
+                    var etown2 = Teams[PrimaryFoe(t)].Municipio;
+                    var tb2 = defTarget ?? (etown2.Destroyed ? null : etown2);
+                    if (tb2 != null) siegeHold = SiegeGathering(t, own, tb2, assaultFrom, out siegeRally);
+                }
 
                 // 3) Ordini ai reggimenti liberi
                 int lineIndex = 0, freeIdx = 0;
@@ -376,6 +388,12 @@ namespace Vexillum.Core.Sim
                                     if (d < bd) { bd = d; tb = eb; }
                                 }
                             }
+                            if (siegeHold && tg == -2 && tb != null && SiegeMustWait(t, r))
+                            {
+                                if (Vec2.Distance(r.Centroid, siegeRally) > 12f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, siegeRally) < 8f))
+                                    r.Order = new SimOrder { Active = true, Destination = siegeRally };
+                                continue;
+                            }
                             if (tb != null && r.Order.TargetBuilding != tb)
                                 r.Order = new SimOrder { Active = true, Destination = tb.Pos, TargetBuilding = tb, SpeedLimit = (tg == -2 && !Settings.BattleMode) ? _aiWaveSpeed[t] : 0f };
                             if (tb != null) continue;
@@ -423,8 +441,11 @@ namespace Vexillum.Core.Sim
                         {
                             // Si aspetta fuori dalla portata della difesa (torre 75 m, castello 95 m, più i potenziamenti) mentre l'assedio la abbatte
                             float hold = (defTarget.Kind == BuildingKind.Castello ? 140f : 125f);
-                            var wp = defTarget.Pos + Vec2.NormalizeSafe(armyCenter - defTarget.Pos, new Vec2(1f, 0f)) * hold;
-                            if (Map.IsBlockedAt(wp.X, wp.Y)) wp = armyCenter;
+                            // Correzione: il punto d'attesa sta dalla parte da cui arrivano le macchine dell'ondata, non dalla media di tutto
+                            // l'esercito (che comprende chi è ancora a casa): prima la fanteria aspettava a metà mappa e gli arieti andavano soli
+                            var from = Settings.Classic(t) ? armyCenter : assaultFrom;
+                            var wp = defTarget.Pos + Vec2.NormalizeSafe(from - defTarget.Pos, new Vec2(1f, 0f)) * hold;
+                            if (Map.IsBlockedAt(wp.X, wp.Y)) wp = from;
                             if (Vec2.Distance(r.Centroid, wp) > 40f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, wp) < 15f))
                                 r.Order = new SimOrder { Active = true, Destination = wp, SpeedLimit = _aiWaveSpeed[t] };
                             continue;
@@ -965,7 +986,9 @@ namespace Vexillum.Core.Sim
         void AIEconomy(int team, SimTeam td, List<SimRegiment> own)
         {
             // Estrattori: giacimento libero con un proprio reggimento (>= 20 soldati) abbastanza vicino da servire il cantiere
-            for (int i = 0; i < Map.Deposits.Length; i++)
+            // (IA precedente; quella nuova si espande da sé, vedi SimMatch.Expand.cs)
+            AIExpand(team, td);
+            for (int i = 0; i < Map.Deposits.Length && Settings.Classic(team); i++)
             {
                 if (DepositOwner[i] != null) continue;
                 var d = Map.Deposits[i];
@@ -984,7 +1007,8 @@ namespace Vexillum.Core.Sim
             if (!needs.Frugal) AIFortify(team, td);
 
             // Miglioramenti degli estrattori: costosi, ma danno vantaggio duraturo; prima i più vicini al Municipio e di livello più basso
-            if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team] && !needs.Frugal)
+            if (!Settings.Classic(team)) AIUpgradeExtractors(team, td);
+            else if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team] && !needs.Frugal)
             {
                 int upgrading = 0;
                 SimBuilding pick = null;

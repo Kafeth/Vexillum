@@ -309,6 +309,7 @@ namespace VexillumTool
             float cap = float.Parse(Arg(args, "--cap", "6000"), Ci);
             string mapArg = Arg(args, "--map", "all");
             bool ab = Flag(args, "--ab"); // x = IA con diagnosi dei bisogni, y = senza (stesso livello)
+            bool vsClassic = Flag(args, "--classic"); // x = IA corretta, y = IA precedente (SimSettings.Classic)
             var all = Civilizations.All;
             var games = new List<(Game g, bool xFirst)>();
             foreach (var mp in MapLibrary.All)
@@ -330,6 +331,7 @@ namespace VexillumTool
                 {
                     Seed = p.g.Seed, MapId = p.g.MapId, CivA = all[p.g.CivA].Id, CivB = all[p.g.CivB].Id,
                     MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x, LegacyA = ab && !p.xFirst, LegacyB = ab && p.xFirst,
+                    ClassicA = vsClassic && !p.xFirst, ClassicB = vsClassic && p.xFirst,
                 };
                 p.g.Result = new SimMatch(st).Run();
             });

@@ -83,7 +83,7 @@ namespace Vexillum.Core.Sim
             SimBuilding dest = null; int destHad = int.MaxValue;
             foreach (var b in Buildings)
             {
-                if (b.Team != t || !IsGatherSite(b) || !Serves(b.Kind, n)) continue;
+                if (b.Team != t || !IsGatherSite(b) || !Serves(b.Kind, n) || AiSiteDangerous(b)) continue;
                 int had = WorkersAssigned(b);
                 if (b.Kind == BuildingKind.Fattoria) { if (had > 0) continue; had = -1; }
                 if (had < destHad) { destHad = had; dest = b; }

@@ -11,6 +11,8 @@ namespace Vexillum.Core.Sim
     public sealed partial class SimMatch
     {
         public readonly List<SimWorker> Workers = new List<SimWorker>();
+        /// <summary>Diagnostica (strumenti): se non null, una riga per ogni lavoratore ucciso.</summary>
+        public List<string> DebugWorkerDeaths;
         ushort _nextWorkerId = 1;
 
         SimWorker AddWorker(int team, Vec2 pos)
@@ -297,7 +299,8 @@ namespace Vexillum.Core.Sim
                     int near = 0;
                     foreach (var r in Regiments)
                     {
-                        if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming) continue;
+                        // Gli esploratori non combattono: fino a dicembre 2026 uccidevano i lavoratori passando (7 per parte nei primi 200 s)
+                        if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming || GameRules.IsNonCombat(r.Class)) continue;
                         float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
                         if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near++;
                     }
@@ -310,7 +313,7 @@ namespace Vexillum.Core.Sim
                     }
                     if (near == 0) continue;
                     w.Hp -= GameRules.WorkerDamagePerSecond * 0.5f * near;
-                    if (w.Hp <= 0f) { w.Dead = true; Teams[w.Team].WorkersLost++; }
+                    if (w.Hp <= 0f) { w.Dead = true; Teams[w.Team].WorkersLost++; if (DebugWorkerDeaths != null) { var sb = w.Site != 0 ? FindBuildingById(w.Site) : null; DebugWorkerDeaths.Add($"t={Time:F0} sq{w.Team} dist casa {Vec2.Distance(w.Pos, Teams[w.Team].CapitalPos):F0} stato {w.State} sito {(sb != null ? sb.Kind.ToString() : "-")} pericoli {near}"); } }
                 }
                 Workers.RemoveAll(x => x.Dead);
             }
@@ -338,6 +341,7 @@ namespace Vexillum.Core.Sim
             foreach (var b in Buildings)
             {
                 if (b.Team != w.Team || b.Destroyed || b.Demolished || b.Complete) continue;
+                if (ai && AiSiteDangerous(b)) continue;
                 float d = Vec2.DistanceSq(b.Pos, w.Pos);
                 // L'IA distribuisce i lavoratori: penalità per i cantieri già serviti
                 if (ai) d *= 1f + WorkersAssigned(b) * 1.5f;
@@ -353,7 +357,7 @@ namespace Vexillum.Core.Sim
             SimBuilding best = null; float bd = float.MaxValue;
             foreach (var b in Buildings)
             {
-                if (b.Team != w.Team || !IsGatherSite(b)) continue;
+                if (b.Team != w.Team || !IsGatherSite(b) || AiSiteDangerous(b)) continue;
                 int had = WorkersAssigned(b);
                 if (b.Kind == BuildingKind.Fattoria && had > 0) continue; // una fattoria vuole un solo lavoratore
                 // Prima le fattorie scoperte: un lavoratore ne raddoppia la resa
@@ -374,8 +378,11 @@ namespace Vexillum.Core.Sim
             int farms = 0;
             foreach (var b in Buildings) if (b.Team == t && b.Kind == BuildingKind.Fattoria && !b.Destroyed) farms++;
             int want = Math.Min(24, 4 + 4 * td.Tier) + farms; // più lavoratori: aumentano la resa dei giacimenti, e ogni fattoria ne vuole uno
+            if (!Settings.Classic(t)) want = AIWorkersWanted(t, td);
             int have = WorkerCount(t) + td.WorkerQueue;
             if (have < want && td.Food >= GameRules.WorkerCostFood + td.ReserveFood) TryTrainWorkers(t, 1);
+            // Correzione: due in coda, così il Municipio non resta fermo tra una decisione e l'altra
+            if (!Settings.Classic(t) && have + 1 < want && td.WorkerQueue < 2 && td.Food >= 2 * GameRules.WorkerCostFood + td.ReserveFood + 60f) TryTrainWorkers(t, 1);
             AIRebalanceWorkers(t);
         }
     }
