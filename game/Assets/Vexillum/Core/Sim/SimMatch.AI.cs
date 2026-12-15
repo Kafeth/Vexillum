@@ -1105,6 +1105,8 @@ namespace Vexillum.Core.Sim
             // Il cibo è il tetto dell'esercito: finché il magazzino non è abbondante e le fattorie sono sotto l'obiettivo se ne costruiscono altre.
             // Con legno fermo e cibo scarso l'obiettivo raddoppia (il legno in avanzo diventa cibo, cioè esercito)
             int farmTarget = _ai[team].FarmTarget;
+            // Correzione: il cibo è il tetto dell'esercito e una fattoria (60 legno, 1 cibo/s) è l'investimento migliore: l'obiettivo cresce col tier
+            if (!Settings.Classic(team)) farmTarget = Math.Min(GameRules.MaxFarms, farmTarget + 5 * (td.Tier - 1));
             if (td.Wood - td.ReserveWood > 350f && td.Food < 800f) farmTarget *= 3;
             // Bisogno di cibo: le fattorie passano avanti a tutto (anche alla riserva del build order) e se ne costruiscono più in parallelo
             if (needs.Food) farmTarget = Math.Max(farmTarget, GameRules.MaxFarms);
@@ -1655,7 +1657,9 @@ namespace Vexillum.Core.Sim
                 bool shortForTier = _aiSaving[team] && spare[lo] < 0f;
                 var nd = _needs[team];
                 bool needy = (lo == 0 && nd.Food) || (lo == 1 && nd.Wood) || (lo == 2 && nd.Gold);
-                if (hi == lo || spare[hi] < (shortForTier ? 150f : (needy ? 220f : 600f)) || spare[lo] > 200f) return;
+                // Correzione: oltre 400 fermi si scambia già (prima 600: l'oro restava a 500 per mezz'ora con il cibo a zero)
+                float glut = Settings.Classic(team) ? 600f : 400f;
+                if (hi == lo || spare[hi] < (shortForTier ? 150f : (needy ? 220f : glut)) || spare[lo] > 200f) return;
                 if (TradeQuote(team, hi, lo) < 45f) return;
                 if (!TryTrade(team, hi, lo)) return;
             }

@@ -331,7 +331,7 @@ namespace VexillumTool
                 {
                     Seed = p.g.Seed, MapId = p.g.MapId, CivA = all[p.g.CivA].Id, CivB = all[p.g.CivB].Id,
                     MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x, LegacyA = ab && !p.xFirst, LegacyB = ab && p.xFirst,
-                    ClassicA = vsClassic && !p.xFirst, ClassicB = vsClassic && p.xFirst,
+                    ClassicA = (vsClassic && !p.xFirst) || Flag(args, "--both-classic"), ClassicB = (vsClassic && p.xFirst) || Flag(args, "--both-classic"),
                 };
                 p.g.Result = new SimMatch(st).Run();
             });
