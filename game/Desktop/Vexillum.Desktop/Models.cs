@@ -40,7 +40,7 @@ namespace Vexillum.Desktop
         static RenderTexture2D _shadowRt;
         static bool _shadowReady;
         static int _lightVPLoc = -1, _shadowMapLoc = -1, _shadowOnLoc = -1, _shadowTexelLoc = -1, _shadowBiasLoc = -1, _camPosLoc = -1;
-        struct DrawRec { public Mesh M; public Matrix4x4 T; public Vector4 A, B, C, D, E; public Vector2 Anim; }
+        struct DrawRec { public Mesh M; public Matrix4x4 T; public Vector4 A, B, C, D, E, F; public Vector2 Anim; }
         static List<DrawRec> _rec = new List<DrawRec>(), _recNext = new List<DrawRec>();
         /// <summary>Vero mentre si disegnano i modelli che fanno ombra.</summary>
         public static bool CastShadows;
@@ -93,7 +93,7 @@ namespace Vexillum.Desktop
             SetShadowOn(2f);
             foreach (var d in _rec)
             {
-                ApplyPose(d.A, d.B, d.C, d.D, d.E, d.Anim);
+                ApplyPose(d.A, d.B, d.C, d.D, d.E, d.F, d.Anim);
                 Material.Maps[(int)MaterialMapIndex.Albedo].Color = Color.White;
                 Raylib.DrawMesh(d.M, Material, d.T);
             }
@@ -110,7 +110,7 @@ namespace Vexillum.Desktop
             Rlgl.ActiveTextureSlot(0);
             Raylib.SetShaderValue(Material.Shader, _shadowMapLoc, 10, ShaderUniformDataType.Int);
             SetShadowOn(1f);
-            ApplyPose(Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector2.Zero);
+            ApplyPose(Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector4.Zero, Vector2.Zero);
         }
 
         /// <summary>Luce senza ombre né foschia (icone e anteprime fuori dal mondo), vista da <paramref name="camPos"/>.</summary>
@@ -121,13 +121,14 @@ namespace Vexillum.Desktop
             Raylib.SetShaderValue(Material.Shader, _camPosLoc, camPos, ShaderUniformDataType.Vec3);
         }
 
-        static void ApplyPose(Vector4 a, Vector4 b, Vector4 c, Vector4 d, Vector4 e, Vector2 anim)
+        static void ApplyPose(Vector4 a, Vector4 b, Vector4 c, Vector4 d, Vector4 e, Vector4 f, Vector2 anim)
         {
             SetAnim(anim.X, anim.Y);
             SetPose(new HumanPose
             {
                 HipL = a.X, HipR = a.Y, KneeL = a.Z, KneeR = a.W, ShL = b.X, ShR = b.Y, ElL = b.Z, ElR = b.W,
                 Lean = c.X, Wheel = c.Y, Arm = c.Z, Neck = c.W, HorseUp = d, HorseLow = e,
+                Twist = f.X, TorsoTwist = f.Y, TorsoRoll = f.Z,
             });
         }
 
@@ -166,7 +167,7 @@ namespace Vexillum.Desktop
             for (int c = 0; c < UnitClasses.Count; c++) _units[c, t] = BuildUnitBlender((UnitClass)c, team, false) ?? BuildUnit((UnitClass)c, team, false);
             _units[UnitClasses.Count, t] = BuildUnitBlender(UnitClass.Speciale, team, true) ?? BuildUnit(UnitClass.Speciale, team, true);
             for (int k = 0; k < 14; k++) _buildings[k, t] = BuildBuildingBlender((BuildingKind)k, team) ?? BuildBuilding((BuildingKind)k, team);
-            for (int k = 0; k < 3; k++) _worker[k, t] = BuildWorker(team, k);
+            for (int k = 0; k < 3; k++) _worker[k, t] = BuildWorkerBlender(team, k) ?? BuildWorker(team, k);
             var bm = LoadVxm("banner");
             if (bm != null) { var bb = new MeshBuilder(); Add(bb, bm, team); _banner[t] = bb.Build(); } else _banner[t] = BuildBanner(team);
         }
@@ -202,6 +203,8 @@ uniform vec4 animB;
 uniform vec4 animC;
 uniform vec4 animD;
 uniform vec4 animE;
+// animF: x = bacino attorno alla verticale (gambe 6-9), y = busto attorno alla verticale (10-14), z = busto piegato di lato
+uniform vec4 animF;
 out vec3 fragNormal;
 out vec4 fragColor;
 out vec3 fragPos;
@@ -214,6 +217,24 @@ void rotX(inout vec3 p, inout vec3 nn, vec2 pv, float ang)
     vec2 d = p.yz - pv;
     p.yz = pv + vec2(c*d.x - s*d.y, s*d.x + c*d.y);
     nn.yz = vec2(c*nn.y - s*nn.z, s*nn.y + c*nn.z);
+}
+// rotazione attorno alla verticale passante per (0, z0): positivo porta avanti il fianco +x (sinistro della figura)
+void rotY(inout vec3 p, inout vec3 nn, float z0, float ang)
+{
+    float c = cos(ang), s = sin(ang);
+    vec2 d = vec2(p.x, p.z - z0);
+    p.x = c*d.x - s*d.y;
+    p.z = z0 + s*d.x + c*d.y;
+    nn.xz = vec2(c*nn.x - s*nn.z, s*nn.x + c*nn.z);
+}
+// piega di lato attorno all'asse in avanti passante per (0, y0): positivo inclina verso +x
+void rotZ(inout vec3 p, inout vec3 nn, float y0, float ang)
+{
+    float c = cos(ang), s = sin(ang);
+    vec2 d = vec2(p.x, p.y - y0);
+    p.x = c*d.x + s*d.y;
+    p.y = y0 - s*d.x + c*d.y;
+    nn.xy = vec2(c*nn.x + s*nn.y, -s*nn.x + c*nn.y);
 }
 void main()
 {
@@ -244,7 +265,13 @@ void main()
         else if (k == 23) { rotX(p, nn, pv2, animE.z); rotX(p, nn, pv, animD.z); }
         else if (k == 24) { rotX(p, nn, pv2, animE.w); rotX(p, nn, pv, animD.w); }
         else if (k == 25) rotX(p, nn, pv, animC.w);
-        if (k >= 10 && k <= 14) rotX(p, nn, vertexTangent.zw, animC.x);
+        if (k >= 10 && k <= 14)
+        {
+            rotX(p, nn, vertexTangent.zw, animC.x);
+            rotZ(p, nn, vertexTangent.z, animF.z);
+            rotY(p, nn, vertexTangent.w, animF.y);
+        }
+        if (k >= 6 && k <= 9) rotY(p, nn, pv.y, animF.x);
     }
     else if (part > 0.5)
     {
@@ -265,7 +292,7 @@ void main()
     gl_Position = mvp*vec4(p, 1.0);
 }";
 
-        static int _animLoc = -1, _terrainLoc = -1, _animALoc = -1, _animBLoc = -1, _animCLoc = -1, _animDLoc = -1, _animELoc = -1;
+        static int _animLoc = -1, _terrainLoc = -1, _animALoc = -1, _animBLoc = -1, _animCLoc = -1, _animDLoc = -1, _animELoc = -1, _animFLoc = -1;
 
         /// <summary>Accende i dettagli procedurali del terreno nello shader (solo per la mesh del rilievo).</summary>
         public static void SetTerrainDetail(bool on)
@@ -274,7 +301,7 @@ void main()
             Raylib.SetShaderValue(Material.Shader, _terrainLoc, on ? 1f : 0f, ShaderUniformDataType.Float);
         }
         static Vector2 _animNow = new Vector2(float.NaN, 0f);
-        static Vector4 _poseA = new Vector4(float.NaN), _poseB, _poseC, _poseD, _poseE;
+        static Vector4 _poseA = new Vector4(float.NaN), _poseB, _poseC, _poseD, _poseE, _poseF;
 
         /// <summary>
         /// Posa di una figura umana articolata (radianti, attorno all'asse laterale; negativo = l'arto va in avanti):
@@ -288,6 +315,11 @@ void main()
             /// <summary>Cavallo: collo (positivo = testa giù), zampe in alto e sotto il ginocchio (ant. sx, ant. dx, post. sx, post. dx).</summary>
             public float Neck;
             public Vector4 HorseUp, HorseLow;
+            /// <summary>
+            /// Rotazioni attorno alla verticale (positivo = il fianco sinistro va avanti): bacino con le gambe (Twist), busto con
+            /// braccia e testa (TorsoTwist); TorsoRoll piega il busto di lato (positivo = verso sinistra).
+            /// </summary>
+            public float Twist, TorsoTwist, TorsoRoll;
         }
 
         public static void SetPose(in HumanPose p)
@@ -301,6 +333,8 @@ void main()
             if (c != _poseC) { _poseC = c; Raylib.SetShaderValue(Material.Shader, _animCLoc, c, ShaderUniformDataType.Vec4); }
             if (p.HorseUp != _poseD) { _poseD = p.HorseUp; Raylib.SetShaderValue(Material.Shader, _animDLoc, _poseD, ShaderUniformDataType.Vec4); }
             if (p.HorseLow != _poseE) { _poseE = p.HorseLow; Raylib.SetShaderValue(Material.Shader, _animELoc, _poseE, ShaderUniformDataType.Vec4); }
+            var f = new Vector4(p.Twist, p.TorsoTwist, p.TorsoRoll, 0f);
+            if (f != _poseF && _animFLoc >= 0) { _poseF = f; Raylib.SetShaderValue(Material.Shader, _animFLoc, f, ShaderUniformDataType.Vec4); }
         }
 
         /// <summary>Posa delle parti animate per le prossime unità disegnate (radianti): gambe e zampe, arma. 0,0 = a riposo.</summary>
@@ -582,6 +616,21 @@ void main()
             return b.Build();
         }
 
+        /// <summary>Vero se i lavoratori sono le figure articolate di Blender (worker_0..2.vxm), non quelle procedurali.</summary>
+        public static bool WorkerArticulated { get; private set; }
+
+        /// <summary>Lavoratore disegnato con Blender (figura articolata come i fanti); null se manca il modello.</summary>
+        static Mesh? BuildWorkerBlender(Color team, int tool)
+        {
+            var m = LoadVxm("worker_" + tool);
+            if (m == null) return null;
+            var b = new MeshBuilder();
+            b.BlobShadow(0, 0, 1.0f, 1.0f);
+            Add(b, m, team);
+            WorkerArticulated = true;
+            return b.Build();
+        }
+
         static Mesh? BuildBuildingBlender(BuildingKind k, Color team)
         {
             var m = LoadVxm("bld_" + k);
@@ -637,6 +686,7 @@ void main()
                     _animCLoc = Raylib.GetShaderLocation(shader, "animC");
                     _animDLoc = Raylib.GetShaderLocation(shader, "animD");
                     _animELoc = Raylib.GetShaderLocation(shader, "animE");
+                    _animFLoc = Raylib.GetShaderLocation(shader, "animF");
                     _terrainLoc = Raylib.GetShaderLocation(shader, "terrainDetail");
                     Lit = true;
                     SetAnim(0f, 0f);
@@ -672,7 +722,7 @@ void main()
             Material.Maps[(int)MaterialMapIndex.Albedo].Color = tint;
             var t = Matrix4x4.Transpose(transform);
             if (CastShadows && Lit && tint.A == 255)
-                _recNext.Add(new DrawRec { M = mesh, T = t, A = _poseA, B = _poseB, C = _poseC, D = _poseD, E = _poseE, Anim = _animNow });
+                _recNext.Add(new DrawRec { M = mesh, T = t, A = _poseA, B = _poseB, C = _poseC, D = _poseD, E = _poseE, F = _poseF, Anim = _animNow });
             Raylib.DrawMesh(mesh, Material, t);
         }
 

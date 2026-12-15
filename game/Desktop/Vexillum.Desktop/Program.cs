@@ -51,6 +51,8 @@ namespace Vexillum.Desktop
         {
             if (Flag(args, "--upnptest")) return Net.Upnp.SelfTest();
             if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"), false, int.Parse(Arg(args, "--per", "1"), CultureInfo.InvariantCulture), Flag(args, "--ally"));
+            string animDir = Arg(args, "--anim-preview", null);
+            if (animDir != null) return AnimPreview.Run(animDir, Arg(args, "--scene", "fanti"), 960, 540);
             string shot = Arg(args, "--shot", null);
             bool test = shot != null || Flag(args, "--no-settings");
             if (!test) Settings.Load();
