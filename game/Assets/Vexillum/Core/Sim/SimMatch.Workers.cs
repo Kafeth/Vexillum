@@ -357,7 +357,7 @@ namespace Vexillum.Core.Sim
                 int had = WorkersAssigned(b);
                 if (b.Kind == BuildingKind.Fattoria && had > 0) continue; // una fattoria vuole un solo lavoratore
                 // Prima le fattorie scoperte: un lavoratore ne raddoppia la resa
-                float d = Vec2.DistanceSq(b.Pos, w.Pos) * (b.Kind == BuildingKind.Fattoria ? 0.3f : 1f + had * 3f);
+                float d = Vec2.DistanceSq(b.Pos, w.Pos) * (b.Kind == BuildingKind.Fattoria ? 0.3f : 1f + had * 3f) * NeedWeight(w.Team, b.Kind);
                 if (d < bd) { bd = d; best = b; }
             }
             return best;
@@ -376,6 +376,7 @@ namespace Vexillum.Core.Sim
             int want = Math.Min(24, 4 + 4 * td.Tier) + farms; // più lavoratori: aumentano la resa dei giacimenti, e ogni fattoria ne vuole uno
             int have = WorkerCount(t) + td.WorkerQueue;
             if (have < want && td.Food >= GameRules.WorkerCostFood + td.ReserveFood) TryTrainWorkers(t, 1);
+            AIRebalanceWorkers(t);
         }
     }
 }

@@ -219,7 +219,7 @@ namespace VexillumTool
                                     Console.WriteLine($"    {r.Id} {r.Class} n={r.Alive} pos {r.Centroid.X:F0},{r.Centroid.Y:F0} modo {r.Mode} ondata {m.AiInWave(dt2, r.Id)} incursore {m.AiRaider(dt2, r.Id)} ordine {(r.Order.Active ? r.Order.Destination.X.ToString("F0") + "," + r.Order.Destination.Y.ToString("F0") : "-")} bersaglio {(r.Order.TargetBuilding != null ? r.Order.TargetBuilding.Kind.ToString() : (r.Order.Target != null ? "reggimento" : "-"))} forming {r.Forming}");
                         }
                     Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1} municipio {m.Teams[0].Municipio.Hp:F0}/{m.Teams[1].Municipio.Hp:F0} dist {DistToEnemyTown(m, 0):F0}/{DistToEnemyTown(m, 1):F0} obiettivo {m.AiTargetOf(0)}{(m.AiWaveOf(0) ? "*" : "")}/{m.AiTargetOf(1)}{(m.AiWaveOf(1) ? "*" : "")} produttori {Producers(m, 0)}/{Producers(m, 1)} pop {m.PopulationOf(0)}/{m.PopulationOf(1)}");
-                    if (Arg(args, "--debug", null) != null) Console.WriteLine("        " + m.AiDebug(0) + " | " + m.AiDebug(1) + "   fermi: " + IdleProducers(m, 0) + " | " + IdleProducers(m, 1));
+                    if (Arg(args, "--debug", null) != null) Console.WriteLine("        " + m.AiDebug(0) + " | " + m.AiDebug(1) + "  " + m.NeedsDebug(0) + " | " + m.NeedsDebug(1) + "   fermi: " + IdleProducers(m, 0) + " | " + IdleProducers(m, 1));
                 }
             }
             for (int t = 0; t < 2; t++)
