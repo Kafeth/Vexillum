@@ -198,8 +198,10 @@ namespace VexillumTool
 
         public static int Timeline(string[] args)
         {
-            var st = new SimSettings { Seed = int.Parse(Arg(args, "--seed", "7"), Ci), MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = AiLevel.Media, LevelB = AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
+            var st = new SimSettings { Seed = int.Parse(Arg(args, "--seed", "7"), Ci), MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : AiLevel.Media, LevelB = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
+            st.ClassicA = Arg(args, "--classic", "") == "0"; st.ClassicB = Arg(args, "--classic", "") == "1";
             var m = new SimMatch(st);
+            if (Arg(args, "--deaths", null) != null) m.DebugWorkerDeaths = new List<string>();
             float next = 0f;
             while (!m.Over && m.Time < st.MaxSeconds)
             {
@@ -207,6 +209,7 @@ namespace VexillumTool
                 if (m.Time >= next)
                 {
                     next += 100f;
+                    if (m.DebugWorkerDeaths != null) { foreach (var l in m.DebugWorkerDeaths) Console.WriteLine("   morto " + l); m.DebugWorkerDeaths.Clear(); }
                     int[] sol = new int[2], reg = new int[2], fight = new int[2];
                     foreach (var r in m.Regiments) if (r.Alive > 0) { sol[r.Team] += r.Alive; reg[r.Team]++; if (r.Mode == RegimentMode.Combattimento) fight[r.Team] += r.Alive; }
                     float dumpAt = float.Parse(Arg(args, "--dump", "-1"), Ci);
@@ -219,7 +222,17 @@ namespace VexillumTool
                                     Console.WriteLine($"    {r.Id} {r.Class} n={r.Alive} pos {r.Centroid.X:F0},{r.Centroid.Y:F0} modo {r.Mode} ondata {m.AiInWave(dt2, r.Id)} incursore {m.AiRaider(dt2, r.Id)} ordine {(r.Order.Active ? r.Order.Destination.X.ToString("F0") + "," + r.Order.Destination.Y.ToString("F0") : "-")} bersaglio {(r.Order.TargetBuilding != null ? r.Order.TargetBuilding.Kind.ToString() : (r.Order.Target != null ? "reggimento" : "-"))} forming {r.Forming}");
                         }
                     Console.WriteLine($"t={m.Time,5:F0} soldati {sol[0],6}/{sol[1],6} reggimenti {reg[0],3}/{reg[1],3} in combattimento {fight[0],6}/{fight[1],6} tier {m.Teams[0].Tier}/{m.Teams[1].Tier} cibo {m.Teams[0].Food:F0}/{m.Teams[1].Food:F0} legno {m.Teams[0].Wood:F0}/{m.Teams[1].Wood:F0} oro {m.Teams[0].Gold:F0}/{m.Teams[1].Gold:F0} ratecibo {m.Teams[0].FoodRate:F1}/{m.Teams[1].FoodRate:F1} municipio {m.Teams[0].Municipio.Hp:F0}/{m.Teams[1].Municipio.Hp:F0} dist {DistToEnemyTown(m, 0):F0}/{DistToEnemyTown(m, 1):F0} obiettivo {m.AiTargetOf(0)}{(m.AiWaveOf(0) ? "*" : "")}/{m.AiTargetOf(1)}{(m.AiWaveOf(1) ? "*" : "")} produttori {Producers(m, 0)}/{Producers(m, 1)} pop {m.PopulationOf(0)}/{m.PopulationOf(1)}");
-                    if (Arg(args, "--debug", null) != null) Console.WriteLine("        " + m.AiDebug(0) + " | " + m.AiDebug(1) + "   fermi: " + IdleProducers(m, 0) + " | " + IdleProducers(m, 1));
+                    if (Arg(args, "--eco", null) != null)
+                        for (int et = 0; et < 2; et++)
+                        {
+                            var kinds = new SortedDictionary<string, int>();
+                            foreach (var b in m.Buildings) if (b.Team == et && !b.Destroyed) { string k = b.Kind.ToString() + (b.Complete ? "" : "~"); kinds[k] = kinds.TryGetValue(k, out int v) ? v + 1 : 1; }
+                            var sbk = new StringBuilder();
+                            foreach (var kv in kinds) sbk.Append(kv.Key).Append(kv.Value).Append(' ');
+                            int lostB = 0; foreach (var b in m.Buildings) if (b.Team == et && b.Destroyed) lostB++;
+                            Console.WriteLine($"        [{et}] lavoratori {m.WorkerCount(et)} (liberi {m.IdleWorkerCount(et)}, persi {m.Teams[et].WorkersLost}) rese c/l/o {m.Teams[et].FoodRate:F1}/{m.Teams[et].WoodRate:F1}/{m.Teams[et].GoldRate:F1} edifici persi {lostB}: {sbk}");
+                        }
+                    if (Arg(args, "--debug", null) != null) Console.WriteLine("        " + m.AiDebug(0) + " | " + m.AiDebug(1) + "  " + m.NeedsDebug(0) + " | " + m.NeedsDebug(1) + "   fermi: " + IdleProducers(m, 0) + " | " + IdleProducers(m, 1));
                 }
             }
             for (int t = 0; t < 2; t++)

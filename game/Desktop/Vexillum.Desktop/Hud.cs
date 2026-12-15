@@ -394,6 +394,8 @@ namespace Vexillum.Desktop
         static float CardH { get { return CardRows * (CS + CG) + CG + 8 + CardHead; } }
         /// <summary>Sottomenu aperto (null = pagina principale): "eco", "mil", "trade".</summary>
         string _page;
+        /// <summary>Solo per le istantanee (--page): pagina del pannello comandi da aprire.</summary>
+        public string ShotPage;
         /// <summary>Pagina di comandi quando sono più di 15 (si scorre con «Altro»).</summary>
         int _more;
         string _cardFor;
@@ -458,6 +460,7 @@ namespace Vexillum.Desktop
             // Una selezione diversa riparte dalla pagina principale
             string sig = b != null ? "b" + b.Id : own.Length > 0 ? "r" + own[0] : ws.Length > 0 ? "w" : "e";
             if (sig != _cardFor) { _cardFor = sig; _page = null; _more = 0; }
+            if (ShotPage != null) { _page = ShotPage; ShotPage = null; }
 
             _card = new Rectangle(6, sh - CardH - 6, CardW, CardH);
             float msize = Math.Clamp(Math.Min(w, sh) * 0.27f, 150f, 230f);
@@ -556,8 +559,8 @@ namespace Vexillum.Desktop
                 return y;
             }
             _cardTitle = ws.Length == 1 ? "Lavoratore" : "Lavoratori";
-            if (Icn(default, "@bld:Segheria", true, "Costruisci: edifici economici\nFattoria, granaio, segheria, miniera, università.", null, false, "Eco")) _page = "eco";
-            if (Icn(default, "@bld:Caserma", true, "Costruisci: edifici militari\nCaserma, tiro con l'arco, scuderia, fabbro, assedio, torre, muro, castello.", null, false, "Mil")) _page = "mil";
+            if (Icn(default, "@build_eco", true, "Costruisci: edifici economici\nFattoria, granaio, segheria, miniera, università.", null, false, "Eco")) _page = "eco";
+            if (Icn(default, "@build_mil", true, "Costruisci: edifici militari\nCaserma, tiro con l'arco, scuderia, fabbro, assedio, torre, muro, castello.", null, false, "Mil")) _page = "mil";
             if (Icn(default, "@stop", true, "Fermati\nI lavoratori smettono di lavorare.")) session.Issue(GameCommand.WorkerStop(Session.PlayerTeam, ws));
             return y;
         }

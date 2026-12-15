@@ -602,51 +602,102 @@ namespace Vexillum.Desktop
 
         // ───── Lavoratori ─────
 
+        // Stato visivo dei lavoratori: posizione levigata, direzione e andatura
+        struct WorkerLook { public float X, Z, Yaw; public int Frame; public UnitAnim.State Anim; }
+        readonly Dictionary<int, WorkerLook> _wlook = new Dictionary<int, WorkerLook>();
+
+        /// <summary>Scala del lavoratore nel gioco e metri per unità Blender (esportato a 1,3).</summary>
+        const float WorkerScale = 1.75f, WorkerBlender = WorkerScale * 1.3f;
+
+        /// <summary>
+        /// Disegna un lavoratore: work = -1 cammina o sta fermo, 0 martello, 1 ascia, 2 piccone (lavora sul posto).
+        /// Con la figura articolata cammina come i fanti (piedi fermi a terra); con quella vecchia muove le gambe tutte d'un pezzo.
+        /// </summary>
+        static void DrawWorkerFigure(int team, int id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, int work, float time, float turn = 0f)
+        {
+            int tool = work < 0 ? 0 : work;
+            if (Models.WorkerArticulated)
+            {
+                float leg = WorkerBlender;
+                UnitAnim.Advance(ref st, dist, dt, turn, false, leg, UnitAnim.WorkerGait, UnitAnim.HumanStride);
+                float clock = work >= 0 ? time * (work == 0 ? 1.6f : 0.9f) + id * 0.37f : -1f;
+                var res = UnitAnim.Human(ref st, UnitAnim.Kit.Worker, (uint)id, time, leg, clock, work);
+                Models.SetPose(res.Pose);
+                var m = Matrix4x4.CreateScale(WorkerScale);
+                if (res.Roll != 0f) m *= Matrix4x4.CreateTranslation(0f, -leg, 0f) * Matrix4x4.CreateRotationZ(res.Roll) * Matrix4x4.CreateTranslation(0f, leg, 0f);
+                m *= Matrix4x4.CreateTranslation(res.RootX * WorkerBlender, res.RootY * WorkerBlender, 0f) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+                Models.Draw(Models.Worker(team, tool), m, Color.White);
+                Models.SetPose(default);
+                return;
+            }
+            // vecchio lavoratore procedurale: gambe 1-2 e braccio 3 nello shader
+            var mm = Matrix4x4.CreateScale(1.7f);
+            float legs = 0f, arm = 0f, ph = id * 0.37f;
+            UnitAnim.Advance(ref st, dist, dt, 0f, false, 1.7f, UnitAnim.HumanGait, UnitAnim.HumanStride);
+            if (work < 0 && st.Move > 0.3f)
+            {
+                float sw = MathF.Sin(st.Phase * MathF.PI * 2f);
+                legs = 0.45f * sw * st.Move; arm = 0.3f * sw * st.Move;
+                y += MathF.Abs(MathF.Cos(st.Phase * MathF.PI * 2f)) * 0.1f * st.Move;
+            }
+            else if (work >= 0)
+            {
+                bool gather = work > 0;
+                float rate = gather ? 0.9f : 1.6f;
+                float c = (time * rate + ph) % 1f;
+                float lift = c < 0.7f ? c / 0.7f : 1f - (c - 0.7f) / 0.3f;
+                lift = lift * lift * (3f - 2f * lift);
+                arm = gather ? 0.75f - 2.2f * lift : 0.6f - 1.8f * lift;
+                legs = gather ? 0.12f : 0f;
+                mm *= Matrix4x4.CreateRotationX((gather ? 0.28f : 0.18f) * (1f - lift));
+            }
+            else arm = 0.08f * MathF.Sin(time * 1.3f + ph * 5f);
+            mm *= Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+            Models.SetAnim(legs, arm);
+            Models.Draw(Models.Worker(team, tool), mm, Color.White);
+            Models.SetAnim(0f, 0f);
+        }
+
         void DrawWorkers(SimMatch match, float alpha, Controls controls)
         {
             float time = (float)Raylib.GetTime();
+            float fdt = Math.Clamp(Raylib.GetFrameTime(), 0f, 0.1f);
+            float kPos = 1f - MathF.Exp(-fdt * 14f);
+            _lookFrame++;
             foreach (var w in match.Workers)
             {
                 if (w.Dead || !IsWorkerVisible(w)) continue;
                 float x = w.PrevPos.X + (w.Pos.X - w.PrevPos.X) * alpha, z = w.PrevPos.Y + (w.Pos.Y - w.PrevPos.Y) * alpha;
                 if (!InView(x, z, 4f)) continue;
-                float y = GroundY(x, z);
-                var m = Matrix4x4.CreateScale(1.7f);
-                // Arnese e posa: martello al cantiere, ascia alla segheria, piccone alla miniera; gambe e braccio ruotano nello shader
-                int tool = 0;
-                float legs = 0f, arm = 0f, ph = w.Id * 0.37f;
-                if (w.State == WorkerState.Moving)
-                {
-                    float st = MathF.Sin(time * 9f + ph * 6f);
-                    legs = 0.55f * st;
-                    arm = 0.35f * st;   // il braccio con l'arnese oscilla col passo
-                    y += MathF.Abs(MathF.Cos(time * 9f + ph * 6f)) * 0.12f;
-                }
-                else if (w.State == WorkerState.Building)
+                if (!_wlook.TryGetValue(w.Id, out var lk) || MathF.Abs(lk.X - x) + MathF.Abs(lk.Z - z) > 6f) lk = new WorkerLook { X = x, Z = z, Yaw = w.Heading };
+                float ox = lk.X, oz = lk.Z;
+                lk.X += (x - lk.X) * kPos; lk.Z += (z - lk.Z) * kPos;
+                x = lk.X; z = lk.Z;
+                float dx = x - ox, dz = z - oz;
+                float turnTo = WrapAngle(w.Heading - lk.Yaw);
+                float dyaw = Math.Clamp(turnTo, -6f * fdt, 6f * fdt);
+                lk.Yaw = WrapAngle(lk.Yaw + dyaw);
+                float dist = dx * MathF.Sin(lk.Yaw) + dz * MathF.Cos(lk.Yaw);
+                float dl = MathF.Sqrt(dx * dx + dz * dz);
+                if (MathF.Abs(dist) < 0.5f * dl) dist = dl;
+                // Arnese e lavoro: martello al cantiere, ascia alla segheria, piccone alla miniera
+                int work = -1;
+                if (w.State == WorkerState.Building)
                 {
                     var site = w.Site != 0 ? Controls.FindBuilding(match, w.Site) : null;
                     bool gather = site != null && site.Complete && SimMatch.IsGatherSite(site);
-                    if (gather) tool = site.Kind == BuildingKind.Miniera ? 2 : 1;
-                    // Colpo: alza lentamente (70% del ciclo), poi cala di scatto; chi raccoglie ha un ritmo più lento e un colpo più ampio
-                    float rate = gather ? 0.9f : 1.6f;
-                    float c = (time * rate + ph) % 1f;
-                    float lift = c < 0.7f ? c / 0.7f : 1f - (c - 0.7f) / 0.3f;
-                    lift = lift * lift * (3f - 2f * lift);
-                    // angolo negativo = testa dell'arnese dietro la spalla (carica), positivo = avanti e in basso (colpo)
-                    arm = gather ? 0.75f - 2.2f * lift : 0.6f - 1.8f * lift;
-                    legs = gather ? 0.12f : 0f;   // gambe un po' divaricate
-                    // il busto accompagna il colpo
-                    m *= Matrix4x4.CreateRotationX((gather ? 0.28f : 0.18f) * (1f - lift));
+                    work = gather ? (site.Kind == BuildingKind.Miniera ? 2 : 1) : 0;
                 }
-                else
-                {
-                    // A riposo: respiro e un piccolo movimento del braccio
-                    arm = 0.08f * MathF.Sin(time * 1.3f + ph * 5f);
-                }
-                m *= Matrix4x4.CreateRotationY(w.Heading) * Matrix4x4.CreateTranslation(x, y, z);
-                Models.SetAnim(legs, arm);
-                Models.Draw(Models.Worker(w.Team, tool), m, Color.White);
+                lk.Frame = _lookFrame;
+                DrawWorkerFigure(w.Team, w.Id, ref lk.Anim, x, GroundY(x, z), z, lk.Yaw, dist, fdt, work, time, fdt > 0f ? dyaw / fdt : 0f);
+                _wlook[w.Id] = lk;
                 if (controls.SelectedWorkers.Contains(w.Id)) GroundRing(x, z, 1.8f, 2.6f, Ui.Accent, 20);
+            }
+            if ((_lookFrame & 255) == 0)
+            {
+                var gone = new List<int>();
+                foreach (var kv in _wlook) if (_lookFrame - kv.Value.Frame > 120) gone.Add(kv.Key);
+                foreach (var g in gone) _wlook.Remove(g);
             }
             Models.SetAnim(0f, 0f);
             // Linee verso il cantiere dei lavoratori selezionati
@@ -1030,7 +1081,7 @@ namespace Vexillum.Desktop
         }
 
         // Stato visivo per soldato (posizione e direzione levigate, "in marcia" con isteresi): toglie scatti e rotazioni nervose in mischia
-        struct SoldierLook { public float X, Z, Yaw, Move; public int Frame; }
+        struct SoldierLook { public float X, Z, Yaw, Move; public int Frame; public UnitAnim.State Anim; }
         readonly Dictionary<uint, SoldierLook> _look = new Dictionary<uint, SoldierLook>();
         int _lookFrame;
 
@@ -1071,8 +1122,10 @@ namespace Vexillum.Desktop
                 bool has = _look.TryGetValue(id, out var lk);
                 if (!has || MathF.Abs(lk.X - x) + MathF.Abs(lk.Z - z) > 6f) lk = new SoldierLook { X = x, Z = z, Yaw = MathF.Atan2(r.Facing.X, r.Facing.Y), Move = sp2 > 0.0025f ? 1f : 0f };
                 // Posizione levigata: le piccole spinte fra vicini non si vedono più come scatti
+                float ox = lk.X, oz = lk.Z;
                 lk.X += (x - lk.X) * kPos; lk.Z += (z - lk.Z) * kPos;
                 x = lk.X; z = lk.Z;
+                float dx = x - ox, dz = z - oz;
                 // In marcia solo se si muove davvero per un po' (isteresi): niente gambe che partono e si fermano in mischia
                 lk.Move += ((sp2 > 0.004f ? 1f : 0f) - lk.Move) * kMove;
                 bool moving = lk.Move > 0.5f;
@@ -1087,23 +1140,17 @@ namespace Vexillum.Desktop
                 else want = MathF.Atan2(r.Facing.X, r.Facing.Y);
                 float turn = WrapAngle(want - lk.Yaw);
                 float maxTurn = 4.5f * fdt;
-                lk.Yaw = WrapAngle(lk.Yaw + Math.Clamp(turn, -maxTurn, maxTurn));
+                float dyaw = Math.Clamp(turn, -maxTurn, maxTurn);
+                lk.Yaw = WrapAngle(lk.Yaw + dyaw);
                 lk.Frame = _lookFrame;
-                _look[id] = lk;
                 float yaw = lk.Yaw;
+                // passi lungo il fronte del corpo (all'indietro se arretra); se va di lato conta lo spostamento intero
+                float fwd = dx * MathF.Sin(yaw) + dz * MathF.Cos(yaw);
+                float dl = MathF.Sqrt(dx * dx + dz * dz);
+                float dist = MathF.Abs(fwd) > 0.5f * dl ? fwd : dl;
                 float y = map.HeightAt(x, z);
-                int kind = BodyKind(r);
-                // sobbalzo: passo dei fanti, galoppo dei cavalli; le macchine rotolano sulle ruote
-                if (moving) y += kind == 1 ? MathF.Abs(MathF.Sin((time * 7f + id * 0.7f) * 0.5f)) * 0.3f : kind == 0 ? MathF.Abs(MathF.Sin(time * 9f + id * 0.7f)) * 0.12f : 0f;
-                float s = ModelScale(r.Class, r.Archetype);
-                float lunge;
-                Models.HumanPose pose;
-                if (kind == 1) MountedPose(r, id, moving, time, out pose, out lunge);
-                else if (kind == 2) SiegePose(r, id, moving, time, out pose, out lunge);
-                else HumanPose(r, id, moving, time, out pose, out lunge);
-                Models.SetPose(pose);
-                if (lunge != 0f) { x += MathF.Sin(yaw) * lunge; z += MathF.Cos(yaw) * lunge; }
-                Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), Place(x, y, z, yaw, s), Color.White);
+                AnimateAndDraw(r, id, ref lk.Anim, x, y, z, yaw, dist, fdt, fdt > 0f ? dyaw / fdt : 0f, time);
+                _look[id] = lk;
             }
             Models.SetAnim(0f, 0f);
             Models.SetPose(default);
@@ -1128,219 +1175,86 @@ namespace Vexillum.Desktop
             }
         }
 
-        /// <summary>
-        /// Posa di cavallo e cavaliere. In marcia il cavallo galoppa: le zampe avanzano a turno piegando il ginocchio (le posteriori
-        /// il garretto) e il collo segue il passo. Il cavaliere tiene le redini con la sinistra e la lancia alta con la destra;
-        /// in battaglia abbassa la lancia in resta e affonda con il busto, mentre il cavallo scalpita; l'arciere a cavallo tende l'arco.
-        /// </summary>
-        static void MountedPose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        /// <summary>Metri per unità Blender del modello della classe (scala di esportazione × scala nel gioco).</summary>
+        static float BlenderToWorld(UnitClass c, UnitClass arch)
         {
-            p = default;
-            lunge = 0f;
-            float ph = id * 0.7f;
-            bool archer = r.Class == UnitClass.ArcieriACavallo;
-            bool fight = r.Mode == RegimentMode.Combattimento;
-            p.ShL = -0.15f; p.ElL = -0.35f;            // redini
-            p.ShR = -0.1f; p.ElR = -1.2f;              // lancia alta
-            if (archer) { p.ShR = -0.1f; p.ElR = -0.4f; }
-            if (moving)
+            float s = ModelScale(c, arch);
+            switch (c)
             {
-                float w = time * 7f + ph;
-                p.HorseUp = new Vector4(-0.6f * MathF.Sin(w), -0.6f * MathF.Sin(w - 0.6f), 0.5f * MathF.Sin(w - 2.4f), 0.5f * MathF.Sin(w - 3.0f));
-                p.HorseLow = new Vector4(1.0f * Math.Max(0f, MathF.Cos(w)), 1.0f * Math.Max(0f, MathF.Cos(w - 0.6f)),
-                    -0.7f * Math.Max(0f, MathF.Cos(w - 2.4f)), -0.7f * Math.Max(0f, MathF.Cos(w - 3.0f)));
-                p.Neck = 0.12f * MathF.Sin(w + 1f);
-                p.Lean = 0.1f + 0.05f * MathF.Sin(w);
-            }
-            else
-            {
-                float b = MathF.Sin(time * 0.8f + id * 1.3f);
-                p.Neck = 0.06f + 0.06f * b;
-                p.Lean = 0.02f * b;
-            }
-            if (!fight) return;
-            if (archer)
-            {
-                float q = Frac(time * 0.55f + id * 0.37f);
-                p.ShL = -1.5f; p.ElL = 0f;
-                if (q < 0.15f) { float k = Smooth(q / 0.15f); p.ShR = Lerp(-0.6f, -1.45f, k); p.ElR = Lerp(-0.8f, -0.3f, k); }
-                else if (q < 0.7f) { float k = Smooth((q - 0.15f) / 0.55f); p.ShR = Lerp(-1.45f, -1.15f, k); p.ElR = Lerp(-0.3f, -1.95f, k); }
-                else if (q < 0.78f) { p.ShR = -1.15f; p.ElR = -1.95f; }
-                else { float k = Smooth((q - 0.78f) / 0.22f); p.ShR = Lerp(-0.7f, -0.6f, k); p.ElR = Lerp(-1.2f, -0.8f, k); }
-                p.Lean -= 0.08f;
-                return;
-            }
-            // lancia in resta: carica all'indietro, affondo con il busto, ritorno
-            float t = Frac(time * 0.9f + id * 0.37f);
-            float a;
-            if (t < 0.5f) a = -Smooth(t / 0.5f);
-            else if (t < 0.62f) a = -1f + 2f * Smooth((t - 0.5f) / 0.12f);
-            else a = 1f - Smooth((t - 0.62f) / 0.38f);
-            // la lancia resta quasi orizzontale (spalla + gomito costante) mentre la mano va avanti nell'affondo
-            p.ShR = 0.25f - 0.35f * a; p.ElR = -0.15f - p.ShR;
-            p.Lean = 0.15f + 0.2f * a;
-            p.ShL = -0.3f; p.ElL = -0.4f;
-            if (!moving)
-            {
-                // il cavallo scalpita con un anteriore e alza la testa nel colpo
-                float k = MathF.Sin(time * 5f + ph);
-                p.HorseUp = new Vector4(-0.5f * Math.Max(0f, k), 0f, 0.05f, 0.05f);
-                p.HorseLow = new Vector4(0.9f * Math.Max(0f, k), 0f, 0f, 0f);
-                p.Neck = -0.15f * Math.Max(0f, a) + 0.05f;
-            }
-            lunge = (a > 0f ? a * 1.6f : a * 0.4f) * 1.4f;
-        }
-
-        /// <summary>
-        /// Posa di una macchina d'assedio: le ruote girano in marcia e i serventi spingono. In battaglia l'ariete tira indietro la trave
-        /// e la scaglia in avanti, il mangano abbassa il braccio caricando il contrappeso (i serventi tirano le funi) e lo libera di scatto,
-        /// la balista punta in alto e rincula al tiro.
-        /// </summary>
-        static void SiegePose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
-        {
-            p = default;
-            lunge = 0f;
-            float ph = id * 0.7f;
-            bool fight = r.Mode == RegimentMode.Combattimento;
-            // serventi: in marcia spingono, fermi stanno pronti
-            if (moving)
-            {
-                float w = time * 9f + ph, sw = MathF.Sin(w), cw = MathF.Cos(w);
-                p.HipL = -0.5f * sw; p.HipR = 0.5f * sw;
-                p.KneeL = 0.1f + 0.8f * MathF.Pow(Math.Max(0f, cw), 1.5f);
-                p.KneeR = 0.1f + 0.8f * MathF.Pow(Math.Max(0f, -cw), 1.5f);
-                p.ShL = p.ShR = -1.3f; p.ElL = p.ElR = -0.3f; p.Lean = 0.35f;
-                p.Wheel = time * 4f;
-            }
-            else
-            {
-                float b = MathF.Sin(time * 1.3f + id * 1.7f);
-                p.ShL = -0.2f + 0.03f * b; p.ShR = -0.2f - 0.03f * b; p.ElL = p.ElR = -0.3f; p.Lean = 0.02f * b;
-            }
-            if (!fight) return;
-            switch (r.Class)
-            {
-                case UnitClass.Ariete:
-                {
-                    float q = Frac(time * 0.6f + id * 0.37f);
-                    float a = q < 0.6f ? Smooth(q / 0.6f) : q < 0.7f ? 1f - 1.7f * Smooth((q - 0.6f) / 0.1f) : -0.7f + 0.7f * Smooth((q - 0.7f) / 0.3f);
-                    p.Arm = 0.09f * a;                 // positivo = trave indietro
-                    p.ShL = p.ShR = -1.2f - 0.3f * Math.Max(0f, -a); p.ElL = p.ElR = -0.4f; p.Lean = 0.3f - 0.15f * a;
-                    if (!moving) { p.HipL = -0.4f; p.HipR = 0.35f; p.KneeL = 0.35f; p.KneeR = 0.3f; }
-                    break;
-                }
-                case UnitClass.Mangano:
-                {
-                    float q = Frac(time * 0.22f + id * 0.37f);
-                    float load = q < 0.75f ? Smooth(q / 0.75f) : q < 0.8f ? 1f - 1.1f * Smooth((q - 0.75f) / 0.05f) : -0.1f + 0.1f * Smooth((q - 0.8f) / 0.2f);
-                    p.Arm = -2.5f * load;
-                    float haul = q < 0.75f ? MathF.Sin(q * 40f) : 0f; // tirano le funi a strappi
-                    p.ShL = p.ShR = -1.8f + 0.5f * haul; p.ElL = p.ElR = -0.3f; p.Lean = 0.1f - 0.15f * haul;
-                    if (!moving) { p.HipL = -0.3f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.3f; }
-                    break;
-                }
-                case UnitClass.Balista:
-                {
-                    float q = Frac(time * 0.4f + id * 0.37f);
-                    float kick = q > 0.85f ? MathF.Sin((q - 0.85f) / 0.15f * MathF.PI) : 0f;
-                    p.Arm = -0.1f + 0.18f * kick;      // negativo = punta in alto
-                    p.ShL = p.ShR = -1.1f - 0.2f * kick; p.ElL = p.ElR = -0.5f; p.Lean = 0.2f - 0.1f * kick;
-                    if (!moving) { p.HipL = -0.3f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.3f; }
-                    break;
-                }
+                case UnitClass.FanteriaPesante: return s * 1.3f * 1.1f * 1.3f;
+                case UnitClass.Picchieri: return s * 1.3f * 1.05f * 1.3f;
+                case UnitClass.Speciale: return arch == UnitClass.CavalleriaPesante ? s * 1.65f : s * 1.3f * 1.25f * 1.3f;
+                case UnitClass.CavalleriaPesante: return s * 1.6f;
+                case UnitClass.CavalleriaLeggera: case UnitClass.ArcieriACavallo: case UnitClass.Esploratore: return s * 1.5f;
+                case UnitClass.Ariete: return s * 1.45f;
+                case UnitClass.Mangano: return s * 1.25f;
+                case UnitClass.Balista: return s * 1.2f;
+                default: return s * 1.3f * 1.3f;
             }
         }
 
         /// <summary>
-        /// Posa di un fante articolato. Camminata: passi alterni con il ginocchio che si piega mentre la gamba avanza, braccia
-        /// che oscillano in controfase, busto appena in avanti. Mischia con la spada: scudo alzato davanti, spada caricata sopra
-        /// la testa e calata in un fendente con il busto e un passo avanti. Picca: affondi. Arco: alza l'arco, incocca, tende fino
-        /// al viso, rilascia. Balestra: mira a braccio teso, rinculo. Ogni soldato è sfasato dagli altri.
+        /// Anima e disegna un soldato: dist = metri percorsi nel fotogramma lungo il fronte del corpo, turn = rotazione (rad/s).
+        /// Il modello si alza e si abbassa col bacino (o col corpo del cavallo), beccheggia e si inclina in curva.
         /// </summary>
-        static void HumanPose(SimRegiment r, uint id, bool moving, float time, out Models.HumanPose p, out float lunge)
+        static void AnimateAndDraw(SimRegiment r, uint id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, float turn, float time)
         {
-            p = default;
-            lunge = 0f;
-            float ph = id * 0.7f;
-            bool shield = r.Class == UnitClass.FanteriaPesante || r.Class == UnitClass.FanteriaLeggera;
+            int kind = BodyKind(r);
+            float s = ModelScale(r.Class, r.Archetype);
+            float bw = BlenderToWorld(r.Class, r.Archetype);
             bool fight = r.Mode == RegimentMode.Combattimento;
-            if (moving)
+            UnitAnim.Result res;
+            float pivotY;
+            if (kind == 1)
             {
-                float w = time * 9f + ph, sw = MathF.Sin(w), cw = MathF.Cos(w);
-                p.HipL = -0.55f * sw; p.HipR = 0.55f * sw;
-                p.KneeL = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, cw), 1.5f);
-                p.KneeR = 0.1f + 0.9f * MathF.Pow(Math.Max(0f, -cw), 1.5f);
-                p.ShL = 0.4f * sw; p.ShR = -0.4f * sw;
-                p.ElL = -0.3f - 0.15f * Math.Max(0f, -sw); p.ElR = -0.3f - 0.15f * Math.Max(0f, sw);
-                p.Lean = 0.1f;
-                // in marcia lo scudo resta davanti al corpo e la picca dritta
-                if (shield) { p.ShL = -0.3f + 0.08f * sw; p.ElL = -0.7f; }
-                if (r.Class == UnitClass.Picchieri) { p.ShR = -0.05f * sw; p.ElR = -0.58f; }
-                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+                float leg = 1.2f * bw;
+                UnitAnim.Advance(ref st, dist, dt, turn, fight, leg, UnitAnim.HorseGait, UnitAnim.HorseStride);
+                res = UnitAnim.Mounted(ref st, r.Class == UnitClass.ArcieriACavallo, id, time, leg, dt);
+                pivotY = 1.2f * bw;
+            }
+            else if (kind == 2)
+            {
+                float leg = 1.0f * bw;
+                UnitAnim.Advance(ref st, dist, dt, 0f, fight, leg, (f, g) => UnitAnim.Walk, UnitAnim.HumanStride);
+                float wheel = (r.Class == UnitClass.Ariete ? 0.42f : 0.4f) * bw;
+                res = UnitAnim.Siege(ref st, r.Class, id, time, leg, wheel, dist);
+                pivotY = 0f;
             }
             else
             {
-                // a riposo: respiro, peso un po' spostato
-                float b = MathF.Sin(time * 1.3f + id * 1.7f);
-                p.Lean = 0.02f * b; p.HipL = -0.05f; p.HipR = 0.05f; p.KneeL = 0.08f; p.KneeR = 0.05f;
-                p.ShL = 0.03f * b; p.ShR = -0.03f * b; p.ElL = -0.2f; p.ElR = -0.2f;
-                // scudo verticale davanti al fianco (spalla + gomito = -1, vedi SHIELD_TILT in humans.py); picca in verticale
-                if (shield) { p.ShL = -0.3f; p.ElL = -0.7f; }
-                if (r.Class == UnitClass.Picchieri) { p.ShR = 0f; p.ElR = -0.58f; }
-                // balestra imbracciata bassa davanti al corpo, non trascinata per terra
-                if (r.Class == UnitClass.Balestrieri) { p.ShR = -0.15f; p.ElR = -1.0f; p.ShL = -0.2f; p.ElL = -0.6f; }
+                float leg = 1.0f * bw;
+                UnitAnim.Advance(ref st, dist, dt, turn, fight, leg, UnitAnim.HumanGait, UnitAnim.HumanStride);
+                res = UnitAnim.Human(ref st, UnitAnim.KitOf(r.Class), id, time, leg);
+                pivotY = 1.0f * bw;
             }
-            if (!fight) return;
-            if (!moving) { p.HipL = -0.35f; p.HipR = 0.3f; p.KneeL = 0.3f; p.KneeR = 0.35f; p.Lean = 0.12f; }
-            switch (r.Class)
-            {
-                case UnitClass.Arcieri:
-                {
-                    float q = Frac(time * 0.55f + id * 0.37f);
-                    p.ShL = -1.5f; p.ElL = 0f;
-                    if (q < 0.15f) { float k = Smooth(q / 0.15f); p.ShR = Lerp(-0.6f, -1.45f, k); p.ElR = Lerp(-0.8f, -0.3f, k); } // incocca
-                    else if (q < 0.7f) { float k = Smooth((q - 0.15f) / 0.55f); p.ShR = Lerp(-1.45f, -1.15f, k); p.ElR = Lerp(-0.3f, -1.95f, k); } // tende
-                    else if (q < 0.78f) { p.ShR = -1.15f; p.ElR = -1.95f; } // mira
-                    else { float k = Smooth((q - 0.78f) / 0.22f); p.ShR = Lerp(-0.7f, -0.6f, k); p.ElR = Lerp(-1.2f, -0.8f, k); p.Lean -= 0.05f * (1f - k); } // rilascio
-                    p.Lean -= 0.1f;
-                    break;
-                }
-                case UnitClass.Balestrieri:
-                {
-                    float q = Frac(time * 0.4f + id * 0.37f);
-                    float kick = q > 0.85f ? MathF.Sin((q - 0.85f) / 0.15f * MathF.PI) : 0f;
-                    p.ShR = -1.5f - 0.35f * kick; p.ElR = 0f;
-                    p.ShL = -1.35f - 0.3f * kick; p.ElL = -0.35f;
-                    p.Lean = 0.05f - 0.12f * kick;
-                    break;
-                }
-                case UnitClass.Picchieri:
-                {
-                    float q = Frac(time * 1.0f + id * 0.37f);
-                    float a = q < 0.5f ? -Smooth(q / 0.5f) : q < 0.62f ? -1f + 2f * Smooth((q - 0.5f) / 0.12f) : 1f - Smooth((q - 0.62f) / 0.38f);
-                    // picca abbassata in orizzontale sotto il braccio, la sinistra davanti la guida; l'affondo è il passo del corpo
-                    p.ShR = 0.9f - 0.15f * a; p.ElR = 0f;
-                    p.ShL = -0.6f - 0.2f * a; p.ElL = -0.6f;
-                    p.Lean = 0.15f + 0.15f * a;
-                    lunge = a > 0f ? a * 1.0f : a * 0.3f;
-                    break;
-                }
-                default:
-                {
-                    // spada: carica sopra la testa, fendente in avanti con busto e passo, ritorno in guardia
-                    float q = Frac(time * 1.1f + id * 0.37f);
-                    float sh, el, lean, a;
-                    if (q < 0.45f) { float k = Smooth(q / 0.45f); sh = Lerp(-0.7f, -2.6f, k); el = Lerp(-0.4f, -0.6f, k); lean = Lerp(0.12f, -0.05f, k); a = -k; }
-                    else if (q < 0.58f) { float k = Smooth((q - 0.45f) / 0.13f); sh = Lerp(-2.6f, -0.5f, k); el = Lerp(-0.6f, -0.1f, k); lean = Lerp(-0.05f, 0.4f, k); a = -1f + 2f * k; }
-                    else { float k = Smooth((q - 0.58f) / 0.42f); sh = Lerp(-0.5f, -0.7f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.4f, 0.12f, k); a = 1f - k; }
-                    p.ShR = sh; p.ElR = el; p.Lean = lean;
-                    if (shield) { p.ShL = -0.45f; p.ElL = -0.6f; }
-                    else { p.ShL = -0.1f; p.ElL = -0.2f; }
-                    if (!moving) { p.HipL = -0.35f - 0.25f * Math.Max(0f, a); p.KneeL = 0.3f + 0.2f * Math.Max(0f, a); }
-                    lunge = a > 0f ? a * 1.2f : a * 0.3f;
-                    break;
-                }
-            }
+            Models.SetPose(res.Pose);
+            if (res.Lunge != 0f) { x += MathF.Sin(yaw) * res.Lunge; z += MathF.Cos(yaw) * res.Lunge; }
+            var m = Matrix4x4.CreateScale(s);
+            if (res.Pitch != 0f || res.Roll != 0f)
+                m *= Matrix4x4.CreateTranslation(0f, -pivotY, 0f) * Matrix4x4.CreateRotationX(res.Pitch) * Matrix4x4.CreateRotationZ(res.Roll) * Matrix4x4.CreateTranslation(0f, pivotY, 0f);
+            m *= Matrix4x4.CreateTranslation(res.RootX * bw, res.RootY * bw, 0f) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+            Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), m, Color.White);
+        }
+
+        // Stati dell'anteprima (--anim-preview)
+        static readonly Dictionary<uint, UnitAnim.State> _previewState = new Dictionary<uint, UnitAnim.State>();
+
+        internal static void PreviewSoldier(SimRegiment r, uint id, float x, float z, float yaw, float speed, float time, float dt)
+        {
+            _previewState.TryGetValue(id, out var st);
+            if (dt <= 0f) { var copy = st; AnimateAndDraw(r, id, ref copy, x, 0f, z, yaw, 0f, 0f, 0f, time); }
+            else { AnimateAndDraw(r, id, ref st, x, 0f, z, yaw, speed * dt, dt, 0f, time); _previewState[id] = st; }
+            Models.SetPose(default);
+        }
+
+        internal static void PreviewWorker(uint id, float x, float z, float yaw, float speed, bool work, float time, float dt)
+        {
+            _previewState.TryGetValue(id + 100000u, out var st);
+            var copy = st;
+            if (dt <= 0f) DrawWorkerFigure(0, (int)id, ref copy, x, 0f, z, yaw, 0f, 0f, work ? (id % 2 == 0 ? 2 : 1) : -1, time);
+            else DrawWorkerFigure(0, (int)id, ref st, x, 0f, z, yaw, speed * dt, dt, work ? (id % 2 == 0 ? 2 : 1) : -1, time);
+            if (dt > 0f) _previewState[id + 100000u] = st;
+            Models.SetPose(default);
         }
 
         static float Lerp(float a, float b, float t) { return a + (b - a) * t; }

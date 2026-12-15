@@ -16,6 +16,10 @@ namespace Vexillum.Core.Sim
         public int Side;
         public int Style = -1;
         public string Genome;
+        /// <summary>IA senza diagnosi dei bisogni (solo per le misure).</summary>
+        public bool Legacy;
+        /// <summary>IA com'era prima delle correzioni di dicembre 2026 (espansione, lavoratori al sicuro, assedio): solo per le misure A/B.</summary>
+        public bool Classic;
     }
 
     /// <summary>Parametri di una partita simulata senza interfaccia.</summary>
@@ -54,6 +58,12 @@ namespace Vexillum.Core.Sim
         public bool RevealAll;
         /// <summary>Squadre comandate da un giocatore umano: l'IA non le tocca e i gruppi non si raggruppano da soli.</summary>
         public bool HumanA, HumanB;
+        /// <summary>Se true l'IA della squadra ignora la diagnosi dei bisogni (cibo/legno/oro): serve a misurarne l'effetto.</summary>
+        public bool LegacyA, LegacyB;
+        public bool Legacy(int team) { return Players != null ? Players[team].Legacy : (team == 0 ? LegacyA : LegacyB); }
+        /// <summary>Se true l'IA della squadra gioca com'era prima delle correzioni di dicembre 2026 (vedi SimMatch.Expand.cs): serve alle misure A/B.</summary>
+        public bool ClassicA, ClassicB;
+        public bool Classic(int team) { return Legacy(team) || (Players != null ? Players[team].Classic : (team == 0 ? ClassicA : ClassicB)); }
         /// <summary>L'IA comanda questa squadra?</summary>
         public bool AiControls(int team) { return !NoAi && !HumanOf(team); }
         public int BattleRegiments = 24;

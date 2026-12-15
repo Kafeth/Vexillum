@@ -18,6 +18,10 @@ namespace Vexillum.Desktop
     {
         enum State { Menu, Online, Match }
 
+        /// <summary>Nel browser il ciclo lo guida la pagina (requestAnimationFrame): un fotogramma per chiamata, false = fine.</summary>
+        public static Func<bool> WebFrame;
+        public static bool IsWeb { get { return OperatingSystem.IsBrowser(); } }
+
         static string Arg(string[] a, string name, string def)
         {
             for (int i = 0; i < a.Length - 1; i++) if (a[i] == name) return a[i + 1];
@@ -47,6 +51,8 @@ namespace Vexillum.Desktop
         {
             if (Flag(args, "--upnptest")) return Net.Upnp.SelfTest();
             if (Flag(args, "--nettest")) return Net.NetTest.Run(int.Parse(Arg(args, "--steps", "1200"), CultureInfo.InvariantCulture), Flag(args, "--desync"), false, int.Parse(Arg(args, "--per", "1"), CultureInfo.InvariantCulture), Flag(args, "--ally"));
+            string animDir = Arg(args, "--anim-preview", null);
+            if (animDir != null) return AnimPreview.Run(animDir, Arg(args, "--scene", "fanti"), 960, 540);
             string shot = Arg(args, "--shot", null);
             bool test = shot != null || Flag(args, "--no-settings");
             if (!test) Settings.Load();
@@ -63,9 +69,9 @@ namespace Vexillum.Desktop
             Raylib.SetConfigFlags(flags);
             Raylib.InitWindow(width, height, "Vexillum");
             Raylib.SetWindowMinSize(960, 600);
-            Raylib.SetTargetFPS(Settings.FpsLimit);
+            Raylib.SetTargetFPS(IsWeb ? 0 : Settings.FpsLimit);
             Raylib.SetExitKey(KeyboardKey.Null);
-            if (!test && size == null && Settings.WindowMode != 0) Settings.ApplyWindow();
+            if (!test && size == null && Settings.WindowMode != 0 && !IsWeb) Settings.ApplyWindow();
             if (!test && !Flag(args, "--mute")) Audio.Init();
             Ui.LoadFont();
             Models.Init();
@@ -85,6 +91,7 @@ namespace Vexillum.Desktop
 
             void StartMatch(MatchConfig cfg)
             {
+                if (IsWeb) cfg.RecordReplay = false;
                 session.Start(cfg);
                 view.Attach(session.Match);
                 controls.Reset();
@@ -168,10 +175,20 @@ namespace Vexillum.Desktop
                 if (pitchArg != null) view.Pitch = float.Parse(pitchArg, CultureInfo.InvariantCulture);
                 view.Gallery = Flag(args, "--gallery");
                 iconSheet = Flag(args, "--icons");
+                string pageArg = Arg(args, "--page", null);
+                if (pageArg != null)
+                {
+                    // Istantanea del pannello comandi: un lavoratore selezionato, risorse e tier al massimo
+                    var td = session.Match.Teams[Session.PlayerTeam];
+                    td.Wood = td.Gold = td.Food = 99999f; td.Tier = 3;
+                    controls.ClearSelection();
+                    foreach (var wk in session.Match.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
+                    if (pageArg != "worker") hud.ShotPage = pageArg;
+                }
                 view.ClampCamera();
             }
 
-            while (!Raylib.WindowShouldClose() && !quit)
+            bool Frame()
             {
                 if (Settings.Pressed(KeyAction.ShowFps) && !OptionsMenu.Open) { Settings.ShowFps = !Settings.ShowFps; Settings.Save(); }
                 float dt = Raylib.GetFrameTime();
@@ -221,7 +238,7 @@ namespace Vexillum.Desktop
                     Ui.EndScaled();
                     if (hud.OptionsRequested) { hud.OptionsRequested = false; OptionsMenu.Open = true; }
                     if (exit == HudExit.ToMenu) EndMatch();
-                    else if (exit == HudExit.Quit) quit = true;
+                    else if (exit == HudExit.Quit) { if (IsWeb) EndMatch(); else quit = true; }
                 }
                 if (OptionsMenu.Open)
                 {
@@ -258,7 +275,11 @@ namespace Vexillum.Desktop
                     { var img = Raylib.LoadImageFromScreen(); Raylib.ExportImage(img, shot); Raylib.UnloadImage(img); }
                     quit = true;
                 }
+                return !quit;
             }
+
+            if (IsWeb) { WebFrame = Frame; return 0; }
+            while (!Raylib.WindowShouldClose() && !quit) Frame();
             session.CloseReplay();
             if (!test) Settings.Save();
             Audio.Close();

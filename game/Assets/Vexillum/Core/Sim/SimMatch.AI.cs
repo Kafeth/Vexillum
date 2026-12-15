@@ -164,8 +164,10 @@ namespace Vexillum.Core.Sim
 
                 if (!Settings.BattleMode)
                 {
+                    UpdateNeeds(t, td, _ai[t].Tick);
                     AITrainScouts(t, td, scouts.Count);
                     AIScouts(t, scouts, own);
+                    AIWorkerSafety(t);
                     AIWorkers(t, td);
                     AIEconomy(t, td, own);
                     AIRecruit(t, td);
@@ -230,7 +232,7 @@ namespace Vexillum.Core.Sim
                             if (Allied(eb.Team, t) || eb.Destroyed || !eb.Complete || !IsBuildingKnown(t, eb)) continue;
                             if (eb.Kind != BuildingKind.Torre && eb.Kind != BuildingKind.Castello) continue;
                             if (Vec2.Distance(eb.Pos, etown.Pos) > 200f) continue;
-                            float d = Vec2.Distance(eb.Pos, armyCenter);
+                            float d = Vec2.Distance(eb.Pos, Settings.Classic(t) ? armyCenter : AssaultFrom(t, own, armyCenter));
                             if (d < dbest) { dbest = d; defTarget = eb; }
                         }
                     }
@@ -250,13 +252,14 @@ namespace Vexillum.Core.Sim
                     float total = 0f, atStage = 0f;
                     foreach (var r in own) { total += r.Alive; if (Vec2.Distance(r.Centroid, stage) < 110f) atStage += r.Alive; }
                     // Colpo di grazia: con il Municipio nemico sotto il 30% si parte con il 40% delle forze (o dopo 60 s), dritti e senza corsia
-                    bool finish = EnemyTownFinishing(t);
+                    bool dominant = DominantOver(t, own);
+                    bool finish = EnemyTownFinishing(t) || dominant;
                     if (!_aiWave[t])
                     {
                         if (_aiWaitSince[t] < 0f) _aiWaitSince[t] = Time;
                         if (atStage >= (finish ? 0.4f : 0.7f) * total || Time - _aiWaitSince[t] > (finish ? 60f : 150f))
                         {
-                            _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f;
+                            _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f; _aiSiegeTarget[t] = 0; _aiSiegeReleased[t].Clear();
                             _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[PrimaryFoe(t)].Municipio.Hp;
                             _aiWaveSet[t].Clear();
                             float slow = float.MaxValue;
@@ -290,7 +293,7 @@ namespace Vexillum.Core.Sim
                             _aiReinfSince[t] = -1f;
                         }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
-                        bool stale = Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
+                        bool stale = !dominant && Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
                         if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
@@ -305,6 +308,17 @@ namespace Vexillum.Core.Sim
                     if ((tot > 0f && near >= 0.5f * tot) || Time - _aiLaneSince[t] > 400f) _aiLaneOn[t] = false;
                 }
                 if (tg != -2) _aiLaneOn[t] = false;
+
+                // Correzione: le macchine d'assedio si radunano davanti al bersaglio e caricano insieme, con la scorta
+                var assaultFrom = armyCenter;
+                Vec2 siegeRally = Vec2.Zero; bool siegeHold = false;
+                if (tg == -2 && launch && !Settings.Classic(t) && !Settings.BattleMode)
+                {
+                    assaultFrom = AssaultFrom(t, own, armyCenter);
+                    var etown2 = Teams[PrimaryFoe(t)].Municipio;
+                    var tb2 = defTarget ?? (etown2.Destroyed ? null : etown2);
+                    if (tb2 != null) siegeHold = SiegeGathering(t, own, tb2, assaultFrom, out siegeRally);
+                }
 
                 // 3) Ordini ai reggimenti liberi
                 int lineIndex = 0, freeIdx = 0;
@@ -374,6 +388,12 @@ namespace Vexillum.Core.Sim
                                     if (d < bd) { bd = d; tb = eb; }
                                 }
                             }
+                            if (siegeHold && tg == -2 && tb != null && SiegeMustWait(t, r))
+                            {
+                                if (Vec2.Distance(r.Centroid, siegeRally) > 12f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, siegeRally) < 8f))
+                                    r.Order = new SimOrder { Active = true, Destination = siegeRally };
+                                continue;
+                            }
                             if (tb != null && r.Order.TargetBuilding != tb)
                                 r.Order = new SimOrder { Active = true, Destination = tb.Pos, TargetBuilding = tb, SpeedLimit = (tg == -2 && !Settings.BattleMode) ? _aiWaveSpeed[t] : 0f };
                             if (tb != null) continue;
@@ -421,8 +441,11 @@ namespace Vexillum.Core.Sim
                         {
                             // Si aspetta fuori dalla portata della difesa (torre 75 m, castello 95 m, più i potenziamenti) mentre l'assedio la abbatte
                             float hold = (defTarget.Kind == BuildingKind.Castello ? 140f : 125f);
-                            var wp = defTarget.Pos + Vec2.NormalizeSafe(armyCenter - defTarget.Pos, new Vec2(1f, 0f)) * hold;
-                            if (Map.IsBlockedAt(wp.X, wp.Y)) wp = armyCenter;
+                            // Correzione: il punto d'attesa sta dalla parte da cui arrivano le macchine dell'ondata, non dalla media di tutto
+                            // l'esercito (che comprende chi è ancora a casa): prima la fanteria aspettava a metà mappa e gli arieti andavano soli
+                            var from = Settings.Classic(t) ? armyCenter : assaultFrom;
+                            var wp = defTarget.Pos + Vec2.NormalizeSafe(from - defTarget.Pos, new Vec2(1f, 0f)) * hold;
+                            if (Map.IsBlockedAt(wp.X, wp.Y)) wp = from;
                             if (Vec2.Distance(r.Centroid, wp) > 40f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, wp) < 15f))
                                 r.Order = new SimOrder { Active = true, Destination = wp, SpeedLimit = _aiWaveSpeed[t] };
                             continue;
@@ -841,13 +864,16 @@ namespace Vexillum.Core.Sim
             foreach (var ob in Buildings)
                 if (ob.Team == team && !ob.Destroyed) { if (ob.Kind == BuildingKind.Segheria) saws++; else if (ob.Kind == BuildingKind.Miniera) mines++; }
             float woodBonus = saws < mines || saws == 0 ? 1f : 0f;
+            var nd = _needs[team];
+            if (nd.Wood) woodBonus += 1.5f;
+            float goldBonus = nd.Gold ? 1.5f : 0f;
             for (int i = 0; i < Map.Deposits.Length; i++)
             {
                 var d = Map.Deposits[i];
                 var owner = KnownOwner(team, i);
                 if (owner != null && Allied(owner.Team, team)) continue;
                 var p = new Vec2(d.X, d.Z);
-                float value = d.Kind == DepositKind.Oro ? 3f : 2.5f + woodBonus;
+                float value = d.Kind == DepositKind.Oro ? 3f + goldBonus : 2.5f + woodBonus;
                 if (owner != null) value += _ai[team].RaidBonus;
                 float dist = Vec2.Distance(p, center);
                 float enemyNear = IntelForce(team, p, 200f);
@@ -960,7 +986,9 @@ namespace Vexillum.Core.Sim
         void AIEconomy(int team, SimTeam td, List<SimRegiment> own)
         {
             // Estrattori: giacimento libero con un proprio reggimento (>= 20 soldati) abbastanza vicino da servire il cantiere
-            for (int i = 0; i < Map.Deposits.Length; i++)
+            // (IA precedente; quella nuova si espande da sé, vedi SimMatch.Expand.cs)
+            AIExpand(team, td);
+            for (int i = 0; i < Map.Deposits.Length && Settings.Classic(team); i++)
             {
                 if (DepositOwner[i] != null) continue;
                 var d = Map.Deposits[i];
@@ -975,10 +1003,12 @@ namespace Vexillum.Core.Sim
                 if (TryPlace(team, kind, new Vec2(d.X, d.Z)) != null) break;
             }
 
-            AIFortify(team, td);
+            var needs = _needs[team];
+            if (!needs.Frugal) AIFortify(team, td);
 
             // Miglioramenti degli estrattori: costosi, ma danno vantaggio duraturo; prima i più vicini al Municipio e di livello più basso
-            if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team])
+            if (!Settings.Classic(team)) AIUpgradeExtractors(team, td);
+            else if (_ai[team].UpgradeMax >= 2 && !_aiSaving[team] && !_aiBoActive[team] && !needs.Frugal)
             {
                 int upgrading = 0;
                 SimBuilding pick = null;
@@ -1075,8 +1105,13 @@ namespace Vexillum.Core.Sim
             // Il cibo è il tetto dell'esercito: finché il magazzino non è abbondante e le fattorie sono sotto l'obiettivo se ne costruiscono altre.
             // Con legno fermo e cibo scarso l'obiettivo raddoppia (il legno in avanzo diventa cibo, cioè esercito)
             int farmTarget = _ai[team].FarmTarget;
+            // Correzione: il cibo è il tetto dell'esercito e una fattoria (60 legno, 1 cibo/s) è l'investimento migliore: l'obiettivo cresce col tier
+            if (!Settings.Classic(team)) farmTarget = Math.Min(GameRules.MaxFarms, farmTarget + 5 * (td.Tier - 1));
             if (td.Wood - td.ReserveWood > 350f && td.Food < 800f) farmTarget *= 3;
-            if (farms < farmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood + td.ReserveWood && building < 2)
+            // Bisogno di cibo: le fattorie passano avanti a tutto (anche alla riserva del build order) e se ne costruiscono più in parallelo
+            if (needs.Food) farmTarget = Math.Max(farmTarget, GameRules.MaxFarms);
+            float farmReserve = needs.Food ? 0f : td.ReserveWood;
+            if (farms < farmTarget && td.Food < 1200f && td.Wood >= GameRules.FarmCostWood + farmReserve && building < (needs.Food ? 3 : 2))
                 PlaceFarm(team, td);
         }
 
@@ -1620,7 +1655,11 @@ namespace Vexillum.Core.Sim
                 // Mentre risparmia per l'evoluzione, la risorsa che manca alla riserva si compra con quella in eccesso anche
                 // sotto la soglia normale: altrimenti si aspettava il legno per minuti con 1.400 cibo e 900 oro fermi
                 bool shortForTier = _aiSaving[team] && spare[lo] < 0f;
-                if (hi == lo || spare[hi] < (shortForTier ? 150f : 600f) || spare[lo] > 200f) return;
+                var nd = _needs[team];
+                bool needy = (lo == 0 && nd.Food) || (lo == 1 && nd.Wood) || (lo == 2 && nd.Gold);
+                // Correzione: oltre 400 fermi si scambia già (prima 600: l'oro restava a 500 per mezz'ora con il cibo a zero)
+                float glut = Settings.Classic(team) ? 600f : 400f;
+                if (hi == lo || spare[hi] < (shortForTier ? 150f : (needy ? 220f : glut)) || spare[lo] > 200f) return;
                 if (TradeQuote(team, hi, lo) < 45f) return;
                 if (!TryTrade(team, hi, lo)) return;
             }
