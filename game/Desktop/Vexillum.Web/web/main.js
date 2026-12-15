@@ -1,4 +1,6 @@
-import { dotnet } from './framework/dotnet.js'
+// Versione da file unico (Vexillum-offline.html): i file del gioco arrivano già in memoria come blob
+const files = window.VEXILLUM_FILES || null;
+const { dotnet } = await import(files ? files['dotnet.js'] : './framework/dotnet.js');
 
 const canvas = document.getElementById('canvas');
 const status = document.getElementById('status');
@@ -21,7 +23,12 @@ if (!document.createElement('canvas').getContext('webgl')) {
 
 const w = Math.max(960, window.innerWidth), h = Math.max(600, window.innerHeight);
 let loaded = 0;
-const { getAssemblyExports, getConfig, runMain, setModuleImports } = await dotnet
+let builder = dotnet;
+if (files) builder = builder.withResourceLoader((type, name, defaultUri) => {
+    const key = String(defaultUri || name).split('/').pop().split('?')[0];
+    return files[key] || files[name] || defaultUri;
+});
+const { getAssemblyExports, getConfig, runMain, setModuleImports } = await builder
     .withModuleConfig({
         canvas,
         onDownloadResourceProgress: (done, total) => {
