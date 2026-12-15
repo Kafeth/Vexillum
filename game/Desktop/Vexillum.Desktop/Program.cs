@@ -173,6 +173,16 @@ namespace Vexillum.Desktop
                 if (pitchArg != null) view.Pitch = float.Parse(pitchArg, CultureInfo.InvariantCulture);
                 view.Gallery = Flag(args, "--gallery");
                 iconSheet = Flag(args, "--icons");
+                string pageArg = Arg(args, "--page", null);
+                if (pageArg != null)
+                {
+                    // Istantanea del pannello comandi: un lavoratore selezionato, risorse e tier al massimo
+                    var td = session.Match.Teams[Session.PlayerTeam];
+                    td.Wood = td.Gold = td.Food = 99999f; td.Tier = 3;
+                    controls.ClearSelection();
+                    foreach (var wk in session.Match.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
+                    if (pageArg != "worker") hud.ShotPage = pageArg;
+                }
                 view.ClampCamera();
             }
 
