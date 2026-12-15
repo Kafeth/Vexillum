@@ -36,7 +36,7 @@ namespace Vexillum.Desktop
 
         /// <summary>Ombre accese (Impostazioni).</summary>
         public static bool Shadows = true;
-        const int ShadowSize = 4096;
+        static readonly int ShadowSize = Program.IsWeb ? 2048 : 4096;
         static RenderTexture2D _shadowRt;
         static bool _shadowReady;
         static int _lightVPLoc = -1, _shadowMapLoc = -1, _shadowOnLoc = -1, _shadowTexelLoc = -1, _shadowBiasLoc = -1, _camPosLoc = -1;
@@ -80,6 +80,10 @@ namespace Vexillum.Desktop
             var cam = new Camera3D(center - f * back, center, Vector3.UnitY, 2f * half, CameraProjection.Orthographic);
 
             Rlgl.SetClipPlanes(near, far);
+            // la mappa del fotogramma prima non deve restare legata mentre la si ridisegna (WebGL lo rifiuta)
+            Rlgl.ActiveTextureSlot(10);
+            Rlgl.DisableTexture();
+            Rlgl.ActiveTextureSlot(0);
             Raylib.BeginTextureMode(_shadowRt);
             Raylib.ClearBackground(Color.White);
             Raylib.BeginMode3D(cam);
@@ -404,8 +408,9 @@ void main()
     vec3 c = base*light;
     // luci dinamiche: torce, fucine e incendi (WorldView.CollectLights)
     vec3 add = vec3(0.0);
-    for (int i = 0; i < lightCount; i++)
+    for (int i = 0; i < 24; i++)
     {
+        if (i >= lightCount) break;
         vec3 l = lightPos[i].xyz - fragPos;
         float dist = length(l);
         float att = clamp(1.0 - dist/lightPos[i].w, 0.0, 1.0);
@@ -586,12 +591,30 @@ void main()
             return b.Build();
         }
 
+        /// <summary>Converte gli shader GLSL 330 in GLSL ES 100 (WebGL del browser).</summary>
+        static string ToGles(string src, bool frag)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("#version 100\nprecision highp float;\n");
+            if (frag) sb.Append("#define finalColor gl_FragColor\n#define texture texture2D\n");
+            foreach (var raw in src.Replace("\r", "").Split('\n'))
+            {
+                string line = raw;
+                if (line.StartsWith("#version")) continue;
+                if (frag && line.StartsWith("out vec4 finalColor")) continue;
+                if (line.StartsWith("in ")) line = (frag ? "varying " : "attribute ") + line.Substring(3);
+                else if (line.StartsWith("out ")) line = "varying " + line.Substring(4);
+                sb.Append(line).Append('\n');
+            }
+            return sb.ToString();
+        }
+
         public static unsafe void Init()
         {
             Material = Raylib.LoadMaterialDefault();
             try
             {
-                var shader = Raylib.LoadShaderFromMemory(Vs, Fs);
+                var shader = Program.IsWeb ? Raylib.LoadShaderFromMemory(ToGles(Vs, false), ToGles(Fs, true)) : Raylib.LoadShaderFromMemory(Vs, Fs);
                 if (Raylib.IsShaderValid(shader))
                 {
                     Material.Shader = shader;

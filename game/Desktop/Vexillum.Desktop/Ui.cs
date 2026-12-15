@@ -55,7 +55,7 @@ namespace Vexillum.Desktop
             _fontPx = 0;
             string[] candidates =
             {
-                Path.Combine(AppContext.BaseDirectory, "font.ttf"),
+                Path.Combine(AppContext.BaseDirectory, "font.ttf"), "/font.ttf",
                 @"C:\Windows\Fonts\segoeui.ttf", @"C:\Windows\Fonts\arial.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vexillum</title>
+<meta name="claude:search" content="Vexillum, strategia in tempo reale medievale in 3D che si gioca nel browser. Si costruisce una città, si raccolgono cibo, legno e oro e si addestrano eserciti per distruggere il Municipio nemico. Simile ai classici RTS storici.">
+<style>
+html,body{margin:0;height:100%;background:#15130f;overflow:hidden;font:16px/1.4 system-ui,sans-serif;color:#efe6d2}
+canvas{display:block;width:100vw;height:100vh;outline:none}
+#loader{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#15130f}
+#loader[hidden]{display:none}
+h1{margin:0;font:700 48px/1.05 Georgia,serif;letter-spacing:.02em;color:#e8c46a}
+#track{width:min(420px,80vw);height:8px;background:#2e2a22;border-radius:4px;overflow:hidden}
+#bar{height:100%;width:0;background:#e8c46a;transition:width .2s}
+#status{color:#b5aa92;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="loader"><h1>Vexillum</h1><div id="track"><div id="bar"></div></div><div id="status">Caricamento…</div></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

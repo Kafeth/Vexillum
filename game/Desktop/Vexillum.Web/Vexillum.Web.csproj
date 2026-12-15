@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Versione per browser (WebAssembly): stesso codice dell'app desktop (../Vexillum.Desktop) e del nucleo,
+    compilato per browser-wasm. Il ciclo dei fotogrammi lo guida web/main.js con requestAnimationFrame.
+    Senza multigiocatore online (il browser non apre socket) e senza file di replay.
+    Compilazione: ./build-web.sh (serve il workload wasm-tools: dotnet workload install wasm-tools).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Vexillum</AssemblyName>
+    <RootNamespace>Vexillum.Desktop</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <StartupObject>Vexillum.Web.WebHost</StartupObject>
+    <WasmMainJSPath>web/main.js</WasmMainJSPath>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
+    <EmccFlags>$(EmccFlags) -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB</EmccFlags>
+    <RunAOTCompilation Condition="'$(RunAOTCompilation)' == ''">true</RunAOTCompilation>
+    <WasmEnableWebcil>true</WasmEnableWebcil>
+    <WasmNativeDebugSymbols>false</WasmNativeDebugSymbols>
+    <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/Vexillum/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../Vexillum.Desktop/**/*.cs" Exclude="../Vexillum.Desktop/obj/**;../Vexillum.Desktop/bin/**" LinkBase="Desktop" />
+    <EmbeddedResource Include="../Vexillum.Desktop/Assets/models/*.vxm" LogicalName="models/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Vexillum.Desktop/Assets/icons/*.png" LogicalName="icons/%(Filename)%(Extension)" />
+    <PackageReference Include="Raylib-cs" Version="8.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Il compilatore AOT di Mono va in errore sui binding di Raylib-cs: restano interpretati (sono solo chiamate native) -->
+    <_AOT_InternalForceInterpretAssemblies Include="Raylib-cs.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <WasmExtraFilesToDeploy Include="web/index.html" TargetPath="index.html" />
+    <WasmExtraFilesToDeploy Include="web/main.js" TargetPath="main.js" />
+    <WasmFilesToIncludeInFileSystem Include="web/font.ttf" TargetPath="font.ttf" />
+  </ItemGroup>
+
+</Project>

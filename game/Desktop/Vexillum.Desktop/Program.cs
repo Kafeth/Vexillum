@@ -18,6 +18,10 @@ namespace Vexillum.Desktop
     {
         enum State { Menu, Online, Match }
 
+        /// <summary>Nel browser il ciclo lo guida la pagina (requestAnimationFrame): un fotogramma per chiamata, false = fine.</summary>
+        public static Func<bool> WebFrame;
+        public static bool IsWeb { get { return OperatingSystem.IsBrowser(); } }
+
         static string Arg(string[] a, string name, string def)
         {
             for (int i = 0; i < a.Length - 1; i++) if (a[i] == name) return a[i + 1];
@@ -63,9 +67,9 @@ namespace Vexillum.Desktop
             Raylib.SetConfigFlags(flags);
             Raylib.InitWindow(width, height, "Vexillum");
             Raylib.SetWindowMinSize(960, 600);
-            Raylib.SetTargetFPS(Settings.FpsLimit);
+            Raylib.SetTargetFPS(IsWeb ? 0 : Settings.FpsLimit);
             Raylib.SetExitKey(KeyboardKey.Null);
-            if (!test && size == null && Settings.WindowMode != 0) Settings.ApplyWindow();
+            if (!test && size == null && Settings.WindowMode != 0 && !IsWeb) Settings.ApplyWindow();
             if (!test && !Flag(args, "--mute")) Audio.Init();
             Ui.LoadFont();
             Models.Init();
@@ -85,6 +89,7 @@ namespace Vexillum.Desktop
 
             void StartMatch(MatchConfig cfg)
             {
+                if (IsWeb) cfg.RecordReplay = false;
                 session.Start(cfg);
                 view.Attach(session.Match);
                 controls.Reset();
@@ -171,7 +176,7 @@ namespace Vexillum.Desktop
                 view.ClampCamera();
             }
 
-            while (!Raylib.WindowShouldClose() && !quit)
+            bool Frame()
             {
                 if (Settings.Pressed(KeyAction.ShowFps) && !OptionsMenu.Open) { Settings.ShowFps = !Settings.ShowFps; Settings.Save(); }
                 float dt = Raylib.GetFrameTime();
@@ -221,7 +226,7 @@ namespace Vexillum.Desktop
                     Ui.EndScaled();
                     if (hud.OptionsRequested) { hud.OptionsRequested = false; OptionsMenu.Open = true; }
                     if (exit == HudExit.ToMenu) EndMatch();
-                    else if (exit == HudExit.Quit) quit = true;
+                    else if (exit == HudExit.Quit) { if (IsWeb) EndMatch(); else quit = true; }
                 }
                 if (OptionsMenu.Open)
                 {
@@ -258,7 +263,11 @@ namespace Vexillum.Desktop
                     { var img = Raylib.LoadImageFromScreen(); Raylib.ExportImage(img, shot); Raylib.UnloadImage(img); }
                     quit = true;
                 }
+                return !quit;
             }
+
+            if (IsWeb) { WebFrame = Frame; return 0; }
+            while (!Raylib.WindowShouldClose() && !quit) Frame();
             session.CloseReplay();
             if (!test) Settings.Save();
             Audio.Close();

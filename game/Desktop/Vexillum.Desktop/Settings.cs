@@ -224,6 +224,10 @@ namespace Vexillum.Desktop
             }
         }
 
+        /// <summary>Nel browser le impostazioni stanno nello storage della pagina (localStorage) invece che in un file.</summary>
+        public static Func<string> WebRead;
+        public static Action<string> WebWrite;
+
         static string FilePath
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vexillum", "impostazioni.txt"); }
@@ -238,8 +242,19 @@ namespace Vexillum.Desktop
         {
             try
             {
-                if (!File.Exists(FilePath)) return;
-                foreach (var raw in File.ReadAllLines(FilePath))
+                string[] lines;
+                if (WebRead != null)
+                {
+                    string t = WebRead();
+                    if (string.IsNullOrEmpty(t)) return;
+                    lines = t.Split('\n');
+                }
+                else
+                {
+                    if (!File.Exists(FilePath)) return;
+                    lines = File.ReadAllLines(FilePath);
+                }
+                foreach (var raw in lines)
                 {
                     int eq = raw.IndexOf('=');
                     if (eq <= 0) continue;
@@ -310,7 +325,6 @@ namespace Vexillum.Desktop
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 var w = new System.Text.StringBuilder();
                 void P(string k, object v) { w.Append(k).Append('=').Append(Convert.ToString(v, Ci)).Append('\n'); }
                 void B(string k, bool v) { P(k, v ? "1" : "0"); }
@@ -326,6 +340,8 @@ namespace Vexillum.Desktop
                 if (LastEnemy != null) P("ultimo_nemico", LastEnemy);
                 P("ultima_ia", LastAi); P("ultimo_seme", LastSeed); B("ultima_battaglia", LastBattle); P("ultimo_formato", LastPerSide);
                 foreach (var kv in Keys) if (kv.Value != Default(kv.Key)) P("tasto." + kv.Key, kv.Value);
+                if (WebWrite != null) { WebWrite(w.ToString()); return; }
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 File.WriteAllText(FilePath, w.ToString());
             }
             catch (Exception) { }

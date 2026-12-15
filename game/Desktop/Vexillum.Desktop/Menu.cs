@@ -178,7 +178,7 @@ namespace Vexillum.Desktop
             if (Ui.Button(new Rectangle(cx + 80, y, 32, 28), "−", true, null, 16)) Config.Seed = Math.Max(1, seed - 1);
             Ui.LabelCenter(Config.Seed.ToString(), cx + 142, y + 5, 16, Ui.Text);
             if (Ui.Button(new Rectangle(cx + 172, y, 32, 28), "+", true, null, 16)) Config.Seed = seed + 1;
-            Config.RecordReplay = Ui.Toggle(new Rectangle(cx + 230, y + 4, 200, 22), "Registra il replay", Config.RecordReplay);
+            if (!Program.IsWeb) Config.RecordReplay = Ui.Toggle(new Rectangle(cx + 230, y + 4, 200, 22), "Registra il replay", Config.RecordReplay);
 
             // Descrizioni
             var right = new Rectangle(w * 0.5f + 20, y0, pw, 432);
@@ -208,10 +208,10 @@ namespace Vexillum.Desktop
                 result = MenuResult.Tutorial;
             }
             bx += 10;
-            if (Ui.Button(new Rectangle(bx + 170, by, 190, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
+            if (!Program.IsWeb && Ui.Button(new Rectangle(bx + 170, by, 190, 46), "Multigiocatore", true, null, 18, new Color(70, 90, 130, 255))) result = MenuResult.Online;
             if (Ui.Button(new Rectangle(bx + 370, by, 190, 46), "Guarda IA contro IA", true, null, 15)) { Config.HumanPlays = false; Config.Tutorial = false; SyncSlots(); Remember(); result = MenuResult.Spectate; }
             if (Ui.Button(new Rectangle(bx + 570, by, 120, 46), "Opzioni", true, null, 17)) result = MenuResult.Options;
-            if (Ui.Button(new Rectangle(bx + 700, by, 100, 46), "Esci", true, null, 17)) result = MenuResult.Quit;
+            if (!Program.IsWeb && Ui.Button(new Rectangle(bx + 700, by, 100, 46), "Esci", true, null, 17)) result = MenuResult.Quit;
             string hint = Ui.ScaleLimited ? "Finestra piccola: caratteri al " + (Ui.Scale * 100f).ToString("0") + "%" : "Nel gioco: F1 mostra tutti i comandi";
             Ui.Label(hint, bx, by + 63, 13, Ui.ScaleLimited ? Ui.Accent : Ui.Dim);
             Ui.TextScaleSelector(new Rectangle(bx + 800 - 270, by + 56, 270, 30));
