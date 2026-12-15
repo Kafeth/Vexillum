@@ -2,7 +2,7 @@
 
 Uso:  python make_icons.py <cartella_uscita> [filtro ...]
 Senza filtro rende tutto; con filtro (sottostringhe del nome) solo le icone corrispondenti.
-Nomi file: unit_<Classe>.png, bld_<Edificio>.png, hold.png, fmt_linea.png, trade_f_l.png, up_0.png, tech_<categoria>.png ...
+Nomi file: unit_<Classe>.png, bld_<Edificio>.png, build_eco.png, build_mil.png, hold.png, fmt_linea.png, trade_f_l.png, up_0.png, tech_<categoria>.png ...
 """
 import math
 import os
@@ -12,6 +12,8 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *  # noqa
 import lib
+import bpy
+import bld_icons as bi
 from mathutils import Vector
 
 PI = math.pi
@@ -839,8 +841,12 @@ def t_scroll():
 ICONS = []  # (nome, funzione, vista, margine)
 for k, f in UNITS.items():
     ICONS.append(("unit_" + k, f, "iso", 1.12))
-for k, f in BUILDINGS.items():
-    ICONS.append(("bld_" + k, f, "iso", 1.08))
+# Edifici e pulsanti "Costruisci": disegni dedicati in bld_icons.py (sagoma propria + oggetto della funzione in primo piano),
+# inquadrati stretti perché riempiano il riquadro. Le vecchie funzioni b_* qui sopra restano solo come riferimento.
+for k, f in bi.BUILDINGS.items():
+    ICONS.append(("bld_" + k, f, "tight", 1.04))
+for k, f in bi.BUILD_MENU.items():
+    ICONS.append((k, f, "tight_front", 1.04))
 ICONS += [
     ("hold", s_hold, "front", 1.15), ("stop", s_stop, "front", 1.15), ("merge", s_merge, "front", 1.15),
     ("group", s_group, "iso", 1.12), ("undo", s_undo, "front", 1.15), ("clear", s_clear, "front", 1.15),
@@ -870,8 +876,16 @@ def main():
         lib.reset()
         setup_scene(res=160, samples=40)
         random.seed(1)
+        if view.startswith("tight"):
+            bpy.context.scene.cycles.samples = 64
+            bpy.context.scene.cycles.use_denoising = True
         fn()
-        frame_and_render(os.path.join(out, name + ".png"), view, margin)
+        if view == "tight":
+            bi.frame_tight(os.path.join(out, name + ".png"), margin)
+        elif view == "tight_front":
+            bi.frame_tight(os.path.join(out, name + ".png"), margin, (0.22, 1.0, 0.30))
+        else:
+            frame_and_render(os.path.join(out, name + ".png"), view, margin)
         print("ok", name, flush=True)
 
 
