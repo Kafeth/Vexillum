@@ -21,5 +21,7 @@ OUT="../dist/web"
 rm -rf "$OUT"; mkdir -p "$(dirname "$OUT")"
 dotnet publish -c Release "$@"
 cp -r bin/Release/net10.0/browser-wasm/AppBundle "$OUT"
-rm -f "$OUT"/_framework/*.map "$OUT"/_framework/*.symbols "$OUT"/package.json
+rm -f "$OUT"/_framework/*.map "$OUT"/_framework/*.symbols "$OUT"/package.json "$OUT"/.stamp
+# Alcuni hosting (es. le pagine di claude.ai) riservano i nomi che iniziano con "_": la cartella diventa "framework"
+mv "$OUT/_framework" "$OUT/framework"
 echo "Pronto: $(cd "$OUT" && pwd)  ($(du -sh "$OUT" | cut -f1))"

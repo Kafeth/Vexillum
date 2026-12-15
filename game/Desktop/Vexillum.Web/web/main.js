@@ -1,4 +1,4 @@
-import { dotnet } from './_framework/dotnet.js'
+import { dotnet } from './framework/dotnet.js'
 
 const canvas = document.getElementById('canvas');
 const status = document.getElementById('status');
@@ -12,6 +12,12 @@ window.addEventListener('keydown', e => {
     if (['F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F12','Tab',' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End','Backspace'].includes(e.key) || (e.ctrlKey && /^[0-9a-z]$/i.test(e.key)))
         e.preventDefault();
 }, { capture: true });
+
+// Senza WebGL il gioco non può disegnare: meglio dirlo subito
+if (!document.createElement('canvas').getContext('webgl')) {
+    status.textContent = 'Questo browser non ha la grafica 3D (WebGL) attiva: il gioco non può partire.';
+    throw new Error('WebGL non disponibile');
+}
 
 const w = Math.max(960, window.innerWidth), h = Math.max(600, window.innerHeight);
 let loaded = 0;
