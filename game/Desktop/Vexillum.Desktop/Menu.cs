@@ -73,11 +73,13 @@ namespace Vexillum.Desktop
                     {
                         Ui.Label("Tu", x + 20, y + 4, 14, Ui.Accent);
                         Ui.Label(Civilizations.Get(_civs[_civIndex]).Name + " (scegli a sinistra)", x + 92, y + 5, 13, Ui.Text);
+                        if (Ui.Contains(new Rectangle(x + 92, y, w - 92, 24), Ui.Mouse)) _tip = CivTip(Civilizations.Get(_civs[_civIndex]));
                     }
                     else
                     {
                         Ui.Label("IA", x + 20, y + 4, 14, Ui.Text);
                         Small(new Rectangle(x + 92, y, w - 92 - 118, 24), Civilizations.Get(_civs[_slotCiv[p]]).Name, ref _slotCiv[p], _civs.Length);
+                        if (Ui.Contains(new Rectangle(x + 114, y, w - 92 - 118 - 44, 24), Ui.Mouse)) _tip = CivTip(Civilizations.Get(_civs[_slotCiv[p]]));
                         Small(new Rectangle(x + w - 110, y, 110, 24), _levels[_slotLevel[p]].ToString(), ref _slotLevel[p], _levels.Length);
                     }
                     y += 29;
@@ -86,6 +88,9 @@ namespace Vexillum.Desktop
             }
             SyncSlots();
         }
+
+        /// <summary>Suggerimento da mostrare sopra tutto alla fine del disegno del menu.</summary>
+        string _tip;
 
         void SyncSlots()
         {
@@ -146,6 +151,7 @@ namespace Vexillum.Desktop
                 Raylib.DrawRectangle((int)x - 2, 0, 4, h, new Color(24, 28, 38, 255));
             }
             var result = MenuResult.None;
+            _tip = null;
             Ui.LabelCenter("VEXILLUM", w * 0.5f, 28, 54, Ui.Accent);
             Ui.LabelCenter("Strategia in tempo reale nel Medioevo", w * 0.5f, 92, 17, Ui.Dim);
 
@@ -193,9 +199,18 @@ namespace Vexillum.Desktop
             Ui.Label(civ.Specialty, right.X + 20, ry, 14, Ui.Good); ry += 22;
             ry = Wrapped(civ.Description, right.X + 20, ry, right.Width - 40, 14, Ui.Text) + 8;
             Ui.Label("Unità speciale: " + civ.UnitName(UnitClass.Speciale), right.X + 20, ry, 14, Ui.Dim); ry += 20;
-            ry = Wrapped(civ.SpecialDescription, right.X + 20, ry, right.Width - 40, 13, Ui.Dim) + 18;
-            Ui.Label(map.Name + " · " + map.Size.ToString("0") + " m", right.X + 20, ry, 20, Ui.Accent); ry += 28;
-            Wrapped(map.Description, right.X + 20, ry, right.Width - 40, 14, Ui.Text);
+            ry = Wrapped(civ.SpecialDescription, right.X + 20, ry, right.Width - 40, 13, Ui.Dim) + 10;
+            // Privilegi della civiltà (rispetto a una civiltà senza modificatori), calcolati dalle statistiche
+            Ui.Label("Privilegi e svantaggi", right.X + 20, ry, 14, Ui.Good); ry += 20;
+            foreach (var bl in civ.Bonuses) ry = Wrapped("· " + bl, right.X + 20, ry, right.Width - 40, 12, Ui.Text) + 2;
+            ry += 12;
+            // La mappa sotto, finché c'è spazio nel riquadro
+            float bottom = right.Y + right.Height - 8;
+            if (ry + 26 <= bottom)
+            {
+                Ui.Label(map.Name + " · " + map.Size.ToString("0") + " m", right.X + 20, ry, 18, Ui.Accent); ry += 24;
+                Wrapped(map.Description, right.X + 20, ry, right.Width - 40, 13, Ui.Text, bottom);
+            }
             }
 
             float by = left.Y + left.Height + 12;
@@ -215,11 +230,12 @@ namespace Vexillum.Desktop
             string hint = Ui.ScaleLimited ? "Finestra piccola: caratteri al " + (Ui.Scale * 100f).ToString("0") + "%" : "Nel gioco: F1 mostra tutti i comandi";
             Ui.Label(hint, bx, by + 63, 13, Ui.ScaleLimited ? Ui.Accent : Ui.Dim);
             Ui.TextScaleSelector(new Rectangle(bx + 800 - 270, by + 56, 270, 30));
-            if (Ui.Tooltip != null) { }
+            if (_tip != null) Hud.DrawTooltip(_tip, 520);
             return result;
         }
 
-        static float Wrapped(string text, float x, float y, float width, float size, Color c)
+        /// <summary>Testo a capo nella larghezza data; con maxY le righe che non ci stanno non si disegnano.</summary>
+        static float Wrapped(string text, float x, float y, float width, float size, Color c, float maxY = float.MaxValue)
         {
             if (string.IsNullOrEmpty(text)) return y;
             var words = text.Split(' ');
@@ -227,10 +243,16 @@ namespace Vexillum.Desktop
             foreach (var word in words)
             {
                 string t = cur == "" ? word : cur + " " + word;
-                if (Ui.Measure(t, size) > width && cur != "") { Ui.Label(cur, x, y, size, c); y += size + 5; cur = word; } else cur = t;
+                if (Ui.Measure(t, size) > width && cur != "") { if (y + size <= maxY) Ui.Label(cur, x, y, size, c); y += size + 5; cur = word; } else cur = t;
             }
-            if (cur != "") { Ui.Label(cur, x, y, size, c); y += size + 5; }
+            if (cur != "") { if (y + size <= maxY) Ui.Label(cur, x, y, size, c); y += size + 5; }
             return y;
+        }
+
+        /// <summary>Suggerimento con i privilegi di una civiltà (tabella delle squadre).</summary>
+        static string CivTip(CivDefinition civ)
+        {
+            return civ.Name + "\n" + civ.Specialty + " · unità speciale: " + civ.UnitName(UnitClass.Speciale) + "\n" + string.Join("\n", Array.ConvertAll(civ.Bonuses, b => "· " + b));
         }
     }
 }

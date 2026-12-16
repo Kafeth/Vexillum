@@ -125,6 +125,11 @@ namespace Vexillum.Core
         public const float WorkerAutoSeek = 70f;
         /// <summary>Un reggimento nemico entro questo raggio (m) ferisce il lavoratore di <see cref="WorkerDamagePerSecond"/> punti al secondo.</summary>
         public const float WorkerDangerRadius = 14f, WorkerDamagePerSecond = 30f;
+        /// <summary>
+        /// Un reggimento in marcia (che passa senza fermarsi) ferisce i lavoratori solo per questa frazione: fino a dicembre 2026 una sola unità
+        /// veloce uccideva un lavoratore in 2 s semplicemente passandogli accanto. Per fare strage dei lavoratori bisogna fermarsi fra loro.
+        /// </summary>
+        public const float WorkerDangerMovingMul = 0.25f;
         /// <summary>Riparazione: punti vita al secondo per lavoratore, in frazione dei punti vita massimi divisi per il tempo di costruzione.</summary>
         public const float WorkerRepairRate = 0.5f;
 

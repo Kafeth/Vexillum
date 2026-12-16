@@ -18,6 +18,8 @@ namespace Vexillum.Core
         public UnitStats[] Units = new UnitStats[UnitClasses.Count];
         /// <summary>Descrizione breve dell'unità speciale.</summary>
         public string SpecialDescription = "";
+        /// <summary>Privilegi della civiltà in frasi brevi, ricavati dalle statistiche (vedi <see cref="Civilizations.DescribeBonuses"/>).</summary>
+        public string[] Bonuses = new string[0];
         public float FoodProduction = 1f;
         public float WoodProduction = 1f;
         public float GoldProduction = 1f;
@@ -134,6 +136,9 @@ namespace Vexillum.Core
                     {
                         RegimentSize = 100, Health = 100f, MeleeDamage = 12f, MeleeInterval = 1.3f, MeleeRange = 1.8f,
                         Speed = 9.5f, ChargeBonus = 0.6f, BonusVsCavalry = 1f, RecruitTime = 22f, Armor = 0.10f,
+                        // Metà danno agli edifici (dicembre 2026, richiesta dei giocatori): da sola abbatteva una caserma in 80 s e
+                        // con la sua velocità rendeva le incursioni sugli edifici troppo facili; contro i soldati non cambia nulla
+                        BuildingMul = 0.5f,
                         // Costi ridotti (dicembre 2026): per risorsa spesa la cavalleria rendeva circa un terzo della fanteria
                         CostFood = 85f, CostWood = 0f, CostGold = 40f, UpkeepFood = 0.003f,
                     };
@@ -345,7 +350,7 @@ namespace Vexillum.Core
             var selva = NewCiv(Selvascura, "Clan di Selvascura", "Arcieri",
                 "Clan delle foreste, cacciatori e arcieri.",
                 new[] { "Guerrieri del clan", "Lance di frassino", "Arcieri lunghi", "Cacciatori a cavallo", "Veterani dell'arco" });
-            Names(selva, "Esploratori del clan", "Balestrieri del clan", "Cavalleggeri del clan", "Arcieri a cavallo del clan");
+            Names(selva, "Schermagliatori del clan", "Balestrieri del clan", "Cavalleggeri del clan", "Arcieri a cavallo del clan");
             foreach (int i in new[] { A, MA })
             {
                 selva.Units[i].RangedRange *= 1.25f;
@@ -406,18 +411,107 @@ namespace Vexillum.Core
             }
             // Scala delle unità: i valori sopra sono "per uomo"; ogni unità simulata ne raggruppa SoldierScale.
             // Il reggimento conserva costo, tempo, vita totale, danno totale e mantenimento totale.
-            foreach (var cv in new[] { grifone, comuni, selva, aldria })
-                for (int i = 0; i < cv.Units.Length; i++)
-                {
-                    var u = cv.Units[i];
-                    int old = u.RegimentSize;
-                    int size = Math.Max(1, (int)Math.Round(old / (float)GameRules.SoldierScale, MidpointRounding.AwayFromZero));
-                    float f = old / (float)size;
-                    u.RegimentSize = size;
-                    u.Health *= f; u.MeleeDamage *= f; u.RangedDamage *= f; u.UpkeepFood *= f;
-                    cv.Units[i] = u;
-                }
+            foreach (var cv in new[] { grifone, comuni, selva, aldria }) ToSimScale(cv);
+            // Riferimento neutro (nessun modificatore) per descrivere i privilegi di ciascuna civiltà
+            var neutral = NewCiv("neutra", "", "", "", new[] { "", "", "", "", "" });
+            ToSimScale(neutral);
+            foreach (var cv in new[] { grifone, comuni, selva, aldria }) cv.Bonuses = DescribeBonuses(cv, neutral);
             return new[] { grifone, comuni, selva, aldria };
+        }
+
+        static void ToSimScale(CivDefinition cv)
+        {
+            for (int i = 0; i < cv.Units.Length; i++)
+            {
+                var u = cv.Units[i];
+                int old = u.RegimentSize;
+                int size = Math.Max(1, (int)Math.Round(old / (float)GameRules.SoldierScale, MidpointRounding.AwayFromZero));
+                float f = old / (float)size;
+                u.RegimentSize = size;
+                u.Health *= f; u.MeleeDamage *= f; u.RangedDamage *= f; u.UpkeepFood *= f;
+                cv.Units[i] = u;
+            }
+        }
+
+        static string Pct(float ratio)
+        {
+            int p = (int)Math.Round((ratio - 1f) * 100f, MidpointRounding.AwayFromZero);
+            return (p > 0 ? "+" : "−") + Math.Abs(p) + "%";
+        }
+
+        static bool Differs(float a, float b) { return b > 1e-6f && Math.Abs(a / b - 1f) >= 0.005f; }
+
+        /// <summary>
+        /// Privilegi e svantaggi di una civiltà rispetto alla civiltà neutra, per unità singola (vita, danno, costo e tempo come li vede il giocatore),
+        /// raggruppati per classi con gli stessi modificatori, più economia e tecnologia unica. Si aggiorna da solo quando cambiano i numeri.
+        /// </summary>
+        public static string[] DescribeBonuses(CivDefinition civ, CivDefinition neutral)
+        {
+            var lines = new System.Collections.Generic.List<string>();
+            var groups = new System.Collections.Generic.List<(string text, System.Collections.Generic.List<UnitClass> classes)>();
+            for (int i = 0; i < UnitClasses.Count; i++)
+            {
+                var c = (UnitClass)i;
+                if (c == UnitClass.Speciale) continue;
+                var a = civ.Units[i]; var b = neutral.Units[i];
+                var parts = new System.Collections.Generic.List<string>();
+                if (Differs(a.Health, b.Health)) parts.Add("vita " + Pct(a.Health / b.Health));
+                if (Differs(a.MeleeDamage, b.MeleeDamage)) parts.Add("danno in mischia " + Pct(a.MeleeDamage / b.MeleeDamage));
+                if (Differs(a.RangedDamage, b.RangedDamage)) parts.Add("danno dei tiri " + Pct(a.RangedDamage / b.RangedDamage));
+                if (Differs(a.RangedRange, b.RangedRange)) parts.Add("gittata " + Pct(a.RangedRange / b.RangedRange));
+                if (Differs(b.RangedInterval, a.RangedInterval) && a.RangedInterval > 0f) parts.Add("cadenza di tiro " + Pct(b.RangedInterval / a.RangedInterval));
+                if (Differs(b.Spread, a.Spread) && a.Spread > 0f) parts.Add("precisione " + Pct(b.Spread / a.Spread));
+                if (Differs(a.Speed, b.Speed)) parts.Add("velocità " + Pct(a.Speed / b.Speed));
+                if (Differs(a.ChargeBonus, b.ChargeBonus)) parts.Add("carica " + Pct(a.ChargeBonus / b.ChargeBonus));
+                GameRules.UnitCost(a, out float af, out float aw, out float ag);
+                GameRules.UnitCost(b, out float bf, out float bw, out float bg);
+                float at = af + aw + ag, bt = bf + bw + bg;
+                bool fd = Differs(af, bf), wd = Differs(aw, bw), gd = Differs(ag, bg);
+                if (fd && !wd && !gd) parts.Add("cibo " + Pct(af / bf));
+                else if (gd && !fd && !wd) parts.Add("oro " + Pct(ag / bg));
+                else if (wd && !fd && !gd) parts.Add("legno " + Pct(aw / bw));
+                else if (Differs(at, bt)) parts.Add("costo " + Pct(at / bt));
+                float att = GameRules.UnitTrainTime(a), btt = GameRules.UnitTrainTime(b);
+                if (Differs(att, btt)) parts.Add("addestramento " + Pct(att / btt) + " di tempo");
+                if (a.Tier < b.Tier) parts.Add("disponibile già al tier " + a.Tier);
+                else if (a.Tier > b.Tier) parts.Add("solo dal tier " + a.Tier);
+                if (parts.Count == 0) continue;
+                string text = string.Join(", ", parts);
+                int gi = groups.FindIndex(g => g.text == text);
+                if (gi < 0) groups.Add((text, new System.Collections.Generic.List<UnitClass> { c }));
+                else groups[gi].classes.Add(c);
+            }
+            // Se un modificatore vale per tutte le classi (es. addestramento più rapido), lo si dice una volta sola
+            int total = 0;
+            for (int i = 0; i < UnitClasses.Count; i++) if ((UnitClass)i != UnitClass.Speciale) total++;
+            foreach (var g in groups)
+            {
+                string who;
+                if (g.classes.Count == total) who = "Tutte le unità";
+                else
+                {
+                    var names = g.classes.ConvertAll(GameRules.ClassName);
+                    string last = names[names.Count - 1];
+                    who = names.Count == 1 ? last : string.Join(", ", names.GetRange(0, names.Count - 1)) + (last.StartsWith("e") ? " ed " : " e ") + last;
+                    who = char.ToUpper(who[0]) + who.Substring(1);
+                }
+                lines.Add(who + ": " + g.text);
+            }
+            if (Differs(civ.FoodProduction, 1f)) lines.Add("Raccolta di cibo " + Pct(civ.FoodProduction));
+            if (Differs(civ.WoodProduction, 1f)) lines.Add("Raccolta di legno " + Pct(civ.WoodProduction));
+            if (Differs(civ.GoldProduction, 1f)) lines.Add("Raccolta di oro " + Pct(civ.GoldProduction));
+            if (Differs(civ.UpkeepMultiplier, 1f)) lines.Add("Mantenimento dell'esercito " + Pct(civ.UpkeepMultiplier));
+            if (lines.Count == 0) lines.Add("Nessun punto debole: unità ed economia nella media, senza modificatori");
+            for (int t = 0; t < GameRules.TechCount; t++)
+                if (GameRules.TechCiv(t) == civ.Id)
+                {
+                    string e = GameRules.TechEffect(t);
+                    int colon = e.IndexOf(": ");
+                    if (e.StartsWith("solo ") && colon > 0) e = e.Substring(colon + 2);
+                    string n = GameRules.TechName(t);
+                    lines.Add("Tecnologia unica al Castello, " + char.ToUpper(n[0]) + n.Substring(1) + ": " + e);
+                }
+            return lines.ToArray();
         }
     }
 }

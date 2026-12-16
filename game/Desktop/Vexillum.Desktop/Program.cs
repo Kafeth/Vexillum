@@ -110,7 +110,9 @@ namespace Vexillum.Desktop
             }
 
             // Avvio diretto da riga di comando (prove e spettatore)
-            bool direct = Flag(args, "--spectate") || Flag(args, "--play") || shot != null || Flag(args, "--host") || Arg(args, "--join", null) != null;
+            // --menu: l'istantanea (--shot) è del menu iniziale, non di una partita
+            bool menuShot = Flag(args, "--menu");
+            bool direct = !menuShot && (Flag(args, "--spectate") || Flag(args, "--play") || shot != null || Flag(args, "--host") || Arg(args, "--join", null) != null);
             var cfgArgs = menu.Config;
             var civs = Arg(args, "--civ", null); if (civs != null) cfgArgs.PlayerCiv = civs;
             var enemy = Arg(args, "--enemy", null); if (enemy != null) cfgArgs.EnemyCiv = enemy;
@@ -188,8 +190,14 @@ namespace Vexillum.Desktop
                 view.ClampCamera();
             }
 
+            // Prove: --mouse X,Y tiene il puntatore lì (suggerimenti nelle istantanee), --help apre l'aiuto F1
+            string mouseArg = Arg(args, "--mouse", null);
+            if (Flag(args, "--help")) controls.ShowHelp = true;
+            if (menuShot) { if (Arg(args, "--per", null) != null) menu.Config.PerSide = cfgArgs.PerSide; menu.SetFrom(cfgArgs); }
+
             bool Frame()
             {
+                if (mouseArg != null) { var mm = mouseArg.Split(','); Raylib.SetMousePosition(int.Parse(mm[0]), int.Parse(mm[1])); }
                 if (Settings.Pressed(KeyAction.ShowFps) && !OptionsMenu.Open) { Settings.ShowFps = !Settings.ShowFps; Settings.Save(); }
                 float dt = Raylib.GetFrameTime();
                 Ui.BeginFrame();
@@ -270,7 +278,7 @@ namespace Vexillum.Desktop
                     Console.Error.WriteLine("NETSHOT team " + Session.PlayerTeam + " passo " + session.Match.StepCount + " hash " + session.Match.StateHash().ToString("x16") + " stato " + session.Lock?.Status);
                     quit = true;
                 }
-                if (shot != null && state == State.Match && ++shotFrames == 3)
+                if (shot != null && (state == State.Match || menuShot && state == State.Menu) && ++shotFrames == 3)
                 {
                     { var img = Raylib.LoadImageFromScreen(); Raylib.ExportImage(img, shot); Raylib.UnloadImage(img); }
                     quit = true;
