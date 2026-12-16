@@ -296,13 +296,14 @@ namespace Vexillum.Core.Sim
                 foreach (var w in Workers)
                 {
                     if (w.Dead) continue;
-                    int near = 0;
+                    float near = 0f;
                     foreach (var r in Regiments)
                     {
                         // Gli esploratori non combattono: fino a dicembre 2026 uccidevano i lavoratori passando (7 per parte nei primi 200 s)
                         if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming || GameRules.IsNonCombat(r.Class)) continue;
                         float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
-                        if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near++;
+                        if (r.Mode == RegimentMode.Marcia && GameRules.WorkerDangerMovingMul <= 0f) continue; // in marcia non si fa danno
+                        if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near += r.Mode == RegimentMode.Marcia ? GameRules.WorkerDangerMovingMul : 1f;
                     }
                     foreach (var b in Buildings)
                     {
@@ -311,7 +312,7 @@ namespace Vexillum.Core.Sim
                         float range = b.Kind == BuildingKind.Castello ? 70f : 55f;
                         if (Vec2.DistanceSq(b.Pos, w.Pos) <= range * range) near++;
                     }
-                    if (near == 0) continue;
+                    if (near <= 0f) continue;
                     w.Hp -= GameRules.WorkerDamagePerSecond * 0.5f * near;
                     if (w.Hp <= 0f) { w.Dead = true; Teams[w.Team].WorkersLost++; if (DebugWorkerDeaths != null) { var sb = w.Site != 0 ? FindBuildingById(w.Site) : null; DebugWorkerDeaths.Add($"t={Time:F0} sq{w.Team} dist casa {Vec2.Distance(w.Pos, Teams[w.Team].CapitalPos):F0} stato {w.State} sito {(sb != null ? sb.Kind.ToString() : "-")} pericoli {near}"); } }
                 }

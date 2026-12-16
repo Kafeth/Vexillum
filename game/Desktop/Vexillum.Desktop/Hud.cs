@@ -74,7 +74,7 @@ namespace Vexillum.Desktop
             if (human && !match.Settings.BattleMode && !MenuOpen && !match.Over) BuildPopup(controls, match);
             else controls.BuildPopup = null;
             Notices(session);
-            if (controls.ShowHelp) HelpPanel(w, h);
+            if (controls.ShowHelp) HelpPanel(w, h, match.Teams[Session.PlayerTeam].Civ);
             if (_confirmDemolish != 0) ConfirmDemolish(session, match, w, h);
             if (match.Over) result = EndPanel(session, match, w, h);
             else if (human && match.Teams[Session.PlayerTeam].Eliminated && !MenuOpen) result = EliminatedPanel(session, match, w, h);
@@ -120,6 +120,8 @@ namespace Vexillum.Desktop
                 Item("worker", "Lavoratori", match.WorkerCount(Session.PlayerTeam).ToString(), idle > 0 ? "(" + idle + " liberi)" : null, Ui.Accent);
             }
             Item(null, td.Civ.Name + " ·", tier, null, green);
+            // Al passaggio del mouse sul nome della civiltà: i suoi privilegi
+            if (Ui.Tooltip == td.Civ.Name + " ·") Ui.Tooltip = td.Civ.Name + " (" + td.Civ.Specialty.ToLowerInvariant() + ")\nPrivilegi e svantaggi\n" + string.Join("\n", Array.ConvertAll(td.Civ.Bonuses, b => "· " + b));
             float rx = w - 8;
             if (Ui.Button(new Rectangle(rx - 64, 7, 64, 28), "Menu", true, "Menu (Esc)", 15)) MenuOpen = true;
             rx -= 70;
@@ -1345,7 +1347,7 @@ namespace Vexillum.Desktop
             if (Ui.Button(new Rectangle(r.X + 180, r.Y + 62, 140, 36), "Annulla", true, null, 15) || Raylib.IsKeyPressed(KeyboardKey.Escape)) _confirmDemolish = 0;
         }
 
-        void HelpPanel(int w, int h)
+        void HelpPanel(int w, int h, CivDefinition civ)
         {
             string K(KeyAction a) { return Settings.KeyName(Settings.Key(a)); }
             string G(int slot) { return Settings.KeyName(Settings.Key(Settings.Grid(slot))); }
@@ -1365,17 +1367,33 @@ namespace Vexillum.Desktop
                 K(KeyAction.Pause) + " pausa · " + K(KeyAction.SpeedUp) + " / " + K(KeyAction.SpeedDown) + ": velocità · " + K(KeyAction.Fog) + ": nebbia · " + K(KeyAction.Help) + ": aiuto · Esc: annulla / menu",
                 "Addestramento: ogni clic o tasto = 1 soldato (Maiusc: 5) · " + K(KeyAction.Demolish) + ": demolisci",
             };
+            // Privilegi della propria civiltà (anche al passaggio del mouse sul suo nome, nella barra in alto)
+            var civLines = new List<string>(lines) { "", civ.Name.ToUpperInvariant() + " (" + civ.Specialty.ToLowerInvariant() + "): PRIVILEGI E SVANTAGGI" };
+            // Le righe lunghe vanno a capo (rientrate) invece di essere tagliate
+            void AddWrapped(string text)
+            {
+                string cur = "";
+                foreach (var word in text.Split(' '))
+                {
+                    string t = cur == "" ? word : cur + " " + word;
+                    if (Ui.Measure(t, 14) > 868 && cur != "") { civLines.Add(cur); cur = "      " + word; } else cur = t;
+                }
+                if (cur != "") civLines.Add(cur);
+            }
+            foreach (var bl in civ.Bonuses) AddWrapped("  · " + bl);
+            AddWrapped("  · Unità speciale: " + civ.UnitName(UnitClass.Speciale) + ". " + civ.SpecialDescription);
+            int civStart = lines.Length + 1;
+            lines = civLines.ToArray();
             float pw = 900, ph = lines.Length * 22 + 30;
             var r = new Rectangle(w * 0.5f - pw * 0.5f, h * 0.5f - ph * 0.5f, pw, ph);
             Ui.Panel(r);
-            for (int i = 0; i < lines.Length; i++) Ui.Label(lines[i], r.X + 16, r.Y + 14 + i * 22, i == 0 ? 17 : 14, i == 0 ? Ui.Accent : Ui.Text);
+            for (int i = 0; i < lines.Length; i++) Ui.Label(Fit(lines[i], pw - 32, i == 0 || i == civStart ? 17 : 14), r.X + 16, r.Y + 14 + i * 22, i == 0 || i == civStart ? 17 : 14, i == 0 || i == civStart ? Ui.Accent : Ui.Text);
         }
 
-        static void DrawTooltip(string text)
+        public static void DrawTooltip(string text, float maxW = 360)
         {
             int w = Ui.W, h = Ui.H;
             var m = Ui.Mouse;
-            float maxW = 360;
             var paras = text.Split('\n');
             var lines = new List<(string t, int kind)>();
             for (int p = 0; p < paras.Length; p++)

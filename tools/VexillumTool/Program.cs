@@ -61,6 +61,8 @@ namespace VexillumTool
                 case "evolve": return EvolveCommands.Run(args);
                 case "timeline": return EvolveCommands.Timeline(args);
                 case "duel": return DuelCommand.Run(args);
+                case "harass": return HarassCommand.Run(args);
+                case "civs": foreach (var cv in Civilizations.All) { Console.WriteLine(cv.Name); foreach (var l in cv.Bonuses) Console.WriteLine("  · " + l); } return 0;
                 case "fingerprint": return SimCommands.Fingerprint(args);
                 case "teams": return SimCommands.Teams(args);
                 case "battletrace": return DuelCommand.Trace(args);

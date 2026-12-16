@@ -46,6 +46,7 @@ namespace Vexillum.Desktop
             Session.TeamColors = new Color[SimSettings.MaxPlayers];
             for (int t = 0; t < Session.TeamColors.Length; t++) Session.TeamColors[t] = Settings.TeamColor(t);
             Models.Init();
+            if (scene == "frecce") return Arrows(outDir, w, h);
 
             var actors = new List<Actor>();
             float[] prof;
@@ -128,6 +129,53 @@ namespace Vexillum.Desktop
                 }
                 var img = Raylib.LoadImageFromScreen();
                 Raylib.ExportImage(img, Path.Combine(outDir, string.Format("f{0:0000}.png", frame++)));
+                Raylib.UnloadImage(img);
+            }
+            Raylib.CloseWindow();
+            return 0;
+        }
+
+        /// <summary>
+        /// Frecce in volo su un arco (gittata 60 m, culmine 11 m): in alto la vecchia asticella, in basso la freccia nuova,
+        /// alla scala e con l'orientamento usati in partita. Due inquadrature: di lato e dall'alto come la telecamera di gioco.
+        /// </summary>
+        static int Arrows(string outDir, int w, int h)
+        {
+            var ob = new MeshBuilder(); ob.Box(0, 0, 0, 0.18f, 0.18f, 5.5f, new Color(236, 230, 205, 255)); var old = ob.Build();
+            var gb = new MeshBuilder();
+            for (int i = -10; i < 50; i++)
+                for (int j = -10; j < 10; j++)
+                    gb.Box(i * 2f + 1f, -0.05f, j * 2f + 1f, 2f, 0.05f, 2f, ((i + j) & 1) == 0 ? new Color(96, 128, 70, 255) : new Color(108, 140, 78, 255));
+            var ground = gb.Build();
+            var cams = new[]
+            {
+                new Camera3D(new Vector3(30f, 9f, -34f), new Vector3(30f, 6f, 0f), Vector3.UnitY, 40f, CameraProjection.Perspective),
+                new Camera3D(new Vector3(30f, 55f, -38f), new Vector3(30f, 0f, 0f), Vector3.UnitY, 40f, CameraProjection.Perspective),
+            };
+            for (int c = 0; c < cams.Length; c++)
+            {
+                Raylib.BeginDrawing();
+                Raylib.ClearBackground(new Color(150, 180, 210, 255));
+                Models.CastShadows = true;
+                Models.RenderShadows(new Vector3(30f, 0f, 0f), 50f, cams[c].Position);
+                Raylib.BeginMode3D(cams[c]);
+                Models.Draw(ground, Matrix4x4.Identity, Color.White);
+                for (int row = 0; row < 2; row++)
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float x = 6f + k * 12f, T = 60f, apex = 11f;
+                        float y = 1.5f + 4f * apex * (x / T) * (1f - x / T);
+                        float dy = 4f * apex / T * (1f - 2f * x / T);
+                        float pitch = MathF.Atan(dy), yaw = MathF.PI * 0.5f;
+                        float z = row == 0 ? 5f : -5f;
+                        var m = Matrix4x4.CreateScale(row == 0 ? 1.6f : 1.7f) * Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+                        Models.Draw(row == 0 ? old : Models.ArrowMesh, m, Color.White);
+                    }
+                Raylib.EndMode3D();
+                Raylib.DrawText("in alto: prima  -  in basso: dopo", 12, 10, 20, Color.Black);
+                Raylib.EndDrawing();
+                var img = Raylib.LoadImageFromScreen();
+                Raylib.ExportImage(img, Path.Combine(outDir, c == 0 ? "frecce_lato.png" : "frecce_alto.png"));
                 Raylib.UnloadImage(img);
             }
             Raylib.CloseWindow();
