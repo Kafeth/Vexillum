@@ -1276,7 +1276,7 @@ namespace Vexillum.Desktop
                 float horiz = MathF.Sqrt(vx * vx + vz * vz);
                 float yaw = horiz > 0.001f ? MathF.Atan2(vx, vz) : 0f;
                 float pitch = MathF.Atan2(vy, Math.Max(0.001f, horiz));
-                var m = Matrix4x4.CreateScale(1.6f) * Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
+                var m = Matrix4x4.CreateScale(1.7f) * Matrix4x4.CreateRotationX(-pitch) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
                 Models.Draw(Models.ArrowMesh, m, Color.White);
             }
         }

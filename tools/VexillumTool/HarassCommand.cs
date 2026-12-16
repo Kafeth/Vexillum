@@ -60,6 +60,7 @@ namespace VexillumTool
                 var civs = Civilizations.All;
                 var m = new SimMatch(new SimSettings { Seed = 40 + g, CivA = civs[g % 4].Id, CivB = civs[(g + 1) % 4].Id, MaxSeconds = 1500f, LevelA = AiLevel.Difficile, LevelB = AiLevel.Difficile });
                 var res = m.Run();
+                Console.WriteLine($"partita {g}: lavoratori persi {m.Teams[0].WorkersLost} + {m.Teams[1].WorkersLost}, durata {m.Time:F0} s");
                 for (int t = 0; t < 2; t++) for (int c = 0; c < UnitClasses.Count; c++) tot[c] += res.Damage[t, c];
             }
             for (int c = 0; c < UnitClasses.Count; c++) Console.WriteLine($"{(UnitClass)c,-18} {tot[c],12:F0}");

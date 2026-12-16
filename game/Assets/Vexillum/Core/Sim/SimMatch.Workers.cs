@@ -302,6 +302,7 @@ namespace Vexillum.Core.Sim
                         // Gli esploratori non combattono: fino a dicembre 2026 uccidevano i lavoratori passando (7 per parte nei primi 200 s)
                         if (Allied(r.Team, w.Team) || r.Alive <= 0 || r.Forming || GameRules.IsNonCombat(r.Class)) continue;
                         float rr = GameRules.WorkerDangerRadius + Math.Min(20f, (float)Math.Sqrt(r.Alive) * 1.5f);
+                        if (r.Mode == RegimentMode.Marcia && GameRules.WorkerDangerMovingMul <= 0f) continue; // in marcia non si fa danno
                         if (Vec2.DistanceSq(r.Centroid, w.Pos) <= rr * rr) near += r.Mode == RegimentMode.Marcia ? GameRules.WorkerDangerMovingMul : 1f;
                     }
                     foreach (var b in Buildings)

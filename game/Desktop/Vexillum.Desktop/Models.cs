@@ -713,8 +713,51 @@ void main()
             BuildingFx.Init();
             _farmField = BuildFarmField();
             _scaffold = BuildScaffold();
-            var ab = new MeshBuilder(); ab.Box(0, 0, 0, 0.18f, 0.18f, 5.5f, new Color(236, 230, 205, 255)); _arrow = ab.Build();
+            _arrow = BuildArrow();
             var sb = new MeshBuilder(); sb.Sphere(0, 0, 0, 1.3f, new Color(96, 92, 86, 255), 3, 6); _stone = sb.Build();
+        }
+
+        /// <summary>
+        /// Freccia lungo +Z, centrata nell'origine: asta di legno, punta d'acciaio a foglia, legatura, tre penne (una rossa) e cocca.
+        /// Proporzioni ingrandite come le figure, perché si legga dall'alto (prima era un'asticella chiara di sezione quadrata).
+        /// </summary>
+        static Mesh BuildArrow()
+        {
+            var b = new MeshBuilder();
+            var wood = new Color(212, 180, 132, 255);
+            var steel = new Color(196, 202, 210, 255);
+            var steelDark = new Color(120, 126, 134, 255);
+            var binding = new Color(60, 42, 30, 255);
+            var white = new Color(238, 234, 224, 255);
+            var red = new Color(178, 44, 36, 255);
+            const float half = 1.9f;
+            // Asta: cilindro a 6 lati lungo Z
+            b.Push(); b.Translate(0, 0, -half); b.RotateX(MathF.PI * 0.5f); b.Cylinder(0, 0, 0, 0.1f, 0.1f, half * 2f, 6, wood); b.Pop();
+            // Punta: gorbia (codolo) e lama a foglia, più larga dell'asta
+            b.Push(); b.Translate(0, 0, half - 0.05f); b.RotateX(MathF.PI * 0.5f); b.Cylinder(0, 0, 0, 0.12f, 0.14f, 0.22f, 6, steelDark); b.Pop();
+            b.Push(); b.Translate(0, 0, half + 0.17f); b.RotateX(MathF.PI * 0.5f); b.Cylinder(0, 0, 0, 0.14f, 0.34f, 0.18f, 4, steel); b.Pop();
+            b.Push(); b.Translate(0, 0, half + 0.35f); b.RotateX(MathF.PI * 0.5f); b.Cone(0, 0, 0, 0.34f, 0.75f, 4, steel); b.Pop();
+            // Legature davanti e dietro le penne
+            foreach (float z in new[] { -half + 0.22f, -half + 1.18f })
+            { b.Push(); b.Translate(0, 0, z); b.RotateX(MathF.PI * 0.5f); b.Cylinder(0, 0, 0, 0.12f, 0.12f, 0.08f, 6, binding); b.Pop(); }
+            // Penne: tre alette a 120°, a trapezio (più alte dietro), visibili da entrambi i lati
+            for (int k = 0; k < 3; k++)
+            {
+                float ang = k * MathF.PI * 2f / 3f + MathF.PI * 0.5f;
+                var d = new Vector3(MathF.Cos(ang), MathF.Sin(ang), 0f);
+                var n = new Vector3(-d.Y, d.X, 0f);
+                float z0 = -half + 0.3f, z1 = -half + 1.2f, r0 = 0.09f;
+                var a = d * r0 + new Vector3(0, 0, z0);
+                var bb = d * r0 + new Vector3(0, 0, z1);
+                var c = d * 0.3f + new Vector3(0, 0, z1 - 0.34f);
+                var e = d * 0.48f + new Vector3(0, 0, z0 + 0.04f);
+                var col = k == 0 ? red : white;
+                b.Quad(a, bb, c, e, n, col);
+                b.Quad(e, c, bb, a, -n, col);
+            }
+            // Cocca
+            b.Push(); b.Translate(0, 0, -half - 0.12f); b.RotateX(MathF.PI * 0.5f); b.Cylinder(0, 0, 0, 0.11f, 0.12f, 0.14f, 6, binding); b.Pop();
+            return b.Build();
         }
 
         public static unsafe void Draw(Mesh mesh, Matrix4x4 transform, Color tint)

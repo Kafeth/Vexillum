@@ -165,7 +165,13 @@ namespace Vexillum.Desktop
                 string zoomArg = Arg(args, "--zoom", null);
                 if (zoomArg != null) view.Zoom = float.Parse(zoomArg, CultureInfo.InvariantCulture);
                 string centerArg = Arg(args, "--center", null);
-                if (centerArg == "battle")
+                if (centerArg == "arrows")
+                {
+                    // Prima freccia in volo (prove della grafica dei proiettili)
+                    for (int pi = 0; pi < session.Match.ProjectileCount; pi++)
+                        if (session.Match.GetProjectile(pi, out float ax, out _, out float az, out _, out _, out _, out bool hv) && !hv) { view.CenterOn(new Vec2(ax, az)); break; }
+                }
+                else if (centerArg == "battle")
                 {
                     // Primo reggimento in combattimento
                     foreach (var r in session.Match.Regiments) if (r.Alive > 0 && r.Mode == RegimentMode.Combattimento) { view.CenterOn(r.Centroid); break; }
