@@ -51,6 +51,7 @@ namespace Vexillum.Desktop
             var match = session.Match;
             if (match == null) return HudExit.None;
             var result = HudExit.None;
+            Icons.SpecialCav = match.Teams[Session.PlayerTeam].Civ.Stats(UnitClass.Speciale).Archetype == UnitClass.CavalleriaPesante;
             int w = Ui.W, h = Ui.H;
             bool human = Session.Human(match);
             _dry = false;
@@ -434,7 +435,12 @@ namespace Vexillum.Desktop
             string kn = key != KeyboardKey.Null ? Settings.KeyName(key) : null;
             var r = SlotRect(s);
             bool hit = Ui.Icon(r, glyph, enabled, tip != null && kn != null ? "[" + kn + "] " + tip : tip, tint, active, badge);
-            if (kn != null) Ui.Label(kn, r.X + 3, r.Y + 2, 11, enabled ? Ui.Accent : Ui.Dim);
+            if (kn != null)
+            {
+                // tasto su una targhetta scura: si legge anche sopra i ritratti delle unità
+                Raylib.DrawRectangleRec(new Rectangle(r.X + 1, r.Y + 1, Ui.Measure(kn, 11) + 5, 13), new Color(16, 18, 24, 190));
+                Ui.Label(kn, r.X + 3, r.Y + 2, 11, enabled ? Ui.Accent : Ui.Dim);
+            }
             if (key != KeyboardKey.Null)
             {
                 Settings.CardKeys.Add(key);

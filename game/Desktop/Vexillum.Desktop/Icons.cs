@@ -19,16 +19,21 @@ namespace Vexillum.Desktop
         static readonly Dictionary<string, Texture2D> _png = new Dictionary<string, Texture2D>();
         static readonly HashSet<string> _missing = new HashSet<string>();
 
+        /// <summary>L'unità speciale della civiltà del giocatore va a cavallo (icona del cavaliere invece del campione a piedi).</summary>
+        public static bool SpecialCav;
+
         static string PngName(string key)
         {
             string[] p = key.Split(':');
             if (p[0] == "tech") return "tech_" + TechCategory(p[1]);
+            if (key == "unit:Speciale:cav") return "unit_SpecialeCav";
             return string.Join("_", p);
         }
 
         static bool TryPng(string key, out Texture2D tex)
         {
             tex = default;
+            if (key == "unit:Speciale" && SpecialCav) key = "unit:Speciale:cav";
             if (_png.TryGetValue(key, out tex)) return true;
             if (_missing.Contains(key)) return false;
             string name = "icons/" + PngName(key) + ".png";
@@ -145,6 +150,9 @@ namespace Vexillum.Desktop
         static void Dot(Rectangle r, float u, float v, float rad, Color c) { Raylib.DrawCircleV(P(r, u, v), Math.Max(1.5f, rad * r.Width), c); }
 
         static Rectangle Sub(Rectangle r, float u, float v, float w, float h) { return new Rectangle(r.X + u * r.Width, r.Y + v * r.Height, w * r.Width, h * r.Height); }
+
+        /// <summary>Ritratto a tutto riquadro (unità e lavoratore, con il fondo colorato per ruolo): va disegnato senza margine.</summary>
+        public static bool IsPortrait(string key) { return key.StartsWith("unit:") || key == "worker"; }
 
         /// <summary>Disegna l'icona <paramref name="key"/> nel riquadro; false se la chiave non esiste.</summary>
         public static bool Draw(string key, Rectangle r, bool enabled)

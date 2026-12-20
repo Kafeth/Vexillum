@@ -182,8 +182,33 @@ namespace Vexillum.Desktop
                     var td = session.Match.Teams[Session.PlayerTeam];
                     td.Wood = td.Gold = td.Food = 99999f; td.Tier = 3;
                     controls.ClearSelection();
-                    foreach (var wk in session.Match.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
-                    if (pageArg != "worker") hud.ShotPage = pageArg;
+                    var m = session.Match;
+                    if (pageArg == "army")
+                    {
+                        // Due reggimenti di fanteria accanto al Municipio, selezionati (comandi del reggimento)
+                        var at = td.CapitalPos + new Vec2(60f, 0f);
+                        var r1 = m.SpawnRegiment(Session.PlayerTeam, UnitClass.FanteriaPesante, at, new Vec2(1f, 0f));
+                        var r2 = m.SpawnRegiment(Session.PlayerTeam, UnitClass.FanteriaPesante, at + new Vec2(0f, 30f), new Vec2(1f, 0f));
+                        controls.Selected.Add(r1.Id); controls.Selected.Add(r2.Id);
+                        view.CenterOn(at);
+                    }
+                    else if (pageArg.StartsWith("bld:"))
+                    {
+                        // Un edificio di produzione finito, con qualche unità in coda (pannello addestramento)
+                        var kind = (BuildingKind)Enum.Parse(typeof(BuildingKind), pageArg.Substring(4));
+                        var bb = kind == BuildingKind.Municipio ? null : m.AddBuildingForTest(Session.PlayerTeam, kind, td.CapitalPos + new Vec2(55f, 0f));
+                        if (bb == null) foreach (var o in m.Buildings) if (o.Team == Session.PlayerTeam && o.Kind == kind) { bb = o; break; }
+                        controls.SelectedBuilding = bb.Id;
+                        if (kind == BuildingKind.Caserma)
+                            foreach (var uc in new[] { UnitClass.FanteriaPesante, UnitClass.FanteriaPesante, UnitClass.Picchieri, UnitClass.FanteriaLeggera })
+                                session.Issue(GameCommand.Train(Session.PlayerTeam, bb.Id, uc, 1));
+                        view.CenterOn(bb.Pos);
+                    }
+                    else
+                    {
+                        foreach (var wk in m.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
+                        if (pageArg != "worker") hud.ShotPage = pageArg;
+                    }
                 }
                 view.ClampCamera();
             }
