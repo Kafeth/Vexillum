@@ -368,6 +368,29 @@ def g_speciale():
 
 # ───────────── Spostare una figura costruita all'origine ─────────────
 
+def split_heads():
+    """Stacca le teste: gli oggetti del busto (parte 14) il cui centro sta sopra il collo e vicino all'asse del corpo
+    (viso, capelli, elmi, cappucci, berretti) diventano la parte 26, che gira e china attorno al collo."""
+    import bpy
+    from mathutils import Vector
+    bpy.context.view_layer.update()
+    n = 0
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.get("part") != BODY or "pivot_w" not in o:
+            continue
+        w = Vector(o["pivot_w"])
+        c = sum((o.matrix_world @ Vector(b) for b in o.bound_box), Vector()) / 8.0
+        if c.z - w.z > 0.585 and math.hypot(c.x - w.x, c.y - w.y) < 0.3:
+            neck = [w.x, w.y, w.z + 0.57]
+            o["part"] = HEAD
+            o["pivot"] = list(o.matrix_world.inverted() @ Vector(neck))
+            o["pivot2"] = list(o["pivot"])
+            o["pivot_w"] = neck
+            o["pivot2_w"] = list(neck)
+            n += 1
+    return n
+
+
 def shift(objs, off):
     """Sposta gli oggetti di una figura (cavaliere sulla sella, serventi dietro la macchina) insieme ai loro perni fissi."""
     group(objs, off)
@@ -384,6 +407,8 @@ def shift(objs, off):
 H_UP = {"FL": 17, "FR": 18, "BL": 19, "BR": 20}
 H_LOW = {"FL": 21, "FR": 22, "BL": 23, "BR": 24}
 NECK = 25
+HEAD = 26   # testa dei fanti e dei cavalieri (riassegnata all'esportazione: tutto ciò che sta sopra il collo)
+TAIL = 27   # coda del cavallo
 SEAT = (0.0, -0.1, 0.74)  # spostamento del cavaliere costruito a terra: anche sulla sella
 
 
@@ -494,7 +519,8 @@ def horse(col=(0.55, 0.36, 0.22), mane=DWOOD, barding=None, sock=None, chanfron=
                  chanfron, rough=0.3, ratio=0.4)
             cone((0, 1.47, 2.62), 0.035, 0.18, chanfron, 6, metal=0.8)
     tail = tube([((0, -1.08, 1.6), 0.09), ((0, -1.24, 1.42), 0.12), ((0, -1.32, 1.05), 0.11), ((0, -1.3, 0.7), 0.07)], 0.05)
-    blob([(c, r, (0.7, 0.9, 1)) for c, r in tail], mane, ratio=0.4)
+    with part(TAIL, (0, -1.04, 1.62)):
+        blob([(c, r, (0.7, 0.9, 1)) for c, r in tail], mane, ratio=0.4)
     # sella con arcione e paletta, sottosella, sottopancia e pettorale
     cloth = barding or (0.42, 0.14, 0.11)
     box((0, -0.05, 1.82), (0.62, 0.78, 0.04), cloth, 0.02)

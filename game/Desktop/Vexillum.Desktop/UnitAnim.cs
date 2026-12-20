@@ -132,6 +132,76 @@ namespace Vexillum.Desktop
             public float BodyY, Pitch; // cavallo: altezza e beccheggio levigati
             public float Wheel;        // ruote delle macchine (rad)
             public bool Init;
+            public float Seed, Seed2;  // carattere della figura (0..1): fase, falcata, ritmo dei colpi, gesti a riposo
+            public float FightAge;     // secondi da quando il reparto combatte (ognuno reagisce col suo ritardo)
+            // molle della parte alta (spalle, gomiti, busto, torsione): inerzia, ritardo e un piccolo rimbalzo a fine colpo
+            public Vector3 SpA, SpB, VaA, VaB;
+            public Vector2 Head, HeadV;   // testa: girata e china, con la sua inerzia
+            public Vector2 Tail, TailV;   // coda del cavallo
+            public bool SpInit;
+        }
+
+        /// <summary>Numero pseudocasuale stabile (0..1) da un identificativo e un indice.</summary>
+        public static float Hash(uint id, uint k)
+        {
+            uint h = id * 0x9E3779B1u ^ (k + 0x7F4A7C15u) * 0x85EBCA77u;
+            h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+            return (h & 0xFFFFFF) / 16777216f;
+        }
+
+        /// <summary>Molla smorzata (sottopassi di 8 ms): z &lt; 1 lascia un piccolo rimbalzo, come un braccio vero che si ferma.</summary>
+        static float Spring(ref float x, ref float v, float target, float w, float z, float dt)
+        {
+            if (dt <= 0f) return x;
+            int n = Math.Max(1, (int)MathF.Ceiling(dt / 0.008f));
+            float h = dt / n;
+            for (int i = 0; i < n; i++)
+            {
+                float a = w * w * (target - x) - 2f * z * w * v;
+                v += a * h; x += v * h;
+            }
+            return x;
+        }
+
+        /// <summary>
+        /// Inerzia della parte alta: braccia e busto inseguono la posa con molle (le braccia seguono il corpo con un attimo
+        /// di ritardo, a fine colpo rimbalzano), la testa più lenta e morbida.
+        /// </summary>
+        static void Settle(ref State st, ref Models.HumanPose p, float dt)
+        {
+            if (!st.SpInit)
+            {
+                st.SpInit = true;
+                st.SpA = new Vector3(p.ShL, p.ShR, p.ElL); st.SpB = new Vector3(p.ElR, p.Lean, p.TorsoTwist);
+                st.Head = new Vector2(p.HeadYaw, p.HeadPitch); st.VaA = st.VaB = Vector3.Zero; st.HeadV = Vector2.Zero;
+            }
+            const float W = 24f, Z = 0.55f;
+            p.ShL = Spring(ref st.SpA.X, ref st.VaA.X, p.ShL, W, Z, dt);
+            p.ShR = Spring(ref st.SpA.Y, ref st.VaA.Y, p.ShR, W, Z, dt);
+            p.ElL = Spring(ref st.SpA.Z, ref st.VaA.Z, p.ElL, W * 1.2f, Z, dt);
+            p.ElR = Spring(ref st.SpB.X, ref st.VaB.X, p.ElR, W * 1.2f, Z, dt);
+            p.Lean = Spring(ref st.SpB.Y, ref st.VaB.Y, p.Lean, 16f, 0.7f, dt);
+            p.TorsoTwist = Spring(ref st.SpB.Z, ref st.VaB.Z, p.TorsoTwist, 18f, 0.6f, dt);
+            p.HeadYaw = Spring(ref st.Head.X, ref st.HeadV.X, p.HeadYaw, 9f, 0.8f, dt);
+            p.HeadPitch = Spring(ref st.Head.Y, ref st.HeadV.Y, p.HeadPitch, 11f, 0.8f, dt);
+        }
+
+        /// <summary>
+        /// Gesto a riposo: ogni figura, ogni tanto e a modo suo, si guarda attorno, sposta il peso, si stiracchia,
+        /// controlla l'arma o guarda in terra. kind = gesto, u = avanzamento (0..1), restituisce l'intensità (0..1).
+        /// </summary>
+        static float Fidget(uint id, float seed, float time, out int kind, out float u)
+        {
+            float period = 5.5f + 4f * seed;
+            float tt = time + seed * 37f;
+            uint w = (uint)MathF.Floor(tt / period);
+            float local = tt - w * period;
+            float start = period * (0.15f + 0.4f * Hash(id, w * 3u + 1u));
+            float dur = 1.8f + 1.2f * Hash(id, w * 3u + 2u);
+            kind = (int)(Hash(id, w * 3u) * 5f);
+            u = Math.Clamp((local - start) / dur, 0f, 1f);
+            if (local < start || local > start + dur) return 0f;
+            return Smooth(Math.Min(1f, Math.Min(u, 1f - u) * 4f));
         }
 
         /// <summary>Uscita: posa e spostamenti del modello (in metri, assi del modello: x di lato, y in alto) e inclinazioni.</summary>
@@ -145,9 +215,14 @@ namespace Vexillum.Desktop
         /// Aggiorna velocità, fase e pesi. dist = metri percorsi nel fotogramma lungo la direzione del corpo (negativi all'indietro),
         /// legWorld = lunghezza della gamba in metri, gaitOf = scelta dell'andatura dal numero di Froude (con isteresi).
         /// </summary>
-        public static void Advance(ref State st, float dist, float dt, float turn, bool fight, float legWorld, Func<float, int, int> gaitOf, Func<float, int, float> strideOf)
+        public static void Advance(ref State st, uint id, float dist, float dt, float turn, bool fight, float legWorld, Func<float, int, int> gaitOf, Func<float, int, float> strideOf)
         {
-            if (!st.Init) { st.Init = true; st.HipY = float.NaN; st.BodyY = float.NaN; st.Phase = 0.37f; }
+            if (!st.Init)
+            {
+                // ognuno parte col suo piede e ha la sua falcata: un reparto non marcia come un solo automa
+                st.Init = true; st.HipY = float.NaN; st.BodyY = float.NaN;
+                st.Seed = Hash(id, 11u); st.Seed2 = Hash(id, 23u); st.Phase = st.Seed;
+            }
             if (dt <= 0f) return;
             float v = dist / dt;
             float kv = 1f - MathF.Exp(-dt / 0.12f);
@@ -163,12 +238,15 @@ namespace Vexillum.Desktop
             // si cammina sul posto anche girandosi da fermi (piccoli passi)
             float stepping = MathF.Abs(st.Turn) * legWorld * 0.18f;
             float travel = MathF.Abs(dist) + stepping * dt;
-            float stride = strideOf(fr, st.Gait) * legWorld;
+            float stride = strideOf(fr, st.Gait) * legWorld * (0.93f + 0.14f * st.Seed2);
             st.Phase += (st.Speed < -0.05f ? -1f : 1f) * travel / Math.Max(0.05f, stride);
             st.Phase -= MathF.Floor(st.Phase);
             float moveTarget = Smooth((aspd + stepping - 0.08f * legWorld) / (0.25f * legWorld));
             st.Move += (moveTarget - st.Move) * (1f - MathF.Exp(-dt / 0.18f));
-            st.Fight += ((fight ? 1f : 0f) - st.Fight) * (1f - MathF.Exp(-dt / 0.2f));
+            // chi combatte reagisce col suo ritardo (fino a 0,45 s) e si mette in guardia in un attimo
+            st.FightAge = fight ? st.FightAge + dt : 0f;
+            bool engaged = fight && st.FightAge > 0.45f * st.Seed2;
+            st.Fight += ((engaged ? 1f : 0f) - st.Fight) * (1f - MathF.Exp(-dt / 0.16f));
         }
 
         // ───── Uomo ─────
@@ -292,20 +370,26 @@ namespace Vexillum.Desktop
         /// Posa completa di un uomo a piedi: andatura (passo o corsa, con dissolvenza nei cambi), riposo da fermo, guardia e colpi
         /// sovrapposti alla parte alta, inclinazione in accelerazione e in curva.
         /// </summary>
-        public static Result Human(ref State st, Kit kit, uint id, float time, float legWorld, float workClock = -1f, int workKind = 0)
+        public static Result Human(ref State st, Kit kit, uint id, float time, float legWorld, float dt, float workClock = -1f, int workKind = 0)
         {
             var r = new Result();
             float aspd = MathF.Abs(st.Speed);
             float fr = aspd * aspd / (9.81f * legWorld);
             // riposo: respiro, peso un po' su una gamba
             var idle = new Models.HumanPose();
-            float b = MathF.Sin(time * 1.3f + id * 1.7f);
-            float shift = 0.04f * MathF.Sin(time * 0.31f + id * 2.3f);
-            Stand(ref idle, 0.985f - 0.004f * b, 0.06f + shift, -0.05f + shift);
-            idle.Lean = 0.015f * b; idle.ShL = 0.03f * b; idle.ShR = -0.03f * b; idle.ElL = -0.2f; idle.ElR = -0.2f;
-            idle.TorsoRoll = -shift * 0.4f;
-            float idleY = 0.985f - 0.004f * b;
-            float idleSway = shift * 0.3f;
+            // respiro (ognuno col suo ritmo), peso che passa da una gamba all'altra, gesti ogni tanto
+            float breath = MathF.Sin(time * (1.15f + 0.35f * st.Seed) + st.Seed * 9f);
+            float shift = 0.045f * MathF.Sin(time * (0.22f + 0.12f * st.Seed2) + st.Seed2 * 7f);
+            int fk = 0; float fu = 0f;
+            float fid = workClock >= 0f ? 0f : Fidget(id, st.Seed, time, out fk, out fu);
+            if (fid > 0f && fk == 1) shift += 0.05f * fid * (st.Seed2 < 0.5f ? 1f : -1f);
+            float idleY = 0.985f - 0.005f * breath - 0.012f * MathF.Abs(shift) / 0.05f;
+            Stand(ref idle, idleY, 0.07f + shift - 0.04f * st.Seed2, -0.06f + shift + 0.04f * st.Seed);
+            idle.Lean = 0.02f * breath; idle.ShL = 0.035f * breath; idle.ShR = -0.035f * breath; idle.ElL = -0.2f - 0.05f * st.Seed; idle.ElR = -0.2f - 0.05f * st.Seed2;
+            idle.TorsoRoll = -shift * 0.6f;
+            idle.HeadPitch = -0.02f * breath + 0.06f * (st.Seed - 0.5f);
+            idle.HeadYaw = 0.12f * MathF.Sin(time * 0.17f + st.Seed * 20f);
+            float idleSway = shift * 0.4f;
 
             // andatura (con dissolvenza dalla precedente)
             var loco = new Models.HumanPose();
@@ -324,6 +408,10 @@ namespace Vexillum.Desktop
 
             // armi in marcia: scudo davanti, picca dritta, balestra imbracciata (il braccio libero oscilla)
             ArmsCarry(kit, ref loco, ref idle, st.Gait == Run, st.Phase);
+            if (fid > 0f) IdleGesture(kit, fk, fu, fid, ref idle);
+            // camminando la testa resta dritta: compensa la torsione delle spalle e il busto chino, e ondeggia appena col passo
+            loco.HeadYaw = -loco.TorsoTwist * 0.85f;
+            loco.HeadPitch = -loco.Lean * 0.55f + 0.03f * MathF.Sin(Tau * 2f * st.Phase);
 
             var p = idle;
             float m = Smooth(st.Move);
@@ -338,7 +426,10 @@ namespace Vexillum.Desktop
                 float lunge = 0f;
                 float stanceDip = 0f;
                 if (workClock >= 0f) WorkStroke(kit, workKind, workClock, ref atk, out stanceDip);
-                else Attack(kit, id, time, ref atk, out lunge, out stanceDip);
+                else Attack(kit, id, time * (0.88f + 0.24f * st.Seed2) + st.Seed * 3.1f, ref atk, out lunge, out stanceDip);
+                // in mischia la testa guarda il nemico (il busto chino non abbassa lo sguardo)
+                atk.HeadYaw = -atk.TorsoTwist * 0.7f; atk.HeadPitch = -atk.Lean * 0.6f;
+                if (workClock >= 0f) atk.HeadPitch = 0.25f + 0.2f * atk.Lean;
                 float f = workClock >= 0f ? 1f : Smooth(st.Fight);
                 // gambe in guardia (sinistra avanti) solo quando non si cammina
                 var guard = new Models.HumanPose();
@@ -349,9 +440,11 @@ namespace Vexillum.Desktop
                 p.KneeL = Lerp(p.KneeL, guard.KneeL, still); p.KneeR = Lerp(p.KneeR, guard.KneeR, still);
                 hipY = Lerp(hipY, gy, still);
                 MixArms(ref p, atk, f);
+                p.HeadYaw = Lerp(p.HeadYaw, atk.HeadYaw, f); p.HeadPitch = Lerp(p.HeadPitch, atk.HeadPitch, f);
                 p.Twist = Lerp(p.Twist, atk.Twist, still);
                 r.Lunge = lunge * f;
             }
+            Settle(ref st, ref p, dt);
             // in curva il corpo si inclina verso l'interno (più correndo)
             r.Roll = Math.Clamp(-st.Turn * aspd * 0.02f, -0.18f, 0.18f);
             r.RootY = hipY - 1.0f;
@@ -383,6 +476,33 @@ namespace Vexillum.Desktop
                     // serventi: spingono la macchina con le braccia tese
                     loco.ShL = loco.ShR = -1.3f + 0.08f * c; loco.ElL = loco.ElR = -0.3f; loco.Lean += 0.3f;
                     loco.TorsoTwist *= 0.3f;
+                    break;
+            }
+        }
+
+        /// <summary>Gesti a riposo sovrapposti alla posa da fermo.</summary>
+        static void IdleGesture(Kit kit, int kind, float u, float e, ref Models.HumanPose p)
+        {
+            switch (kind)
+            {
+                case 0: // si guarda attorno: prima da un lato poi dall'altro
+                    p.HeadYaw += 0.75f * e * MathF.Sin(Tau * u);
+                    p.TorsoTwist += 0.12f * e * MathF.Sin(Tau * u);
+                    break;
+                case 1: // sposta il peso (le gambe lo fanno già), la testa segue
+                    p.HeadPitch += 0.05f * e;
+                    break;
+                case 2: // si stiracchia: spalle su, busto indietro, sguardo in alto
+                    if (kit != Kit.SwordShield) p.ShL -= 0.3f * e * MathF.Sin(MathF.PI * u);
+                    if (kit != Kit.Pike && kit != Kit.Crossbow) p.ShR -= 0.3f * e * MathF.Sin(MathF.PI * u);
+                    p.Lean -= 0.07f * e; p.HeadPitch -= 0.22f * e;
+                    break;
+                case 3: // controlla l'arma o l'arnese e lo guarda
+                    if (kit == Kit.Pike || kit == Kit.Crossbow) { p.HeadPitch -= 0.3f * e; p.HeadYaw += 0.3f * e; }
+                    else { p.ShR = Lerp(p.ShR, -0.75f, e); p.ElR = Lerp(p.ElR, -1.35f, e); p.HeadYaw += 0.35f * e; p.HeadPitch += 0.3f * e; p.TorsoTwist += 0.1f * e; }
+                    break;
+                default: // guarda in terra, si china un poco
+                    p.HeadPitch += 0.38f * e; p.Lean += 0.08f * e;
                     break;
             }
         }
@@ -430,21 +550,56 @@ namespace Vexillum.Desktop
                 }
                 default:
                 {
-                    // spada: carica sopra la testa ruotando le spalle, fendente in avanti con busto, spalle e passo, ritorno in guardia
-                    float q = Frac(time * 1.1f + id * 0.37f);
+                    // spada: tre colpi che si alternano: fendente dall'alto, sciabolata di traverso, colpo di scudo (o affondo).
+                    // Ogni colpo ha l'anticipo (si carica, il busto ruota indietro), lo scatto rapido e il ritorno in guardia;
+                    // le molle della parte alta aggiungono l'inerzia a fine colpo.
+                    float cyc = time * 1.1f + id * 0.37f;
+                    float q = Frac(cyc);
+                    int move = (int)(Hash(id, (uint)MathF.Floor(cyc)) * 3f);
                     float sh, el, lean, a, tw;
-                    if (q < 0.45f) { float k = Smooth(q / 0.45f); sh = Lerp(-0.7f, -2.6f, k); el = Lerp(-0.4f, -0.6f, k); lean = Lerp(0.12f, -0.05f, k); a = -k; tw = Lerp(0f, 0.35f, k); }
-                    else if (q < 0.58f) { float k = Smooth((q - 0.45f) / 0.13f); sh = Lerp(-2.6f, -0.5f, k); el = Lerp(-0.6f, -0.1f, k); lean = Lerp(-0.05f, 0.4f, k); a = -1f + 2f * k; tw = Lerp(0.35f, -0.3f, k); }
-                    else { float k = Smooth((q - 0.58f) / 0.42f); sh = Lerp(-0.5f, -0.7f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.4f, 0.12f, k); a = 1f - k; tw = Lerp(-0.3f, 0f, k); }
+                    if (move == 1)
+                    {
+                        // sciabolata: braccio teso all'altezza della spalla, la forza viene dalla rotazione del busto
+                        if (q < 0.42f) { float k = Smooth(q / 0.42f); sh = Lerp(-0.8f, -1.45f, k); el = Lerp(-0.4f, -0.9f, k); lean = Lerp(0.12f, 0.02f, k); a = -k; tw = Lerp(0f, 0.7f, k); }
+                        else if (q < 0.55f) { float k = EaseIn((q - 0.42f) / 0.13f); sh = Lerp(-1.45f, -1.25f, k); el = Lerp(-0.9f, -0.1f, k); lean = Lerp(0.02f, 0.3f, k); a = -1f + 2f * k; tw = Lerp(0.7f, -0.65f, k); }
+                        else { float k = Smooth((q - 0.55f) / 0.45f); sh = Lerp(-1.25f, -0.75f, k); el = Lerp(-0.1f, -0.4f, k); lean = Lerp(0.3f, 0.12f, k); a = 1f - k; tw = Lerp(-0.65f, 0f, k); }
+                    }
+                    else if (move == 2 && kit == Kit.SwordShield)
+                    {
+                        // colpo di scudo: si raccoglie dietro lo scudo e spinge avanti col corpo, la spada resta pronta
+                        float k1 = q < 0.4f ? Smooth(q / 0.4f) : q < 0.52f ? 1f - EaseIn((q - 0.4f) / 0.12f) * 2f : -1f + Smooth((q - 0.52f) / 0.48f);
+                        sh = -1.0f - 0.2f * Math.Max(0f, k1); el = -0.9f; lean = 0.15f - 0.12f * k1; a = -k1; tw = 0.25f * k1;
+                        p.ShL = -0.45f - 0.45f * Math.Max(0f, -k1); p.ElL = -0.6f + 0.25f * Math.Max(0f, -k1);
+                        p.ShR = sh; p.ElR = el; p.Lean = lean; p.TorsoTwist = tw;
+                        lunge = a > 0f ? a * 1.4f : a * 0.4f;
+                        dip = 0.06f * Math.Max(0f, a);
+                        break;
+                    }
+                    else
+                    {
+                        // fendente: carica sopra la testa ruotando le spalle, cala di scatto con busto e passo
+                        if (q < 0.45f) { float k = Smooth(q / 0.45f); sh = Lerp(-0.7f, -2.7f, k); el = Lerp(-0.4f, -0.7f, k); lean = Lerp(0.12f, -0.08f, k); a = -k; tw = Lerp(0f, 0.38f, k); }
+                        else if (q < 0.57f) { float k = EaseIn((q - 0.45f) / 0.12f); sh = Lerp(-2.7f, -0.45f, k); el = Lerp(-0.7f, -0.05f, k); lean = Lerp(-0.08f, 0.42f, k); a = -1f + 2f * k; tw = Lerp(0.38f, -0.3f, k); }
+                        else { float k = Smooth((q - 0.57f) / 0.43f); sh = Lerp(-0.45f, -0.7f, k); el = Lerp(-0.05f, -0.4f, k); lean = Lerp(0.42f, 0.12f, k); a = 1f - k; tw = Lerp(-0.3f, 0f, k); }
+                    }
                     p.ShR = sh; p.ElR = el; p.Lean = lean; p.TorsoTwist = tw;
-                    if (kit == Kit.SwordShield) { p.ShL = -0.45f; p.ElL = -0.6f; }
-                    else { p.ShL = -0.1f; p.ElL = -0.2f; }
-                    lunge = a > 0f ? a * 1.2f : a * 0.3f;
+                    if (kit == Kit.SwordShield) { p.ShL = -0.45f - 0.1f * Math.Max(0f, -a); p.ElL = -0.6f; }
+                    else { p.ShL = -0.1f - 0.3f * Math.Max(0f, -a); p.ElL = -0.2f - 0.3f * Math.Max(0f, -a); }
+                    lunge = a > 0f ? a * 1.2f : a * 0.35f;
                     dip = 0.05f * Math.Max(0f, a);
                     break;
                 }
             }
+            // ogni tanto incassa un colpo: si ritrae col busto e la testa
+            float fl = Frac(time * 0.37f + id * 0.61f);
+            if (Hash(id, (uint)MathF.Floor(time * 0.37f + id * 0.61f) + 900u) < 0.35f && fl < 0.12f)
+            {
+                float e = MathF.Sin(fl / 0.12f * MathF.PI);
+                p.Lean -= 0.22f * e; p.HeadPitch -= 0.3f * e; p.TorsoTwist += 0.15f * e; lunge -= 0.5f * e;
+            }
         }
+
+        static float EaseIn(float t) { t = Math.Clamp(t, 0f, 1f); return t * t * (2f - t) * 0.5f + t * t * 0.5f; }
 
         /// <summary>
         /// Lavoro: 0 martello (colpi corti e svelti a una mano), 1 ascia (colpo ampio a due mani dalla spalla), 2 piccone (da sopra
@@ -590,9 +745,30 @@ namespace Vexillum.Desktop
             float aspd = MathF.Abs(st.Speed);
             float fr = aspd * aspd / (9.81f * legWorld);
             var idle = new Models.HumanPose();
-            float b = MathF.Sin(time * 0.8f + id * 1.3f);
-            HorseStand(ref idle, 0.04f * MathF.Max(0f, MathF.Sin(time * 0.23f + id)));
-            idle.Neck = 0.08f + 0.07f * b;
+            // cavallo fermo: respira, scuote la testa, sposta il peso su un posteriore, ogni tanto scalpita o bruca
+            float b = MathF.Sin(time * (0.7f + 0.3f * st.Seed) + st.Seed * 8f);
+            float fid = Fidget(id, st.Seed2, time * 1.15f, out int fk, out float fu);
+            HorseStand(ref idle, 0.05f * MathF.Max(0f, MathF.Sin(time * 0.19f + st.Seed * 11f)));
+            idle.Neck = 0.08f + 0.06f * b;
+            if (fid > 0f)
+            {
+                switch (fk)
+                {
+                    case 0: idle.Neck -= 0.25f * fid * MathF.Abs(MathF.Sin(Tau * 1.5f * fu)); break;                 // scuote la testa in su
+                    case 1: idle.Neck += 0.55f * fid; break;                                                         // china il collo a brucare
+                    case 2:                                                                                          // scalpita con un anteriore
+                    {
+                        float k = fid * MathF.Max(0f, MathF.Sin(Tau * 2f * fu));
+                        idle.HorseUp.X = Lerp(idle.HorseUp.X, -0.45f, k); idle.HorseLow.X = Lerp(idle.HorseLow.X, 1.0f, k);
+                        break;
+                    }
+                    default: idle.Neck += 0.1f * fid * MathF.Sin(Tau * fu); break;
+                }
+            }
+            // coda: oscilla piano e ogni tanto frusta di lato (le mosche)
+            float swat = MathF.Pow(MathF.Max(0f, MathF.Sin(time * 0.9f + st.Seed * 13f)), 6f);
+            idle.TailSwish = 0.12f * MathF.Sin(time * 0.6f + st.Seed * 5f) + 0.45f * swat * MathF.Sin(time * 9f);
+            idle.TailLift = 0.05f * swat;
             float idleY = 1.19f;
 
             var loco = new Models.HumanPose();
@@ -605,9 +781,14 @@ namespace Vexillum.Desktop
                 Mix(ref old, loco, k);
                 loco = old; by = Lerp(by0, by, k); pitch = Lerp(pt0, pitch, k);
             }
+            // in corsa la coda si alza e sventola dietro, più al galoppo
+            float run = st.Gait >= HCanter ? 1f : st.Gait == HTrot ? 0.5f : 0.15f;
+            loco.TailLift = 0.25f + 0.45f * run + 0.08f * MathF.Sin(Tau * st.Phase);
+            loco.TailSwish = 0.1f * MathF.Sin(Tau * st.Phase + 1f);
             float m = Smooth(st.Move);
             var p = idle;
             Mix(ref p, loco, m);
+            p.TailSwish = Lerp(idle.TailSwish, loco.TailSwish, m); p.TailLift = Lerp(idle.TailLift, loco.TailLift, m);
             float bodyY = Lerp(idleY, by, m);
             pitch = Lerp(0f, pitch, m);
             // levigatura leggera di altezza e beccheggio (il corpo ha massa)
@@ -621,6 +802,10 @@ namespace Vexillum.Desktop
             p.ShR = -0.1f; p.ElR = archer ? -0.4f : -1.2f;
             p.Lean = 0.05f + 0.18f * gallop - st.Pitch * 0.75f + Math.Clamp(st.Accel / 9.81f * 0.6f, -0.15f, 0.2f);
             p.TorsoTwist = 0f;
+            // il cavaliere si guarda attorno da fermo, in corsa guarda avanti tenendo la testa dritta
+            float rf = Fidget(id, st.Seed, time, out int rk, out float ru);
+            p.HeadYaw = (1f - m) * (0.1f * MathF.Sin(time * 0.2f + st.Seed * 9f) + (rk == 0 || rk == 3 ? 0.6f * rf * MathF.Sin(Tau * ru) : 0f));
+            p.HeadPitch = -p.Lean * 0.6f + (rk == 4 ? 0.3f * rf * (1f - m) : 0f);
             if (st.Fight > 0.01f)
             {
                 var atk = p;
@@ -662,6 +847,14 @@ namespace Vexillum.Desktop
                 p.Neck = Lerp(p.Neck, atk.Neck, f);
                 r.Lunge = lunge * f;
             }
+            Settle(ref st, ref p, dt);
+            if (dt > 0f)
+            {
+                // la coda segue con ritardo (è un peso appeso)
+                p.TailSwish = Spring(ref st.Tail.X, ref st.TailV.X, p.TailSwish, 7f, 0.45f, dt);
+                p.TailLift = Spring(ref st.Tail.Y, ref st.TailV.Y, p.TailLift, 8f, 0.5f, dt);
+            }
+            else { p.TailSwish = st.Tail.X; p.TailLift = st.Tail.Y; }
             r.RootY = st.BodyY - 1.2f;
             r.Pitch = st.Pitch;
             // in curva il cavallo si inclina verso l'interno
@@ -688,7 +881,7 @@ namespace Vexillum.Desktop
         /// abbassa il braccio caricando il contrappeso (i serventi tirano le funi a strappi) e lo libera di scatto, la balista
         /// punta in alto e rincula al tiro.
         /// </summary>
-        public static Result Siege(ref State st, UnitClass cls, uint id, float time, float legWorld, float wheelWorld, float dist)
+        public static Result Siege(ref State st, UnitClass cls, uint id, float time, float legWorld, float wheelWorld, float dist, float dt)
         {
             var r = new Result();
             st.Wheel += dist / Math.Max(0.1f, wheelWorld);
@@ -746,8 +939,89 @@ namespace Vexillum.Desktop
                 p.HipL = Lerp(p.HipL, guard.HipL, still); p.HipR = Lerp(p.HipR, guard.HipR, still);
                 p.KneeL = Lerp(p.KneeL, guard.KneeL, still); p.KneeR = Lerp(p.KneeR, guard.KneeR, still);
             }
+            Settle(ref st, ref p, dt);
+            p.HeadYaw = 0f;
             r.Pose = p;
             return r;
+        }
+
+        // ───── Cadute ─────
+
+        /// <summary>Quanto dura una caduta prima che il corpo resti a terra, e quanto resta prima di sparire nel terreno.</summary>
+        public const float CorpseLie = 12f, CorpseSink = 3f;
+
+        /// <summary>
+        /// Caduta di chi muore (kind come BodyKind: 0 a piedi, 1 a cavallo, 2 macchina). L'uomo cede sulle ginocchia, poi crolla
+        /// come un peso (accelerando) avanti, indietro o di lato, rimbalza appena a terra e resta disteso con le braccia larghe;
+        /// il cavallo si abbatte sul fianco scalciando; la macchina si inclina e si affloscia. Dopo un po' il corpo affonda e sparisce.
+        /// Restituisce false quando il corpo è sparito. Pitch e Roll ruotano attorno ai piedi (a terra).
+        /// </summary>
+        public static bool Death(int kind, uint id, float since, in Models.HumanPose last, out Result r)
+        {
+            r = new Result();
+            if (since > CorpseLie + CorpseSink) return false;
+            var p = last;
+            p.NoBlob = true;
+            float dir = Hash(id, 77u);
+            float sink = since > CorpseLie ? Smooth((since - CorpseLie) / CorpseSink) : 0f;
+            if (kind == 1)
+            {
+                // cavallo: crolla sul fianco
+                float t = Math.Clamp(since / 1.1f, 0f, 1f);
+                float fall = t * t;
+                float bounce = since > 1.1f ? 0.1f * MathF.Exp(-(since - 1.1f) * 6f) * MathF.Abs(MathF.Sin((since - 1.1f) * 14f)) : 0f;
+                float side = dir < 0.5f ? 1f : -1f;
+                r.Roll = side * (MathF.PI * 0.47f * fall - bounce);
+                r.RootY = 0.52f * fall - 0.04f;
+                float kick = MathF.Exp(-since * 1.2f);
+                p.HorseUp = new Vector4(-0.4f, -0.2f, 0.3f, 0.1f) * fall + new Vector4(0.4f * MathF.Sin(since * 9f), 0.3f * MathF.Sin(since * 8f + 1f), 0.35f * MathF.Sin(since * 7f + 2f), 0f) * kick;
+                p.HorseLow = new Vector4(0.6f, 0.3f, -0.4f, -0.2f) * fall;
+                p.Neck = Lerp(p.Neck, 0.5f, fall) - 0.3f * kick * MathF.Max(0f, MathF.Sin(since * 4f));
+                p.TailLift = 0f; p.TailSwish = 0.3f * side;
+                // il cavaliere cade all'indietro con lui
+                p.Lean = Lerp(p.Lean, -0.6f, t); p.ShL = Lerp(p.ShL, -2.2f, t); p.ShR = Lerp(p.ShR, -1.8f, t); p.ElL = p.ElR = -0.2f;
+                p.HeadPitch = -0.3f * t;
+                r.RootY -= 0.9f * sink;
+                r.Pose = p;
+                return true;
+            }
+            if (kind == 2)
+            {
+                float t = Smooth(since / 1.4f);
+                r.Roll = (dir < 0.5f ? 0.22f : -0.22f) * t;
+                r.Pitch = 0.08f * t;
+                r.RootY = -0.25f * t - 1.2f * sink;
+                p.Wheel = last.Wheel;
+                r.Pose = p;
+                return true;
+            }
+            // uomo: le ginocchia cedono (0–0,3 s), poi crolla
+            int way = (int)(dir * 4f);   // 0 indietro, 1 avanti, 2 e 3 di lato
+            float buckle = Smooth(since / 0.3f);
+            float tf = Math.Clamp((since - 0.12f) / 0.62f, 0f, 1f);
+            float ang = MathF.PI * 0.5f * tf * tf;
+            if (since > 0.74f) ang -= 0.14f * MathF.Exp(-(since - 0.74f) * 7f) * MathF.Abs(MathF.Sin((since - 0.74f) * 16f));
+            p.HipL = Lerp(p.HipL, -0.5f, buckle); p.HipR = Lerp(p.HipR, -0.15f, buckle);
+            p.KneeL = Lerp(p.KneeL, 0.9f, buckle) * (1f - 0.6f * tf); p.KneeR = Lerp(p.KneeR, 0.5f, buckle) * (1f - 0.4f * tf);
+            // braccia che si aprono nella caduta, poi distese
+            float fly = MathF.Sin(MathF.Min(1f, since / 0.6f) * MathF.PI * 0.5f);
+            p.ShL = Lerp(p.ShL, way == 1 ? -2.4f : -1.9f, fly); p.ShR = Lerp(p.ShR, way == 1 ? -2.2f : -1.4f, fly);
+            p.ElL = Lerp(p.ElL, -0.25f, fly); p.ElR = Lerp(p.ElR, -0.5f, fly);
+            p.Lean = Lerp(p.Lean, way == 0 ? -0.15f : 0.25f, buckle);
+            p.TorsoTwist = 0.3f * (dir - 0.5f) * buckle;
+            p.HeadYaw = 0.6f * (Hash(id, 78u) - 0.5f) * tf; p.HeadPitch = (way == 0 ? -0.3f : 0.3f) * tf;
+            p.Twist = 0f; p.TorsoRoll = 0f;
+            switch (way)
+            {
+                case 0: r.Pitch = -ang; break;
+                case 1: r.Pitch = ang; break;
+                case 2: r.Roll = ang; break;
+                default: r.Roll = -ang; break;
+            }
+            // il corpo cala di quanto si piegano le ginocchia, poi da disteso sta sullo spessore del busto
+            r.RootY = -0.18f * buckle * (1f - tf) + 0.2f * tf - 0.6f * sink;
+            r.Pose = p;
+            return true;
         }
     }
 }

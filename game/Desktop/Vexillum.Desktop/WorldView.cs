@@ -585,6 +585,7 @@ namespace Vexillum.Desktop
             DrawBuildings(match, controls);
             DrawSoldiers(match, session.Alpha, controls);
             DrawWorkers(match, session.Alpha, controls);
+            DrawCorpses(match);
             Models.CastShadows = false;
             DrawProjectiles(match);
             DrawBuildingGlow(match);
@@ -603,7 +604,9 @@ namespace Vexillum.Desktop
         // ───── Lavoratori ─────
 
         // Stato visivo dei lavoratori: posizione levigata, direzione e andatura
-        struct WorkerLook { public float X, Z, Yaw; public int Frame; public UnitAnim.State Anim; }
+        struct WorkerLook { public float X, Y, Z, Yaw, YawV; public int Frame, Tool, Team; public UnitAnim.State Anim; public Models.HumanPose Pose; }
+        int _wFrame;
+        readonly HashSet<int> _wPresent = new HashSet<int>();
         readonly Dictionary<int, WorkerLook> _wlook = new Dictionary<int, WorkerLook>();
 
         /// <summary>Scala del lavoratore nel gioco e metri per unità Blender (esportato a 1,3).</summary>
@@ -613,27 +616,28 @@ namespace Vexillum.Desktop
         /// Disegna un lavoratore: work = -1 cammina o sta fermo, 0 martello, 1 ascia, 2 piccone (lavora sul posto).
         /// Con la figura articolata cammina come i fanti (piedi fermi a terra); con quella vecchia muove le gambe tutte d'un pezzo.
         /// </summary>
-        static void DrawWorkerFigure(int team, int id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, int work, float time, float turn = 0f)
+        static Models.HumanPose DrawWorkerFigure(int team, int id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, int work, float time, float turn = 0f)
         {
             int tool = work < 0 ? 0 : work;
             if (Models.WorkerArticulated)
             {
                 float leg = WorkerBlender;
-                UnitAnim.Advance(ref st, dist, dt, turn, false, leg, UnitAnim.WorkerGait, UnitAnim.HumanStride);
-                float clock = work >= 0 ? time * (work == 0 ? 1.6f : 0.9f) + id * 0.37f : -1f;
-                var res = UnitAnim.Human(ref st, UnitAnim.Kit.Worker, (uint)id, time, leg, clock, work);
+                UnitAnim.Advance(ref st, (uint)id, dist, dt, turn, false, leg, UnitAnim.WorkerGait, UnitAnim.HumanStride);
+                // ognuno lavora col suo ritmo
+                float clock = work >= 0 ? time * (work == 0 ? 1.6f : 0.9f) * (0.88f + 0.24f * st.Seed2) + st.Seed * 5f : -1f;
+                var res = UnitAnim.Human(ref st, UnitAnim.Kit.Worker, (uint)id, time, leg, dt, clock, work);
                 Models.SetPose(res.Pose);
                 var m = Matrix4x4.CreateScale(WorkerScale);
                 if (res.Roll != 0f) m *= Matrix4x4.CreateTranslation(0f, -leg, 0f) * Matrix4x4.CreateRotationZ(res.Roll) * Matrix4x4.CreateTranslation(0f, leg, 0f);
                 m *= Matrix4x4.CreateTranslation(res.RootX * WorkerBlender, res.RootY * WorkerBlender, 0f) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
                 Models.Draw(Models.Worker(team, tool), m, Color.White);
                 Models.SetPose(default);
-                return;
+                return res.Pose;
             }
             // vecchio lavoratore procedurale: gambe 1-2 e braccio 3 nello shader
             var mm = Matrix4x4.CreateScale(1.7f);
             float legs = 0f, arm = 0f, ph = id * 0.37f;
-            UnitAnim.Advance(ref st, dist, dt, 0f, false, 1.7f, UnitAnim.HumanGait, UnitAnim.HumanStride);
+            UnitAnim.Advance(ref st, (uint)id, dist, dt, 0f, false, 1.7f, UnitAnim.HumanGait, UnitAnim.HumanStride);
             if (work < 0 && st.Move > 0.3f)
             {
                 float sw = MathF.Sin(st.Phase * MathF.PI * 2f);
@@ -656,6 +660,7 @@ namespace Vexillum.Desktop
             Models.SetAnim(legs, arm);
             Models.Draw(Models.Worker(team, tool), mm, Color.White);
             Models.SetAnim(0f, 0f);
+            return default;
         }
 
         void DrawWorkers(SimMatch match, float alpha, Controls controls)
@@ -663,9 +668,11 @@ namespace Vexillum.Desktop
             float time = (float)Raylib.GetTime();
             float fdt = Math.Clamp(Raylib.GetFrameTime(), 0f, 0.1f);
             float kPos = 1f - MathF.Exp(-fdt * 14f);
-            _lookFrame++;
+            _wFrame++;
+            _wPresent.Clear();
             foreach (var w in match.Workers)
             {
+                if (!w.Dead) _wPresent.Add(w.Id);
                 if (w.Dead || !IsWorkerVisible(w)) continue;
                 float x = w.PrevPos.X + (w.Pos.X - w.PrevPos.X) * alpha, z = w.PrevPos.Y + (w.Pos.Y - w.PrevPos.Y) * alpha;
                 if (!InView(x, z, 4f)) continue;
@@ -674,9 +681,7 @@ namespace Vexillum.Desktop
                 lk.X += (x - lk.X) * kPos; lk.Z += (z - lk.Z) * kPos;
                 x = lk.X; z = lk.Z;
                 float dx = x - ox, dz = z - oz;
-                float turnTo = WrapAngle(w.Heading - lk.Yaw);
-                float dyaw = Math.Clamp(turnTo, -6f * fdt, 6f * fdt);
-                lk.Yaw = WrapAngle(lk.Yaw + dyaw);
+                float dyaw = TurnToward(ref lk.Yaw, ref lk.YawV, w.Heading, fdt);
                 float dist = dx * MathF.Sin(lk.Yaw) + dz * MathF.Cos(lk.Yaw);
                 float dl = MathF.Sqrt(dx * dx + dz * dz);
                 if (MathF.Abs(dist) < 0.5f * dl) dist = dl;
@@ -688,15 +693,30 @@ namespace Vexillum.Desktop
                     bool gather = site != null && site.Complete && SimMatch.IsGatherSite(site);
                     work = gather ? (site.Kind == BuildingKind.Miniera ? 2 : 1) : 0;
                 }
-                lk.Frame = _lookFrame;
-                DrawWorkerFigure(w.Team, w.Id, ref lk.Anim, x, GroundY(x, z), z, lk.Yaw, dist, fdt, work, time, fdt > 0f ? dyaw / fdt : 0f);
+                lk.Frame = _wFrame;
+                lk.Y = GroundY(x, z); lk.Tool = work < 0 ? 0 : work; lk.Team = w.Team;
+                lk.Pose = DrawWorkerFigure(w.Team, w.Id, ref lk.Anim, x, lk.Y, z, lk.Yaw, dist, fdt, work, time, fdt > 0f ? dyaw / fdt : 0f);
                 _wlook[w.Id] = lk;
                 if (controls.SelectedWorkers.Contains(w.Id)) GroundRing(x, z, 1.8f, 2.6f, Ui.Accent, 20);
             }
-            if ((_lookFrame & 255) == 0)
+            // lavoratori uccisi: cadono come i soldati (solo con le figure articolate)
+            if (Models.WorkerArticulated)
+            {
+                List<int> dead = null;
+                foreach (var kv in _wlook)
+                    if (!_wPresent.Contains(kv.Key) && _wFrame - kv.Value.Frame <= 2) (dead ??= new List<int>()).Add(kv.Key);
+                if (dead != null)
+                    foreach (var g in dead)
+                    {
+                        var d = _wlook[g];
+                        AddCorpse(new Corpse { X = d.X, Y = d.Y, Z = d.Z, Yaw = d.Yaw, Cls = (UnitClass)d.Tool, Team = d.Team, Kind = 0, Id = (uint)g + 100000u, Worker = true, T0 = match.Time, Pose = d.Pose });
+                        _wlook.Remove(g);
+                    }
+            }
+            if ((_wFrame & 255) == 0)
             {
                 var gone = new List<int>();
-                foreach (var kv in _wlook) if (_lookFrame - kv.Value.Frame > 120) gone.Add(kv.Key);
+                foreach (var kv in _wlook) if (_wFrame - kv.Value.Frame > 120) gone.Add(kv.Key);
                 foreach (var g in gone) _wlook.Remove(g);
             }
             Models.SetAnim(0f, 0f);
@@ -1081,9 +1101,69 @@ namespace Vexillum.Desktop
         }
 
         // Stato visivo per soldato (posizione e direzione levigate, "in marcia" con isteresi): toglie scatti e rotazioni nervose in mischia
-        struct SoldierLook { public float X, Z, Yaw, Move; public int Frame; public UnitAnim.State Anim; }
+        struct SoldierLook { public float X, Z, Y, Yaw, YawV, Move; public int Frame; public UnitAnim.State Anim; public Models.HumanPose Pose; public UnitClass Cls, Arch; public int Team; }
         readonly Dictionary<uint, SoldierLook> _look = new Dictionary<uint, SoldierLook>();
         int _lookFrame;
+
+        readonly HashSet<uint> _present = new HashSet<uint>();
+        readonly List<uint> _gone = new List<uint>();
+
+        /// <summary>
+        /// Gira il corpo verso want con una molla (accelera, poi rallenta prima di arrivare) invece che a velocità costante.
+        /// Restituisce di quanto è girato in questo fotogramma.
+        /// </summary>
+        static float TurnToward(ref float yaw, ref float vel, float want, float dt)
+        {
+            if (dt <= 0f) return 0f;
+            float before = yaw;
+            int n = Math.Max(1, (int)MathF.Ceiling(dt / 0.01f));
+            float h = dt / n;
+            for (int i = 0; i < n; i++)
+            {
+                float err = WrapAngle(want - yaw);
+                vel += (42f * err - 11.5f * vel) * h;
+                vel = Math.Clamp(vel, -7f, 7f);
+                yaw = WrapAngle(yaw + vel * h);
+            }
+            return WrapAngle(yaw - before);
+        }
+
+        // ───── Caduti ─────
+
+        struct Corpse { public float X, Y, Z, Yaw, T0; public UnitClass Cls, Arch; public int Team, Kind; public uint Id; public bool Worker; public Models.HumanPose Pose; }
+        readonly List<Corpse> _corpses = new List<Corpse>();
+
+        void AddCorpse(Corpse c)
+        {
+            if (_corpses.Count >= 300) _corpses.RemoveAt(0);
+            _corpses.Add(c);
+        }
+
+        /// <summary>Disegna i caduti: cadono, restano a terra un po', poi affondano nel terreno e spariscono.</summary>
+        void DrawCorpses(SimMatch match)
+        {
+            float now = match.Time;
+            for (int i = _corpses.Count - 1; i >= 0; i--)
+            {
+                var c = _corpses[i];
+                if (!UnitAnim.Death(c.Kind, c.Id, now - c.T0, c.Pose, out var res)) { _corpses.RemoveAt(i); continue; }
+                if (!InView(c.X, c.Z, 8f)) continue;
+                if (FogActive && !match.IsVisibleTo(Session.PlayerTeam, new Vec2(c.X, c.Z), 4f)) continue;
+                DrawFallen(c, res);
+            }
+            Models.SetPose(default);
+        }
+
+        static void DrawFallen(in Corpse c, in UnitAnim.Result res)
+        {
+            float s = c.Worker ? WorkerScale : ModelScale(c.Cls, c.Arch);
+            float bw = c.Worker ? WorkerBlender : BlenderToWorld(c.Cls, c.Arch);
+            Models.SetPose(res.Pose);
+            var m = Matrix4x4.CreateScale(s) * Matrix4x4.CreateRotationX(res.Pitch) * Matrix4x4.CreateRotationZ(res.Roll)
+                * Matrix4x4.CreateTranslation(0f, res.RootY * bw, 0f) * Matrix4x4.CreateRotationY(c.Yaw) * Matrix4x4.CreateTranslation(c.X, c.Y, c.Z);
+            var mesh = c.Worker ? Models.Worker(c.Team, (int)c.Cls) : Models.Unit(c.Cls, c.Arch, c.Team);
+            Models.Draw(mesh, m, Color.White);
+        }
 
         static float WrapAngle(float a) { while (a > MathF.PI) a -= MathF.PI * 2f; while (a < -MathF.PI) a += MathF.PI * 2f; return a; }
 
@@ -1138,10 +1218,7 @@ namespace Vexillum.Desktop
                 else if (eb != null && Vec2.Distance(eb.Pos, new Vec2(x, z)) < eb.Radius + 6f) want = MathF.Atan2(eb.Pos.X - x, eb.Pos.Y - z);
                 else if (moving && sp2 > 1e-6f) want = MathF.Atan2(mvx, mvz);
                 else want = MathF.Atan2(r.Facing.X, r.Facing.Y);
-                float turn = WrapAngle(want - lk.Yaw);
-                float maxTurn = 4.5f * fdt;
-                float dyaw = Math.Clamp(turn, -maxTurn, maxTurn);
-                lk.Yaw = WrapAngle(lk.Yaw + dyaw);
+                float dyaw = TurnToward(ref lk.Yaw, ref lk.YawV, want, fdt);
                 lk.Frame = _lookFrame;
                 float yaw = lk.Yaw;
                 // passi lungo il fronte del corpo (all'indietro se arretra); se va di lato conta lo spostamento intero
@@ -1149,8 +1226,22 @@ namespace Vexillum.Desktop
                 float dl = MathF.Sqrt(dx * dx + dz * dz);
                 float dist = MathF.Abs(fwd) > 0.5f * dl ? fwd : dl;
                 float y = map.HeightAt(x, z);
-                AnimateAndDraw(r, id, ref lk.Anim, x, y, z, yaw, dist, fdt, fdt > 0f ? dyaw / fdt : 0f, time);
+                lk.Pose = AnimateAndDraw(r, id, ref lk.Anim, x, y, z, yaw, dist, fdt, fdt > 0f ? dyaw / fdt : 0f, time);
+                lk.Y = y; lk.Cls = r.Class; lk.Arch = r.Archetype; lk.Team = r.Team;
                 _look[id] = lk;
+            }
+            // Chi c'era il fotogramma prima e ora non c'è più è caduto: resta a terra e poi sparisce
+            _present.Clear();
+            for (int i = 0; i < Math.Min(_curN, match.SoldierCount); i++) _present.Add(_curId[i]);
+            _gone.Clear();
+            foreach (var kv in _look)
+                if (!_present.Contains(kv.Key) && _lookFrame - kv.Value.Frame <= 2) _gone.Add(kv.Key);
+            foreach (var g in _gone)
+            {
+                var d = _look[g];
+                var tmp = new SimRegiment { Class = d.Cls, Archetype = d.Arch };
+                AddCorpse(new Corpse { X = d.X, Y = d.Y, Z = d.Z, Yaw = d.Yaw, Cls = d.Cls, Arch = d.Arch, Team = d.Team, Kind = BodyKind(tmp), Id = g, T0 = match.Time, Pose = d.Pose });
+                _look.Remove(g);
             }
             Models.SetAnim(0f, 0f);
             Models.SetPose(default);
@@ -1197,7 +1288,7 @@ namespace Vexillum.Desktop
         /// Anima e disegna un soldato: dist = metri percorsi nel fotogramma lungo il fronte del corpo, turn = rotazione (rad/s).
         /// Il modello si alza e si abbassa col bacino (o col corpo del cavallo), beccheggia e si inclina in curva.
         /// </summary>
-        static void AnimateAndDraw(SimRegiment r, uint id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, float turn, float time)
+        static Models.HumanPose AnimateAndDraw(SimRegiment r, uint id, ref UnitAnim.State st, float x, float y, float z, float yaw, float dist, float dt, float turn, float time)
         {
             int kind = BodyKind(r);
             float s = ModelScale(r.Class, r.Archetype);
@@ -1208,23 +1299,23 @@ namespace Vexillum.Desktop
             if (kind == 1)
             {
                 float leg = 1.2f * bw;
-                UnitAnim.Advance(ref st, dist, dt, turn, fight, leg, UnitAnim.HorseGait, UnitAnim.HorseStride);
+                UnitAnim.Advance(ref st, id, dist, dt, turn, fight, leg, UnitAnim.HorseGait, UnitAnim.HorseStride);
                 res = UnitAnim.Mounted(ref st, r.Class == UnitClass.ArcieriACavallo, id, time, leg, dt);
                 pivotY = 1.2f * bw;
             }
             else if (kind == 2)
             {
                 float leg = 1.0f * bw;
-                UnitAnim.Advance(ref st, dist, dt, 0f, fight, leg, (f, g) => UnitAnim.Walk, UnitAnim.HumanStride);
+                UnitAnim.Advance(ref st, id, dist, dt, 0f, fight, leg, (f, g) => UnitAnim.Walk, UnitAnim.HumanStride);
                 float wheel = (r.Class == UnitClass.Ariete ? 0.42f : 0.4f) * bw;
-                res = UnitAnim.Siege(ref st, r.Class, id, time, leg, wheel, dist);
+                res = UnitAnim.Siege(ref st, r.Class, id, time, leg, wheel, dist, dt);
                 pivotY = 0f;
             }
             else
             {
                 float leg = 1.0f * bw;
-                UnitAnim.Advance(ref st, dist, dt, turn, fight, leg, UnitAnim.HumanGait, UnitAnim.HumanStride);
-                res = UnitAnim.Human(ref st, UnitAnim.KitOf(r.Class), id, time, leg);
+                UnitAnim.Advance(ref st, id, dist, dt, turn, fight, leg, UnitAnim.HumanGait, UnitAnim.HumanStride);
+                res = UnitAnim.Human(ref st, UnitAnim.KitOf(r.Class), id, time, leg, dt);
                 pivotY = 1.0f * bw;
             }
             Models.SetPose(res.Pose);
@@ -1234,6 +1325,7 @@ namespace Vexillum.Desktop
                 m *= Matrix4x4.CreateTranslation(0f, -pivotY, 0f) * Matrix4x4.CreateRotationX(res.Pitch) * Matrix4x4.CreateRotationZ(res.Roll) * Matrix4x4.CreateTranslation(0f, pivotY, 0f);
             m *= Matrix4x4.CreateTranslation(res.RootX * bw, res.RootY * bw, 0f) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(x, y, z);
             Models.Draw(Models.Unit(r.Class, r.Archetype, r.Team), m, Color.White);
+            return res.Pose;
         }
 
         // Stati dell'anteprima (--anim-preview)
@@ -1243,7 +1335,18 @@ namespace Vexillum.Desktop
         {
             _previewState.TryGetValue(id, out var st);
             if (dt <= 0f) { var copy = st; AnimateAndDraw(r, id, ref copy, x, 0f, z, yaw, 0f, 0f, 0f, time); }
-            else { AnimateAndDraw(r, id, ref st, x, 0f, z, yaw, speed * dt, dt, 0f, time); _previewState[id] = st; }
+            else { _previewPose[id] = AnimateAndDraw(r, id, ref st, x, 0f, z, yaw, speed * dt, dt, 0f, time); _previewState[id] = st; }
+            Models.SetPose(default);
+        }
+
+        static readonly Dictionary<uint, Models.HumanPose> _previewPose = new Dictionary<uint, Models.HumanPose>();
+
+        internal static void PreviewDeath(SimRegiment r, uint id, bool worker, float x, float z, float yaw, float since, float time)
+        {
+            uint key = worker ? id + 100000u : id;
+            _previewPose.TryGetValue(key, out var last);
+            var c = new Corpse { X = x, Z = z, Yaw = yaw, Cls = worker ? (UnitClass)(id % 2 == 0 ? 2 : 1) : r.Class, Arch = r.Archetype, Team = 0, Kind = worker ? 0 : BodyKind(r), Id = id, Worker = worker, Pose = last };
+            if (UnitAnim.Death(c.Kind, id, since, last, out var res)) DrawFallen(c, res);
             Models.SetPose(default);
         }
 
@@ -1252,7 +1355,7 @@ namespace Vexillum.Desktop
             _previewState.TryGetValue(id + 100000u, out var st);
             var copy = st;
             if (dt <= 0f) DrawWorkerFigure(0, (int)id, ref copy, x, 0f, z, yaw, 0f, 0f, work ? (id % 2 == 0 ? 2 : 1) : -1, time);
-            else DrawWorkerFigure(0, (int)id, ref st, x, 0f, z, yaw, speed * dt, dt, work ? (id % 2 == 0 ? 2 : 1) : -1, time);
+            else _previewPose[id + 100000u] = DrawWorkerFigure(0, (int)id, ref st, x, 0f, z, yaw, speed * dt, dt, work ? (id % 2 == 0 ? 2 : 1) : -1, time);
             if (dt > 0f) _previewState[id + 100000u] = st;
             Models.SetPose(default);
         }
