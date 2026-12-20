@@ -363,6 +363,8 @@ def main():
         gb.reset_anchors()
         random.seed(1)
         fn()
+        if name.startswith("unit_") or name.startswith("worker_"):
+            print("  teste staccate:", humans.split_heads(), flush=True)
         isb = mode[0] == "bld"
         PARTS.clear()
         v = collect(0.07 if isb else 0.0)

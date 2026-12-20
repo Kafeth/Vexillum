@@ -229,6 +229,8 @@ namespace Vexillum.Desktop
             rx *= 0.7f; rz *= 0.7f;
             var c = new Color(0, 0, 0, alpha / 2);
             const int seg = 10;
+            // parte 28: lo shader la toglie quando il corpo è a terra (caduti), sennò il disco si raddrizzerebbe col corpo
+            while (_anim.Count < _pos.Count) _anim.Add(Vector2.Zero);
             for (int i = 0; i < seg; i++)
             {
                 float a0 = i * MathF.PI * 2f / seg, a1 = (i + 1) * MathF.PI * 2f / seg;
@@ -237,6 +239,7 @@ namespace Vexillum.Desktop
                 _pos.Add(Vector3.Transform(new Vector3(cx + MathF.Sin(a1) * rx, 0.12f, cz + MathF.Cos(a1) * rz), _x)); _nor.Add(Vector3.UnitY); _col.Add(c);
                 _pos.Add(Vector3.Transform(new Vector3(cx + MathF.Sin(a0) * rx, 0.12f, cz + MathF.Cos(a0) * rz), _x)); _nor.Add(Vector3.UnitY); _col.Add(c);
                 _idx.Add((ushort)k); _idx.Add((ushort)(k + 1)); _idx.Add((ushort)(k + 2));
+                for (int j = 0; j < 3; j++) _anim.Add(new Vector2(2800f, 0f));
             }
         }
 

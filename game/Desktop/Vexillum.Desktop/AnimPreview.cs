@@ -16,23 +16,25 @@ namespace Vexillum.Desktop
     /// </summary>
     public static class AnimPreview
     {
-        struct Actor { public UnitClass Cls, Arch; public float Lane; public uint Id; public bool Worker; }
+        struct Actor { public UnitClass Cls, Arch; public float Lane, Depth; public uint Id; public bool Worker; }
 
         // profilo di velocità: (secondo, velocità in m/s, combattimento) a tratti lineari
-        static float SpeedAt(float[] prof, float t, out bool fight)
+        static float SpeedAt(float[] prof, float t, out bool fight, out bool dying)
         {
-            fight = false;
+            fight = false; dying = false;
             for (int i = 0; i + 3 < prof.Length; i += 3)
             {
                 float t0 = prof[i], t1 = prof[i + 3];
                 if (t >= t0 && t < t1)
                 {
                     fight = prof[i + 2] > 0.5f;
+                    dying = prof[i + 2] > 1.5f;
                     float k = (t - t0) / Math.Max(1e-4f, t1 - t0);
                     return prof[i + 1] + (prof[i + 4] - prof[i + 1]) * k;
                 }
             }
             fight = prof[prof.Length - 1] > 0.5f;
+            dying = prof[prof.Length - 1] > 1.5f;
             return prof[prof.Length - 2];
         }
 
@@ -56,27 +58,43 @@ namespace Vexillum.Desktop
                     actors.Add(new Actor { Cls = UnitClass.CavalleriaPesante, Arch = UnitClass.CavalleriaPesante, Lane = -5.5f, Id = 3 });
                     actors.Add(new Actor { Cls = UnitClass.ArcieriACavallo, Arch = UnitClass.ArcieriACavallo, Lane = 5.5f, Id = 8 });
                     // fermo, passo, trotto, galoppo, frenata, fermo, carica sul posto
-                    prof = new float[] { 0f, 0f, 0, 1f, 0f, 0, 1.6f, 2.2f, 0, 3.2f, 2.2f, 0, 3.8f, 4.8f, 0, 5.6f, 4.8f, 0, 6.4f, 9.5f, 0, 9.0f, 9.5f, 0, 10.0f, 0f, 0, 11.0f, 0f, 0, 11.01f, 0f, 1, 13.5f, 0f, 1 };
+                    prof = new float[] { 0f, 0f, 0, 2.5f, 0f, 0, 3.1f, 2.2f, 0, 4.7f, 2.2f, 0, 5.3f, 4.8f, 0, 7.1f, 4.8f, 0, 7.9f, 9.5f, 0, 10.5f, 9.5f, 0, 11.5f, 0f, 0, 12.5f, 0f, 0, 12.51f, 0f, 1, 15.0f, 0f, 1, 15.01f, 0f, 2, 18.5f, 0f, 2 };
                     camDist = 28f; camH = 7f;
                     break;
                 case "assedio":
                     actors.Add(new Actor { Cls = UnitClass.Ariete, Arch = UnitClass.Ariete, Lane = -7f, Id = 5 });
                     actors.Add(new Actor { Cls = UnitClass.Mangano, Arch = UnitClass.Mangano, Lane = 7f, Id = 9 });
-                    prof = new float[] { 0f, 0f, 0, 1f, 0f, 0, 2f, 2.3f, 0, 5f, 2.3f, 0, 5.8f, 0f, 0, 6.5f, 0f, 0, 6.51f, 0f, 1, 11f, 0f, 1 };
+                    prof = new float[] { 0f, 0f, 0, 2.5f, 0f, 0, 3.5f, 2.3f, 0, 6.5f, 2.3f, 0, 7.3f, 0f, 0, 8f, 0f, 0, 8.01f, 0f, 1, 12.5f, 0f, 1, 12.51f, 0f, 2, 15.5f, 0f, 2 };
                     camDist = 32f; camH = 9f;
                     break;
                 case "lavoratori":
                     actors.Add(new Actor { Worker = true, Lane = -3.5f, Id = 1 });
                     actors.Add(new Actor { Worker = true, Lane = 3.5f, Id = 4 });
-                    prof = new float[] { 0f, 0f, 0, 1f, 0f, 0, 1.6f, 5f, 0, 4.5f, 5f, 0, 5.1f, 0f, 0, 6f, 0f, 0, 6.01f, 0f, 1, 9f, 0f, 1 };
+                    prof = new float[] { 0f, 0f, 0, 3f, 0f, 0, 3.6f, 5f, 0, 6.5f, 5f, 0, 7.1f, 0f, 0, 8f, 0f, 0, 8.01f, 0f, 1, 11f, 0f, 1, 11.01f, 0f, 2, 14f, 0f, 2 };
                     camDist = 20f; camH = 5f;
                     break;
+                case "reparto":
+                {
+                    // un reparto come nel gioco, visto dall'alto: chi sta fermo, chi marcia, chi combatte, chi cade
+                    var mix = new[] { UnitClass.FanteriaLeggera, UnitClass.FanteriaPesante, UnitClass.Picchieri, UnitClass.Arcieri };
+                    uint idn = 40;
+                    for (int rr = 0; rr < 3; rr++)
+                        for (int cc = 0; cc < 5; cc++)
+                        {
+                            var cl = mix[(rr * 5 + cc) % 4];
+                            actors.Add(new Actor { Cls = cl, Arch = cl, Lane = (2 - cc) * 6.5f + (rr % 2) * 1.6f, Depth = (rr - 1) * 7f, Id = idn });
+                            idn += 3;
+                        }
+                    prof = new float[] { 0f, 0f, 0, 4f, 0f, 0, 4.8f, 3.0f, 0, 8.5f, 3.0f, 0, 9.2f, 0f, 0, 9.8f, 0f, 0, 9.81f, 0f, 1, 13f, 0f, 1, 13.01f, 0f, 2, 16f, 0f, 2 };
+                    camDist = 38f; camH = 40f;
+                    break;
+                }
                 default:
                     actors.Add(new Actor { Cls = UnitClass.FanteriaPesante, Arch = UnitClass.FanteriaPesante, Lane = -7f, Id = 2 });
                     actors.Add(new Actor { Cls = UnitClass.Picchieri, Arch = UnitClass.Picchieri, Lane = 0f, Id = 7 });
                     actors.Add(new Actor { Cls = UnitClass.Arcieri, Arch = UnitClass.Arcieri, Lane = 7f, Id = 11 });
                     // fermo, passo, corsa (carica), passo, arresto, fermo, combattimento
-                    prof = new float[] { 0f, 0f, 0, 1f, 0f, 0, 1.6f, 3.0f, 0, 4.0f, 3.0f, 0, 4.6f, 5.2f, 0, 6.4f, 5.2f, 0, 7.0f, 3.0f, 0, 8.0f, 3.0f, 0, 8.7f, 0f, 0, 9.5f, 0f, 0, 9.51f, 0f, 1, 12.5f, 0f, 1 };
+                    prof = new float[] { 0f, 0f, 0, 3f, 0f, 0, 3.6f, 3.0f, 0, 6.0f, 3.0f, 0, 6.6f, 5.2f, 0, 8.4f, 5.2f, 0, 9.0f, 3.0f, 0, 10.0f, 3.0f, 0, 10.7f, 0f, 0, 11.5f, 0f, 0, 11.51f, 0f, 1, 14.5f, 0f, 1, 14.51f, 0f, 2, 18f, 0f, 2 };
                     camDist = 30f; camH = 7f;
                     break;
             }
@@ -87,26 +105,27 @@ namespace Vexillum.Desktop
 
             // prato con griglia di 2 m: si vede se i piedi scivolano
             var gb = new MeshBuilder();
-            for (int i = -20; i < 100; i++)
-                for (int j = -7; j < 7; j++)
+            for (int i = -20; i < 80; i++)
+                for (int j = -9; j < 9; j++)
                 {
                     bool dark = ((i + j) & 1) == 0;
                     gb.Box(i * 2f + 1f, -0.05f, j * 2f + 1f, 2f, 0.05f, 2f, dark ? new Color(96, 128, 70, 255) : new Color(108, 140, 78, 255));
                 }
             var ground = gb.Build();
 
-            float x = 0f, cam = 0f;
+            float x = 0f, cam = 0f, deathStart = -1f;
             int frame = 0;
             float camX = 0f;
             for (float t = 0f; t < total; t += dt)
             {
-                float v = SpeedAt(prof, t, out bool fight);
+                float v = SpeedAt(prof, t, out bool fight, out bool dying);
+                if (dying && deathStart < 0f) deathStart = t;
                 x += v * dt;
                 foreach (var r in regs) r.Mode = fight ? RegimentMode.Combattimento : RegimentMode.Marcia;
                 // la telecamera segue con un po' di ritardo
                 cam += (x - cam) * (1f - MathF.Exp(-dt * 2.5f));
                 camX = cam + 2f;
-                var camera = new Camera3D(new Vector3(camX, camH, -camDist), new Vector3(camX, camH * 0.3f, 0f), Vector3.UnitY, 40f, CameraProjection.Perspective);
+                var camera = new Camera3D(new Vector3(camX, camH, -camDist), new Vector3(camX, scene == "reparto" ? 0f : camH * 0.3f, 0f), Vector3.UnitY, 40f, CameraProjection.Perspective);
                 for (int pass = 0; pass < 2; pass++)
                 {
                     Raylib.BeginDrawing();
@@ -119,11 +138,14 @@ namespace Vexillum.Desktop
                     {
                         var a = actors[k];
                         // yaw = π/2: il modello guarda +X
-                        if (a.Worker) WorldView.PreviewWorker(a.Id, x + a.Lane, 0f, MathF.PI * 0.5f, v, fight, t, pass == 1 ? dt : 0f);
-                        else WorldView.PreviewSoldier(regs[k], a.Id, x + a.Lane, 0f, MathF.PI * 0.5f, v, t, pass == 1 ? dt : 0f);
+                        // alla fine cadono uno alla volta (prima, semplicemente sparivano)
+                        float dieAt = deathStart < 0f ? 1e9f : deathStart + 0.5f + (scene == "reparto" ? (k * 7 % 15) * 0.18f : k * 0.7f);
+                        if (t >= dieAt) { WorldView.PreviewDeath(regs[k], a.Id, a.Worker, x + a.Lane, a.Depth, MathF.PI * 0.5f, t - dieAt, t); continue; }
+                        if (a.Worker) WorldView.PreviewWorker(a.Id, x + a.Lane, a.Depth, MathF.PI * 0.5f, v, fight, t, pass == 1 ? dt : 0f);
+                        else WorldView.PreviewSoldier(regs[k], a.Id, x + a.Lane, a.Depth, MathF.PI * 0.5f, v, t, pass == 1 ? dt : 0f);
                     }
                     Raylib.EndMode3D();
-                    Raylib.DrawText(string.Format(CultureInfo.InvariantCulture, "{0:0.0} s   {1:0.0} m/s{2}", t, v, fight ? "   combattimento" : ""), 12, 10, 20, Color.Black);
+                    Raylib.DrawText(string.Format(CultureInfo.InvariantCulture, "{0:0.0} s   {1:0.0} m/s{2}", t, v, dying ? "   caduti" : fight ? "   combattimento" : ""), 12, 10, 20, Color.Black);
                     Raylib.EndDrawing();
                 }
                 var img = Raylib.LoadImageFromScreen();
