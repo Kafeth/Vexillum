@@ -192,11 +192,22 @@ namespace Vexillum.Core.Sim
         public int Level = 1;
         public float UpgradeLeft, UpgradeTotal;
         public int UpgradeTo;
-        /// <summary>Addestramento di unità singole (Municipio e Caserma): coda, unità in corso e secondi rimasti, autoproduzione (-1 = spenta).</summary>
+        /// <summary>Costo intero del cantiere (legno, oro): si consuma man mano che la costruzione avanza (stile Planetary Annihilation).</summary>
+        public float CostWood, CostGold;
+        /// <summary>Addestramento di unità singole (Municipio e Caserma): coda, unità in corso, secondi rimasti e durata intera.
+        /// Il costo dell'unità in corso si consuma man mano che l'addestramento avanza.</summary>
         public readonly List<UnitClass> TrainQueue = new List<UnitClass>();
         public int Training = -1;
-        public float TrainLeft;
-        public int AutoClass = -1;
+        public float TrainLeft, TrainTotal;
+        /// <summary>
+        /// Produzione automatica (dicembre 2026): il primo clic la accende vuota, poi ogni clic su un'unità la aggiunge alla sequenza,
+        /// che si ripete in ordine (2 clic su A e 1 su B = A, A, B, A, A, B…). <see cref="AutoIndex"/> è la prossima voce.
+        /// </summary>
+        public bool AutoOn;
+        public readonly List<UnitClass> AutoPattern = new List<UnitClass>();
+        public int AutoIndex;
+        /// <summary>Prossima classe dell'autoproduzione, -1 se spenta o vuota.</summary>
+        public int AutoClass { get { return AutoOn && AutoPattern.Count > 0 ? (int)AutoPattern[AutoIndex % AutoPattern.Count] : -1; } }
         /// <summary>Punto di raduno di questo edificio: ci vanno solo le unità (o i lavoratori, per il Municipio) che escono da qui.</summary>
         public bool HasRally;
         public Vec2 Rally;

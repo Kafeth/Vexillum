@@ -23,6 +23,7 @@ namespace Vexillum.Desktop
         static readonly BuildingKind[] EcoBuildings =
         {
             BuildingKind.Fattoria, BuildingKind.Granaio, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Universita,
+            (BuildingKind)(AdvancedOffset + (int)BuildingKind.Segheria), (BuildingKind)(AdvancedOffset + (int)BuildingKind.Miniera),
         };
         static readonly BuildingKind[] MilBuildings =
         {
@@ -35,13 +36,24 @@ namespace Vexillum.Desktop
             BuildingKind.Fattoria, BuildingKind.Granaio, BuildingKind.Segheria, BuildingKind.Miniera, BuildingKind.Caserma,
             BuildingKind.TiroConArco, BuildingKind.Scuderia, BuildingKind.Fabbro, BuildingKind.Torre, BuildingKind.Muro,
             BuildingKind.LaboratorioAssedio, BuildingKind.Universita, BuildingKind.Castello,
+            (BuildingKind)(AdvancedOffset + (int)BuildingKind.Segheria), (BuildingKind)(AdvancedOffset + (int)BuildingKind.Miniera),
         };
+
+        /// <summary>Nelle liste dei pulsanti, un valore da qui in su è la versione avanzata (livello 2) dell'edificio: Segheria e Miniera.</summary>
+        const int AdvancedOffset = 100;
+        const string PayNote = "Il costo si consuma man mano che si costruisce: con poche risorse i cantieri rallentano.";
+        const string AdvancedBlurb = "Avanzata: resa più alta e fino a " + "10" + " lavoratori (la normale ne tiene 5).";
+
+        static string BuildTitle(BuildingKind k, int level)
+        {
+            return GameRules.HasAdvanced(k) ? Ui.Cap(GameRules.ExtractorName(k, level)) : Ui.Cap(GameRules.BuildingName(k));
+        }
 
         public static bool CanAffordBuilding(SimMatch match, BuildingKind k)
         {
             var td = match.Teams[Session.PlayerTeam];
-            GameRules.BuildingCostFull(k, out float wood, out float gold, out _);
-            return td.Wood >= wood && td.Gold >= gold;
+            // Stile Planetary Annihilation: si può sempre posare, il costo si consuma durante la costruzione
+            return td != null;
         }
 
         // ───────────── Punto d'ingresso ─────────────
@@ -113,6 +125,11 @@ namespace Vexillum.Desktop
             Item("res:f", "Cibo (esercito −" + td.Upkeep.ToString("0.0") + "/s)", td.Food.ToString("0"), Signed(td.FoodRate) + "/s", td.FoodRate < 0f ? Ui.Bad : green);
             Item("res:l", "Legno", td.Wood.ToString("0"), Signed(td.WoodRate) + "/s", green);
             Item("res:o", "Oro", td.Gold.ToString("0"), Signed(td.GoldRate) + "/s", green);
+            // Stile Planetary Annihilation: se cantieri e addestramenti chiedono più di quanto c'è, tutto rallenta insieme
+            float eff = Math.Min(match.BuildShare[Session.PlayerTeam], match.TrainShare[Session.PlayerTeam]);
+            if (eff < 0.99f) Item(null, "Ritmo", Pct(eff), null, Ui.Bad);
+            if (eff < 0.99f && Ui.Contains(new Rectangle(x - 120, 0, 120, BarH), Ui.Mouse))
+                Ui.Tooltip = "Ritmo di costruzione e addestramento: " + Pct(eff) + "\nIl costo si paga man mano che il lavoro avanza: le scorte non bastano per tutti i cantieri e le unità in corso, quindi rallentano insieme. Servono più rendite o meno lavori contemporanei.";
             Item("up:0", "Esercito: soldati", td.Soldiers.ToString(), null, green);
             if (!match.Settings.BattleMode)
             {
@@ -279,17 +296,19 @@ namespace Vexillum.Desktop
             foreach (var k in BuildOrder)
             {
                 i++;
-                GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs);
-                int tier = GameRules.BuildingTier(k);
+                int lv = (int)k >= AdvancedOffset ? 2 : 1;
+                var kk = lv > 1 ? (BuildingKind)((int)k - AdvancedOffset) : k;
+                GameRules.BuildingCostAt(kk, lv, out float wood, out float gold, out float secs);
+                int tier = Math.Max(GameRules.BuildingTier(kk), lv);
                 bool locked = tier > td.Tier;
-                bool afford = td.Wood >= wood && td.Gold >= gold;
-                bool selected = controls.PlaceKind == (int)k;
-                string status = locked ? "Richiede il tier " + tier + " (" + GameRules.TierName(tier) + ")" : !afford ? "Risorse insufficienti" : "Clic: scegli, poi clic sul terreno (Maiusc: continua). Ci vanno i lavoratori selezionati, altrimenti il più vicino libero.";
-                string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro\n" + BuildingBlurb(k) + "\n" + status;
+                bool selected = controls.PlaceKind == (int)kk && (controls.PlaceLevel == lv || !GameRules.HasAdvanced(kk));
+                string status = locked ? "Richiede il tier " + tier + " (" + GameRules.TierName(tier) + ")" : "Clic: scegli, poi clic sul terreno (Maiusc: continua). Ci vanno i lavoratori selezionati, altrimenti il più vicino libero.";
+                string tip = BuildTitle(kk, lv) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro\n" + PayNote + "\n" + BuildingBlurb(kk) + (lv > 1 ? "\n" + AdvancedBlurb : "") + "\n" + status;
                 var rect = new Rectangle(x0 + (i % BuildCols) * (IS + IG), y0 + (i / BuildCols) * (IS + IG), IS, IS);
-                if (Ui.Icon(rect, "@bld:" + k, !locked && afford || selected, tip, null, selected))
+                if (Ui.Icon(rect, "@bld:" + kk, !locked || selected, tip, null, selected, lv > 1 ? "II" : null))
                 {
-                    controls.PlaceKind = selected ? -1 : (int)k;
+                    controls.PlaceKind = selected ? -1 : (int)kk;
+                    controls.PlaceLevel = lv;
                     controls.BuildPopup = null;
                 }
             }
@@ -547,13 +566,14 @@ namespace Vexillum.Desktop
                 _cardTitle = _page == "eco" ? "Edifici economici" : "Edifici militari";
                 foreach (var k in _page == "eco" ? EcoBuildings : MilBuildings)
                 {
-                    GameRules.BuildingCostFull(k, out float wood, out float gold, out float secs);
-                    int tier = GameRules.BuildingTier(k);
+                    int lv = (int)k >= AdvancedOffset ? 2 : 1;
+                    var kk = lv > 1 ? (BuildingKind)((int)k - AdvancedOffset) : k;
+                    GameRules.BuildingCostAt(kk, lv, out float wood, out float gold, out float secs);
+                    int tier = Math.Max(GameRules.BuildingTier(kk), lv);
                     bool locked = tier > td.Tier;
-                    bool afford = td.Wood >= wood && td.Gold >= gold;
-                    bool selected = controls.PlaceKind == (int)k;
-                    string tip = Ui.Cap(GameRules.BuildingName(k)) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro (meno con più lavoratori)\n" + BuildingBlurb(k) + "\n" + (locked ? "Richiede il tier " + tier : !afford ? "Risorse insufficienti" : "Poi clic sul terreno (Maiusc: continua a posare)");
-                    if (Icn(default, "@bld:" + k, !locked && afford || selected, tip, null, selected)) { controls.PlaceKind = selected ? -1 : (int)k; controls.BuildPopup = null; }
+                    bool selected = controls.PlaceKind == (int)kk && (controls.PlaceLevel == lv || !GameRules.HasAdvanced(kk));
+                    string tip = BuildTitle(kk, lv) + "\n" + Ui.Cost(0, wood, gold) + " · " + secs.ToString("0") + " s di lavoro (meno con più lavoratori)\n" + PayNote + "\n" + BuildingBlurb(kk) + (lv > 1 ? "\n" + AdvancedBlurb : "") + "\n" + (locked ? "Richiede il tier " + tier : "Poi clic sul terreno (Maiusc: continua a posare)");
+                    if (Icn(default, "@bld:" + kk, !locked || selected, tip, null, selected, lv > 1 ? "II" : null)) { controls.PlaceKind = selected ? -1 : (int)kk; controls.PlaceLevel = lv; controls.BuildPopup = null; }
                 }
                 CmdBack();
                 return y;
@@ -640,15 +660,16 @@ namespace Vexillum.Desktop
         {
             var td = match.Teams[Session.PlayerTeam];
             bool own = b.Team == Session.PlayerTeam && Session.Human(match);
-            string lvl = b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera ? " · liv. " + b.Level : b.Kind == BuildingKind.Muro ? " · " + GameRules.WallLevelName(b.Level) : "";
-            string state = !b.Complete ? " · cantiere " + Pct(b.BuildTime > 0 ? 1f - b.BuildLeft / b.BuildTime : 1f) : "";
+            string lvl = b.Kind == BuildingKind.Muro ? " · " + GameRules.WallLevelName(b.Level) : "";
+            string state = !b.Complete ? " · cantiere " + Pct(b.BuildTime > 0 ? 1f - b.BuildLeft / b.BuildTime : 1f) + (b.Team == Session.PlayerTeam && match.BuildShare[b.Team] < 0.99f && match.WorkersAt(b) > 0 ? " · rallentato (" + Pct(match.BuildShare[b.Team]) + ", mancano risorse)" : "") : "";
             bool friendly = Session.Friendly(match, b.Team);
             string whose = own ? "" : friendly ? " (alleato)" : " (nemico)";
             string many = _sameKind.Count > 1 ? " ×" + _sameKind.Count + " (l'addestramento si distribuisce)" : "";
-            Lbl(Fit(Ui.Cap(GameRules.BuildingName(b.Kind)) + many + whose + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : friendly ? Ui.Good : Ui.Bad); y += 23;
+            Lbl(Fit(BuildTitle(b.Kind, b.Level) + many + whose + lvl + state, box.Width - 20, 17), box.X + 10, y, 17, own ? Ui.Accent : friendly ? Ui.Good : Ui.Bad); y += 23;
             string hp = "Punti vita " + b.Hp.ToString("0") + " / " + b.MaxHp.ToString("0");
             if (b.Kind == BuildingKind.Fattoria) hp += b.Granary != null ? " · servita" : " · senza granaio";
-            if (b.Team == Session.PlayerTeam && (!b.Complete || match.WorkersAssigned(b) > 0)) hp += " · lavoratori " + match.WorkersAt(b) + (match.WorkersAssigned(b) > match.WorkersAt(b) ? " (+" + (match.WorkersAssigned(b) - match.WorkersAt(b)) + " in arrivo)" : "");
+            bool capped = SimMatch.IsGatherSite(b) && b.Kind != BuildingKind.Fattoria;
+            if (b.Team == Session.PlayerTeam && (!b.Complete || match.WorkersAssigned(b) > 0 || capped)) hp += " · lavoratori " + match.WorkersAt(b) + (capped ? " / " + SimMatch.GatherCapOf(b) : "") + (match.WorkersAssigned(b) > match.WorkersAt(b) ? " (+" + (match.WorkersAssigned(b) - match.WorkersAt(b)) + " in arrivo)" : "");
             Lbl(Fit(hp, box.Width - 20, 13), box.X + 10, y, 13, b.Kind == BuildingKind.Fattoria && b.Granary == null ? Ui.Bad : Ui.Dim);
             y += 20;
             if (b.Kind == BuildingKind.Fattoria && b.Complete && b.Team == Session.PlayerTeam)
@@ -660,7 +681,9 @@ namespace Vexillum.Desktop
             else if (SimMatch.IsGatherSite(b) && b.Team == Session.PlayerTeam)
             {
                 int wn = match.WorkersAt(b);
-                Lbl(Fit("Resa ×" + SimMatch.GatherMul(wn).ToString("0.00") + " con " + wn + " lavoratori (il prossimo: ×" + SimMatch.GatherMul(wn + 1).ToString("0.00") + ") · clic destro coi lavoratori per assegnarli", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
+                int cap = SimMatch.GatherCapOf(b);
+                string more = wn >= cap ? "pieno: " + cap + " lavoratori al massimo" + (b.Level < 2 ? ", 10 se diventa avanzata (tier 2)" : "") : "il prossimo: ×" + SimMatch.GatherMul(wn + 1).ToString("0.00") + " · clic destro coi lavoratori per assegnarli";
+                Lbl(Fit("Resa ×" + SimMatch.GatherMul(Math.Min(wn, cap)).ToString("0.00") + " con " + wn + " lavoratori (" + more + ")", box.Width - 20, 12), box.X + 10, y, 12, wn >= cap ? Ui.Dim : Ui.Text);
                 y += 18;
             }
             if (!own) return y;
@@ -688,7 +711,7 @@ namespace Vexillum.Desktop
             {
                 GameRules.ExtractorUpgrade(b.Level + 1, out float wood, out float gold, out _);
                 bool ok = td.Tier >= b.Level + 1 && td.Wood >= wood && td.Gold >= gold;
-                string tip = "Migliora al livello " + (b.Level + 1) + "\n" + Ui.Cost(0, wood, gold) + (td.Tier < b.Level + 1 ? " · serve il tier " + (b.Level + 1) : "") + "\nResa ×" + GameRules.ExtractorYield(b.Level + 1).ToString("0.#") + ": più legno o oro al secondo.";
+                string tip = (b.Level == 1 ? "Rendi " + GameRules.ExtractorName(b.Kind, 2) : "Migliora al livello " + (b.Level + 1)) + "\n" + Ui.Cost(0, wood, gold) + (td.Tier < b.Level + 1 ? " · serve il tier " + (b.Level + 1) : "") + "\nResa ×" + GameRules.ExtractorYield(b.Level + 1).ToString("0.#") + ": più legno o oro al secondo." + (b.Level == 1 ? "\nFino a " + GameRules.GatherCapAdvanced + " lavoratori (ora " + GameRules.GatherCap + ")." : "");
                 if (Icn(Nx(box), "@upg", ok, tip, null, false, "Lv" + (b.Level + 1))) session.Issue(GameCommand.UpgradeExtractor(Session.PlayerTeam, b.Id));
             }
             if ((b.Kind == BuildingKind.Segheria || b.Kind == BuildingKind.Miniera) && b.Complete && b.UpgradeTo == 0 && b.Level < GameRules.MaxExtractorLevel) i++;
@@ -760,16 +783,17 @@ namespace Vexillum.Desktop
         float TrainQueueRow(Session session, SimMatch match, SimTeam td, SimBuilding b, Rectangle box, float y)
         {
             int total = b.TrainQueue.Count + (b.Training >= 0 ? 1 : 0);
+            if (b.AutoOn) y = AutoPatternRow(session, td, b, box, y);
             if (total == 0)
             {
-                string idle = b.AutoClass >= 0 ? "Coda vuota · autoproduzione: " + td.Civ.UnitName((UnitClass)b.AutoClass) + " (aspetta le risorse)" : "Coda vuota: scegli un'unità nel pannello comandi";
-                Lbl(Fit(idle, box.Width - 20, 12), box.X + 10, y, 12, Ui.Dim);
+                string idle = b.AutoOn ? (b.AutoPattern.Count == 0 ? "Produzione automatica accesa: clicca le unità da produrre, nell'ordine che vuoi" : "Coda vuota: si produce la sequenza automatica") : "Coda vuota: scegli un'unità nel pannello comandi";
+                Lbl(Fit(idle, box.Width - 20, 12), box.X + 10, y, 12, b.AutoOn && b.AutoPattern.Count == 0 ? Ui.Accent : Ui.Dim);
                 return y + 18;
             }
             string head = "In produzione";
             if (b.Training >= 0) head += ": " + td.Civ.UnitName((UnitClass)b.Training) + " " + b.TrainLeft.ToString("0") + " s";
+            if (b.Training >= 0 && match.TrainShare[b.Team] < 0.99f) head += " (rallentata: mancano risorse)";
             if (b.TrainQueue.Count > 0) head += " · in coda " + b.TrainQueue.Count;
-            if (b.AutoClass >= 0) head += " · auto";
             Lbl(Fit(head + " · clic: annulla", box.Width - 20, 12), box.X + 10, y, 12, Ui.Text);
             y += 16;
             int fit = Math.Max(2, (int)((box.Width - 16) / (QS + 3f)));
@@ -783,14 +807,36 @@ namespace Vexillum.Desktop
                 bool last = k == shown - 1 && total > shown;
                 string badge = last ? "+" + (total - shown + 1) : null;
                 float frac = -1f;
-                if (training)
-                {
-                    float full = GameRules.UnitTrainTime(td.Civ.Stats(cls)) * match.TrainTimeMul(b.Team, cls);
-                    frac = full > 0f ? 1f - b.TrainLeft / full : 1f;
-                }
-                string tip = td.Civ.UnitName(cls) + (training ? " · in addestramento, " + b.TrainLeft.ToString("0") + " s\nClic: annulla (rimborso completo)" : " · in coda (" + (qi + 1) + "ª)\nClic: toglila dalla coda");
+                if (training) frac = b.TrainTotal > 0f ? 1f - b.TrainLeft / b.TrainTotal : 1f;
+                string tip = td.Civ.UnitName(cls) + (training ? " · in addestramento, " + b.TrainLeft.ToString("0") + " s\nSi paga man mano che avanza. Clic: annulla (rende quanto già speso)" : " · in coda (" + (qi + 1) + "ª)\nClic: toglila dalla coda");
                 if (QueueIcon(r, "@unit:" + cls, tip, frac, badge))
                     session.Issue(GameCommand.CancelTrainAt(Session.PlayerTeam, b.Id, training ? 0 : qi + 1));
+            }
+            return y + QS + 6f;
+        }
+
+        /// <summary>Sequenza della produzione automatica: si ripete in ordine; la voce evidenziata è la prossima. Clic: toglie la voce.</summary>
+        float AutoPatternRow(Session session, SimTeam td, SimBuilding b, Rectangle box, float y)
+        {
+            int n = b.AutoPattern.Count;
+            string head = n == 0 ? "Produzione automatica: sequenza vuota" : "Produzione automatica, si ripete in quest'ordine · clic: togli";
+            Lbl(Fit(head, box.Width - 20, 12), box.X + 10, y, 12, Ui.Accent);
+            y += 16;
+            if (n == 0) return y;
+            int fit = Math.Max(2, (int)((box.Width - 16) / (QS + 3f)));
+            int shown = Math.Min(n, fit);
+            int next = b.AutoIndex % n;
+            for (int k = 0; k < shown; k++)
+            {
+                var r = new Rectangle(box.X + 8 + k * (QS + 3f), y, QS, QS);
+                var cls = b.AutoPattern[k];
+                string badge = k == shown - 1 && n > shown ? "+" + (n - shown + 1) : (k + 1).ToString();
+                string tip = td.Civ.UnitName(cls) + " · " + (k + 1) + "ª della sequenza" + (k == next ? " (la prossima)" : "") + "\nClic: toglila dalla sequenza";
+                if (!_dry && Ui.Icon(r, "@unit:" + cls, true, tip, null, k == next, badge))
+                {
+                    if (_sameKind.Count > 1) { foreach (var o in _sameKind) if (o.Kind == b.Kind && o.AutoOn && k < o.AutoPattern.Count) session.Issue(GameCommand.AutoRemoveAt(Session.PlayerTeam, o.Id, k)); }
+                    else session.Issue(GameCommand.AutoRemoveAt(Session.PlayerTeam, b.Id, k));
+                }
             }
             return y + QS + 6f;
         }
@@ -828,11 +874,19 @@ namespace Vexillum.Desktop
                 GameRules.UnitCost(st, out float f, out float wd, out float g);
                 bool locked = st.Tier > td.Tier;
                 string time = (GameRules.UnitTrainTime(st) * match.TrainTimeMul(b.Team, cls)).ToString("0") + " s";
-                string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nClic: 1 unità · Maiusc+clic: 5";
-                if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c))
+                string how = b.AutoOn ? "Produzione automatica: clic aggiunge l'unità alla sequenza (si ripete in ordine)" : "Clic: 1 unità · Maiusc+clic: 5";
+                string tip = td.Civ.UnitName(cls) + " (" + GameRules.ClassName(cls) + ")\n" + Ui.Cost(f, wd, g) + " · " + time + (locked ? " · richiede il tier " + st.Tier : "") + "\n" + StatsLine(st) + "\nIl costo si consuma mentre si addestra.\n" + how;
+                int inPattern = 0; foreach (var pc in b.AutoPattern) if (pc == cls) inPattern++;
+                if (Icn(Nx(box), "@unit:" + cls, !locked, tip, null, b.Training == c, b.AutoOn && inPattern > 0 ? "×" + inPattern : null))
                 {
                     int n = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift) ? 5 : 1;
-                    if (_sameKind.Count > 1)
+                    if (b.AutoOn)
+                    {
+                        // Produzione automatica accesa: il clic aggiunge alla sequenza (in tutti gli edifici uguali selezionati)
+                        if (_sameKind.Count > 1) { foreach (var o in _sameKind) if (o.Kind == b.Kind && o.Complete && !o.Destroyed) session.Issue(GameCommand.AutoAdd(Session.PlayerTeam, o.Id, c)); }
+                        else session.Issue(GameCommand.AutoAdd(Session.PlayerTeam, b.Id, c));
+                    }
+                    else if (_sameKind.Count > 1)
                     {
                         // Più edifici selezionati: una unità alla volta a quello con la coda più corta (contando quelle appena date)
                         var extra = new Dictionary<SimBuilding, int>();
@@ -854,21 +908,19 @@ namespace Vexillum.Desktop
                 shown++;
             }
             bool queued = b.TrainQueue.Count > 0 || b.Training >= 0;
-            string auto = b.AutoClass >= 0 ? td.Civ.UnitName((UnitClass)b.AutoClass) : "spenta";
             int i = 0;
             if (Icn(Nx(box), "@undo", queued, "Annulla 1\nToglie l'ultima unità dalla coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, 1));
             if (Icn(Nx(box), "@clear", queued, "Svuota la coda\nAnnulla tutto l'addestramento in corso e in coda.")) session.Issue(GameCommand.CancelTrain(Session.PlayerTeam, b.Id, b.TrainQueue.Count + 1));
-            if (Icn(Nx(box), "@auto", true, "Autoproduzione: " + auto + "\nAddestra di continuo la classe scelta. Clic per passare alla successiva.", null, b.AutoClass >= 0, b.AutoClass >= 0 ? WorldView.ClassTag((UnitClass)b.AutoClass) : null))
+            string atip = b.AutoOn
+                ? "Produzione automatica: accesa (" + b.AutoPattern.Count + " unità in sequenza)\nOra ogni clic su un'unità la aggiunge alla sequenza, che si ripete in ordine: 2 clic sui fanti e 1 sugli arcieri = fante, fante, arciere, fante, fante…\nClic sulle icone della sequenza per toglierle. Clic qui: spegni."
+                : "Produzione automatica: spenta\nClic per accenderla, poi clicca le unità da produrre nell'ordine che vuoi: la sequenza si ripete finché la spegni.";
+            if (Icn(Nx(box), "@auto", true, atip, null, b.AutoOn, b.AutoOn ? (b.AutoPattern.Count > 0 ? b.AutoPattern.Count.ToString() : "on") : null))
             {
-                int next = -1;
-                for (int k = 1; k <= UnitClasses.Count; k++)
+                foreach (var o in _sameKind.Count > 1 ? _sameKind : new List<SimBuilding> { b })
                 {
-                    int c = (b.AutoClass + 1 + k) % (UnitClasses.Count + 1) - 1; // posizione 0 = spenta, poi le classi (prima mancava il +1: dallo spento si tornava subito a spento)
-                    if (c < 0) { next = -1; break; }
-                    if (GameRules.CanTrain(b.Kind, (UnitClass)c) && td.Civ.Stats((UnitClass)c).Tier <= td.Tier) { next = c; break; }
+                    if (o.Kind != b.Kind) continue;
+                    session.Issue(b.AutoOn ? GameCommand.AutoProduce(Session.PlayerTeam, o.Id, -1) : GameCommand.AutoStart(Session.PlayerTeam, o.Id));
                 }
-                if (_sameKind.Count > 1) { foreach (var o in _sameKind) if (o.Kind == b.Kind) session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, o.Id, next)); }
-                else session.Issue(GameCommand.AutoProduce(Session.PlayerTeam, b.Id, next));
             }
             return y;
         }

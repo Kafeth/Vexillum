@@ -813,7 +813,7 @@ namespace VexillumTool
             m0.Teams[0].Tier = 3;
             float goldBefore = m0.Teams[0].Gold;
             var tw = m0.TryPlace(0, BuildingKind.Torre, spot);
-            check(tw != null && Math.Abs(goldBefore - m0.Teams[0].Gold - 40f) < 1e-3f, "torre: costa legno e oro");
+            check(tw != null && Math.Abs(tw.CostGold - 40f) < 1e-3f && tw.CostWood > 0f && Math.Abs(goldBefore - m0.Teams[0].Gold) < 1e-3f, "torre: costa legno e oro, che si pagano man mano che si costruisce");
             check(m0.TryPlace(0, BuildingKind.Torre, spot) == null, "torre: non si sovrappone a un altro edificio");
 
             // Una torre completa uccide i soldati nemici a portata; senza torre nessuna perdita nello stesso tempo
@@ -1051,7 +1051,9 @@ namespace VexillumTool
                 mun.TrainQueue[0] = UnitClass.FanteriaPesante;
                 check(m.Apply(GameCommand.CancelTrainAt(0, mun.Id, 1)) && mun.TrainQueue.Count == 2 && mun.TrainQueue[0] == UnitClass.FanteriaLeggera && Math.Abs(td.Food - food) < 1e-3f, "annulla: una voce precisa della coda (clic sull'icona)");
                 check(!m.Apply(GameCommand.CancelTrainAt(0, mun.Id, 5)), "annulla: voce inesistente rifiutata");
-                check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)) && mun.TrainQueue.Count == 0 && mun.Training < 0 && Math.Abs(td.Food - food - uf) < 1e-3f, "annulla: tutto, con il rimborso dell'unità in corso (" + (td.Food - food).ToString("F1") + " cibo)");
+                float paidFood = uf * SimMatch.TrainPaidFraction(mun);
+                check(paidFood > 0f && paidFood < uf, "annulla: l'unità in corso si paga man mano (" + paidFood.ToString("F2") + " di " + uf.ToString("F0") + " cibo)");
+                check(m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)) && mun.TrainQueue.Count == 0 && mun.Training < 0 && Math.Abs(td.Food - food - paidFood) < 1e-3f, "annulla: tutto, con il rimborso di quanto l'unità in corso aveva consumato (" + (td.Food - food).ToString("F2") + " cibo)");
                 check(!m.Apply(GameCommand.CancelTrain(0, mun.Id, 0)), "annulla: niente da annullare");
                 check(!m.Apply(GameCommand.CancelTrain(1, mun.Id, 0)), "annulla: non si tocca l'edificio avversario");
             }
@@ -1066,9 +1068,12 @@ namespace VexillumTool
                 check(site != null && !site.Complete, "demolisci: cantiere della caserma piazzato");
                 if (site != null)
                 {
+                    // A metà lavoro il cantiere ha consumato metà del legno; demolito ne rende il 75%
+                    site.BuildLeft = site.BuildTime * 0.5f;
                     float wood = td.Wood;
+                    check(Math.Abs(site.CostWood - cw) < 1e-3f, "demolisci: il cantiere ricorda il suo costo");
                     check(!m.Apply(GameCommand.Demolish(1, site.Id)), "demolisci: non si demolisce un edificio avversario");
-                    check(m.Apply(GameCommand.Demolish(0, site.Id)) && Math.Abs(td.Wood - wood - cw * GameRules.DemolishRefund) < 1e-2f, "demolisci: il cantiere rende il " + (100 * GameRules.DemolishRefund).ToString("F0") + "% del legno (" + (td.Wood - wood).ToString("F1") + ")");
+                    check(m.Apply(GameCommand.Demolish(0, site.Id)) && Math.Abs(td.Wood - wood - 0.5f * cw * GameRules.DemolishRefund) < 1e-2f, "demolisci: il cantiere rende il " + (100 * GameRules.DemolishRefund).ToString("F0") + "% del legno già consumato (" + (td.Wood - wood).ToString("F1") + ")");
                     for (int i = 0; i < 20; i++) m.Step();
                     check(!m.Buildings.Contains(site) && site.Destroyed, "demolisci: l'edificio sparisce al primo aggiornamento dell'economia");
                 }
@@ -1573,6 +1578,163 @@ namespace VexillumTool
             check(c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] == poolOff || c.Teams[0].Pool[(int)UnitClass.FanteriaLeggera] < poolOff + 1, "autoproduzione: spenta");
         }
 
+        /// <summary>
+        /// Dicembre 2026: autoproduzione a sequenza, consumo graduale delle risorse (stile Planetary Annihilation),
+        /// limite di lavoratori per giacimento, segherie e miniere avanzate.
+        /// </summary>
+        static void ProductionTests(Action<bool, string> check)
+        {
+            // Autoproduzione: il primo comando la accende vuota, poi i clic accodano; 2 × A e 1 × B = A, A, B, A, A, B
+            {
+                var m = Fresh(); var b = Barracks(m);
+                var A = UnitClass.FanteriaLeggera; var B = UnitClass.FanteriaPesante;
+                check(GameRules.CanTrain(BuildingKind.Caserma, B), "autoproduzione: la caserma addestra anche la fanteria pesante");
+                check(m.Apply(GameCommand.AutoStart(0, b.Id)) && b.AutoOn && b.AutoPattern.Count == 0 && b.AutoClass < 0, "autoproduzione: il primo clic la accende, vuota");
+                for (int i = 0; i < 20; i++) m.Step();
+                check(b.Training < 0, "autoproduzione: vuota non addestra nulla");
+                m.Apply(GameCommand.AutoAdd(0, b.Id, (int)A)); m.Apply(GameCommand.AutoAdd(0, b.Id, (int)A)); m.Apply(GameCommand.AutoAdd(0, b.Id, (int)B));
+                check(b.AutoPattern.Count == 3, "autoproduzione: tre voci in sequenza");
+                var seen = new List<UnitClass>(); float prevDone = -1f;
+                for (int i = 0; i < 20000 && seen.Count < 6; i++)
+                {
+                    m.Step();
+                    // Una voce nuova si riconosce perché l'avanzamento ricomincia da capo
+                    float done = b.Training >= 0 ? b.TrainTotal - b.TrainLeft : -1f;
+                    if (b.Training >= 0 && done < prevDone + 1e-4f - 0.05f || (b.Training >= 0 && prevDone < 0f)) seen.Add((UnitClass)b.Training);
+                    prevDone = done;
+                }
+                string got = string.Join(",", seen);
+                check(got == string.Join(",", new[] { A, A, B, A, A, B }), "autoproduzione: si addestra in ordine e si ripete (" + got + ")");
+                check(m.Apply(GameCommand.AutoRemoveAt(0, b.Id, 2)) && b.AutoPattern.Count == 2 && b.AutoPattern[0] == A, "autoproduzione: clic su una voce la toglie");
+                check(m.Apply(GameCommand.AutoProduce(0, b.Id, -1)) && !b.AutoOn && b.AutoPattern.Count == 0, "autoproduzione: si spegne");
+                // La coda manuale ha la precedenza sulla sequenza
+                m.Apply(GameCommand.AutoProduce(0, b.Id, (int)A));
+                m.Step();
+                m.Apply(GameCommand.Train(0, b.Id, B, 1));
+                bool sawB = false;
+                for (int i = 0; i < 2000 && !sawB; i++) { m.Step(); if (b.Training == (int)B) sawB = true; else if (b.Training == (int)A && b.TrainLeft > b.TrainTotal - 0.15f && i > 0) break; }
+                check(sawB, "autoproduzione: la coda manuale passa davanti alla sequenza");
+            }
+
+            // Consumo graduale: l'unità parte anche senza risorse, ma avanza solo pagando; il costo si consuma col tempo
+            {
+                var m = Fresh(); var b = Barracks(m); var td = m.Teams[0];
+                var st = td.Civ.Stats(UnitClass.FanteriaLeggera);
+                GameRules.UnitCost(st, out float uf, out float uw, out float ug);
+                td.Food = 0f; td.Wood = 0f; td.Gold = 0f;
+                m.Apply(GameCommand.Train(0, b.Id, UnitClass.FanteriaLeggera, 1));
+                m.Teams[0].Food = 0f;
+                for (int i = 0; i < 50; i++) { m.Step(); td.Food = 0f; td.Wood = 0f; td.Gold = 0f; }
+                // Avanza solo con la piccola rendita del Municipio, che arriva a ogni passo
+                float full = 5f / b.TrainTotal;
+                check(b.Training >= 0 && SimMatch.TrainPaidFraction(b) < full * 0.75f, "graduale: senza scorte l'addestramento rallenta (" + (SimMatch.TrainPaidFraction(b) * 100f).ToString("F0") + "% contro " + (full * 100f).ToString("F0") + "% a piena velocità)");
+                td.Food = td.Wood = td.Gold = 5000f;
+                float f0 = td.Food, p0 = SimMatch.TrainPaidFraction(b), el = 0f;
+                float half = b.TrainTotal * 0.4f;
+                for (float t = 0f; t < half - 1e-3f; t += 0.1f) { m.Step(); el += 0.1f; }
+                float paid = SimMatch.TrainPaidFraction(b) - p0;
+                float spentF = f0 - td.Food + td.FoodRate * el; // al netto della rendita
+                check(paid > 0.35f && paid < 0.45f && Math.Abs(spentF - uf * paid) < 1f + uf * 0.03f, "graduale: con le scorte avanza a piena velocità e consuma in proporzione (" + spentF.ToString("F1") + " cibo per il " + (paid * 100f).ToString("F0") + "% di un'unità da " + uf.ToString("F0") + ")");
+                check(GameRules.UnitTrainTime(st) > 0f && Math.Abs(b.TrainTotal - GameRules.UnitTrainTime(st) * m.TrainTimeMul(0, UnitClass.FanteriaLeggera)) < 1e-3f, "graduale: durata intera dell'unità salvata");
+            }
+
+            // Cantieri: senza legno restano fermi; con poco legno due cantieri avanzano insieme alla stessa velocità
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                var back = Vec2.NormalizeSafe(td.CapitalPos - m.Teams[1].CapitalPos, new Vec2(-1f, 0f));
+                var right = Formation.Right(back);
+                SimBuilding s1 = null, s2 = null;
+                for (int k = 0; k < 12 && s1 == null; k++) s1 = m.TryPlace(0, BuildingKind.Caserma, td.CapitalPos + back * 60f + right * (k * 15f - 80f));
+                for (int k = 0; k < 12 && s2 == null; k++) s2 = m.TryPlace(0, BuildingKind.Caserma, td.CapitalPos + back * 60f + right * (k * 15f + 30f));
+                check(s1 != null && s2 != null && Math.Abs(td.Wood - 5000f) < 1e-3f, "graduale: posare un cantiere non costa nulla subito");
+                if (s1 != null && s2 != null)
+                {
+                    var ws = m.Workers.FindAll(w => w.Team == 0);
+                    m.AssignWorkers(0, new[] { ws[0] }, s1); m.AssignWorkers(0, new[] { ws[1] }, s2);
+                    for (int i = 0; i < 300; i++) { m.Step(); td.Wood = 0f; }
+                    float p1 = SimMatch.BuildPaidFraction(s1), p2 = SimMatch.BuildPaidFraction(s2);
+                    check(p1 < 1e-3f && p2 < 1e-3f, "graduale: senza legno i cantieri non avanzano (" + (p1 * 100f).ToString("F1") + "%)");
+                    for (int i = 0; i < 300; i++) { td.Wood = 0.5f; m.Step(); }
+                    p1 = SimMatch.BuildPaidFraction(s1); p2 = SimMatch.BuildPaidFraction(s2);
+                    check(p1 > 0f && Math.Abs(p1 - p2) < 0.02f && m.BuildShare[0] < 1f, "graduale: con poco legno i cantieri rallentano insieme (" + (p1 * 100f).ToString("F1") + "% e " + (p2 * 100f).ToString("F1") + "%)");
+                    td.Wood = 5000f;
+                    float before = td.Wood, pb1 = SimMatch.BuildPaidFraction(s1), pb2 = SimMatch.BuildPaidFraction(s2);
+                    for (int i = 0; i < 50; i++) m.Step();
+                    float used = before - td.Wood + td.WoodRate * 5f;
+                    float expect = (SimMatch.BuildPaidFraction(s1) - pb1) * s1.CostWood + (SimMatch.BuildPaidFraction(s2) - pb2) * s2.CostWood;
+                    check(used > 0f && Math.Abs(used - expect) < expect * 0.1f + 1f, "graduale: il legno consumato segue l'avanzamento (" + used.ToString("F1") + " su " + expect.ToString("F1") + " attesi)");
+                }
+                GameRules.BuildingCostFull(BuildingKind.Caserma, out _, out _, out float secs);
+                check(Math.Abs(secs - 30f * GameRules.BuildTimeScale) < 1e-3f, "graduale: la caserma richiede " + secs.ToString("F0") + " s di lavoro (prima 30)");
+            }
+
+            // Limite di lavoratori: 5 per segheria o miniera, 10 in quelle avanzate
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                td.Food = 5000f;
+                m.Apply(GameCommand.TrainWorker(0, 12));
+                for (int i = 0; i < (int)(GameRules.WorkerTrainTime * 13 / 0.1f) + 20; i++) m.Step();
+                var ws = m.Workers.FindAll(w => w.Team == 0 && !w.Dead);
+                check(ws.Count >= 12, "giacimenti: almeno 12 lavoratori (" + ws.Count + ")");
+                var saw = m.AddBuildingForTest(0, BuildingKind.Segheria, td.CapitalPos + new Vec2(td.CapitalPos.X < 0f ? 30f : -30f, 45f));
+                var ids = new List<ushort>(); foreach (var w in ws) ids.Add(w.Id);
+                check(m.Apply(GameCommand.WorkerBuild(0, ids.ToArray(), saw.Id)), "giacimenti: lavoratori mandati alla segheria");
+                check(m.WorkersAssigned(saw) == GameRules.GatherCap, "giacimenti: al massimo " + GameRules.GatherCap + " in una segheria (" + m.WorkersAssigned(saw) + ")");
+                for (int i = 0; i < 400; i++) m.Step();
+                check(m.WorkersAt(saw) <= GameRules.GatherCap && m.WorkersAssigned(saw) <= GameRules.GatherCap, "giacimenti: restano al massimo " + GameRules.GatherCap + " (" + m.WorkersAt(saw) + " al lavoro)");
+                saw.Level = 2;
+                m.Apply(GameCommand.WorkerBuild(0, ids.ToArray(), saw.Id));
+                check(m.WorkersAssigned(saw) == GameRules.GatherCapAdvanced, "giacimenti: " + GameRules.GatherCapAdvanced + " nella segheria avanzata (" + m.WorkersAssigned(saw) + ")");
+                // Troppi lavoratori (per esempio dopo la costruzione): i più recenti si liberano
+                saw.Level = 1;
+                for (int i = 0; i < 20; i++) m.Step();
+                check(m.WorkersAssigned(saw) == GameRules.GatherCap, "giacimenti: oltre il limite i lavoratori in più si liberano (" + m.WorkersAssigned(saw) + ")");
+                check(SimMatch.GatherCapOf(saw) == 5 && GameRules.GatherCapFor(2) == 10 && GameRules.GatherCapFor(3) == 10, "giacimenti: limiti 5 e 10");
+            }
+
+            // Segherie e miniere avanzate: costruibili direttamente dal tier 2, con costo e tempo dei miglioramenti
+            {
+                var m = Fresh(); var td = m.Teams[0];
+                td.Tier = 1;
+                int dep = -1; float bd = float.MaxValue;
+                for (int d = 0; d < m.Map.Deposits.Length; d++)
+                {
+                    var dp = m.Map.Deposits[d];
+                    if (dp.Kind != DepositKind.Legno) continue;
+                    float dist = Vec2.Distance(new Vec2(dp.X, dp.Z), td.CapitalPos);
+                    if (dist < bd && m.CanPlace(0, BuildingKind.Segheria, new Vec2(dp.X, dp.Z), out _)) { bd = dist; dep = d; }
+                }
+                check(dep >= 0, "avanzate: un giacimento di legno libero");
+                if (dep >= 0)
+                {
+                    var at = new Vec2(m.Map.Deposits[dep].X, m.Map.Deposits[dep].Z);
+                    check(m.TryPlace(0, BuildingKind.Segheria, at, 2) == null, "avanzate: al tier 1 non si costruiscono");
+                    check(m.TryPlace(0, BuildingKind.Caserma, td.CapitalPos + new Vec2(0f, 80f), 2) == null, "avanzate: solo segherie e miniere");
+                    td.Tier = 2;
+                    var adv = m.TryPlace(0, BuildingKind.Segheria, at, 2);
+                    GameRules.BuildingCostFull(BuildingKind.Segheria, out float bw, out float bg, out float bs);
+                    GameRules.ExtractorUpgrade(2, out float uw, out float ug, out float us);
+                    check(adv != null && adv.Level == 2 && Math.Abs(adv.CostWood - bw - uw) < 1e-3f && Math.Abs(adv.CostGold - bg - ug) < 1e-3f && adv.BuildTime > bs, "avanzate: segheria avanzata costruita al tier 2 (costo " + (adv != null ? adv.CostWood.ToString("F0") : "?") + " legno)");
+                    check(adv != null && Math.Abs(adv.MaxHp - m.BuildingMaxHpFor(adv)) < 1e-3f, "avanzate: punti vita del livello 2");
+                    check(GameRules.ExtractorName(BuildingKind.Miniera, 2) == "miniera d'oro avanzata", "avanzate: nome della miniera avanzata");
+                }
+            }
+
+            // IA: con le risorse impegnate nei cantieri non le spende due volte (vede le scorte libere)
+            {
+                var m = new SimMatch(new SimSettings { Seed = 5, CivA = Civilizations.Comuni, CivB = Civilizations.Grifone, MaxSeconds = 600f });
+                float minFree = float.MaxValue;
+                for (int i = 0; i < 6000; i++)
+                {
+                    m.Step();
+                    if (i % 50 != 0) continue;
+                    m.Committed(0, out _, out float cw, out _);
+                    minFree = Math.Min(minFree, m.Teams[0].Wood - cw);
+                }
+                check(minFree > -400f, "graduale: l'IA non impegna molto più legno di quanto ha (minimo libero " + minFree.ToString("F0") + ")");
+            }
+        }
+
         /// <summary>Visione: raggi, altezza, linea di vista, esploratori che vedono sopra le alture e non combattono, l'IA che li addestra.</summary>
         static void VisionTests(Action<bool, string> check)
         {
@@ -1629,7 +1791,7 @@ namespace VexillumTool
                   && !GameRules.CanTrain(BuildingKind.Caserma, UnitClass.Esploratore) && GameRules.TierOf(UnitClass.Esploratore) == 1, "esploratore: Municipio e Scuderia, tier 1");
             var e = Probe(MapLibrary.ValleDelFalco);
             check(e.TryTrain(0, e.Teams[0].Municipio.Id, UnitClass.Esploratore, 1), "esploratore: si addestra al Municipio");
-            for (int i = 0; i < 260; i++) e.Step();
+            for (int i = 0; i < 400; i++) e.Step();
             bool trained = false;
             foreach (var r in e.Regiments) if (r.Team == 0 && r.Class == UnitClass.Esploratore && r.Alive > 0) trained = true;
             foreach (var t in e.Teams) if (t.Pool[(int)UnitClass.Esploratore] > 0) trained = true;
@@ -1740,6 +1902,7 @@ namespace VexillumTool
             check(raised > 10, "partita sul territorio: le squadre reclutano oltre l'esercito iniziale");
 
             SiegeTests(check);
+            ProductionTests(check);
             CommandTests(check);
             PlayerTests(check);
             RosterTests(check);

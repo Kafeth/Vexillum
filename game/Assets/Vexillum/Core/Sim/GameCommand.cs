@@ -38,7 +38,7 @@ namespace Vexillum.Core.Sim
         public static GameCommand Hold(int team, ushort[] regs) { return new GameCommand { Type = CommandType.Hold, Team = team, Regiments = regs }; }
         public static GameCommand Recruit(int team, UnitClass c) { return new GameCommand { Type = CommandType.Recruit, Team = team, Arg = (int)c }; }
         /// <summary>Piazza un cantiere; <paramref name="workers"/> sono i lavoratori che ci vanno (vuoto = il più vicino libero).</summary>
-        public static GameCommand Build(int team, BuildingKind k, Vec2 at, ushort[] workers = null) { return new GameCommand { Type = CommandType.Build, Team = team, Arg = (int)k, Pos = at, Regiments = workers ?? Array.Empty<ushort>() }; }
+        public static GameCommand Build(int team, BuildingKind k, Vec2 at, ushort[] workers = null, int level = 1) { return new GameCommand { Type = CommandType.Build, Team = team, Arg = (int)k, Pos = at, Regiments = workers ?? Array.Empty<ushort>(), Count = level > 1 ? level : 0 }; }
         /// <summary>Lavoratori al Municipio: count &gt; 0 li mette in coda, count &lt; 0 li toglie (rimborsati).</summary>
         public static GameCommand TrainWorker(int team, int count) { return new GameCommand { Type = CommandType.TrainWorker, Team = team, Count = count }; }
         /// <summary>Muove i lavoratori (gli id stanno in <see cref="Regiments"/>).</summary>
@@ -53,6 +53,12 @@ namespace Vexillum.Core.Sim
         public static GameCommand ResearchTech(int team, int tech) { return new GameCommand { Type = CommandType.ResearchTech, Team = team, Arg = tech }; }
         /// <summary>Autoproduzione continua di una classe in un edificio (una unità alla volta); -1 la spegne.</summary>
         public static GameCommand AutoProduce(int team, ushort building, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = cls }; }
+        /// <summary>Accende l'autoproduzione con la sequenza vuota (poi i clic sulle unità la riempiono, vedi <see cref="AutoAdd"/>).</summary>
+        public static GameCommand AutoStart(int team, ushort building) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = -1, Count = 1 }; }
+        /// <summary>Aggiunge una classe in fondo alla sequenza dell'autoproduzione.</summary>
+        public static GameCommand AutoAdd(int team, ushort building, int cls) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = cls, Count = 2 }; }
+        /// <summary>Toglie la voce <paramref name="index"/> dalla sequenza dell'autoproduzione.</summary>
+        public static GameCommand AutoRemoveAt(int team, ushort building, int index) { return new GameCommand { Type = CommandType.AutoProduce, Team = team, Building = building, Arg = index, Count = 3 }; }
         /// <summary>Mette in coda <paramref name="count"/> unità singole in un edificio che addestra.</summary>
         public static GameCommand Train(int team, ushort building, UnitClass c, int count) { return new GameCommand { Type = CommandType.Train, Team = team, Building = building, Arg = (int)c, Count = count }; }
         /// <summary>Unisci: il primo reggimento dell'elenco assorbe gli altri della stessa classe entro 80 m (fino al reggimento pieno).</summary>
@@ -132,8 +138,30 @@ namespace Vexillum.Core.Sim
                 {
                     var b = Buildings.Find(x => x.Id == c.Building && x.Team == c.Team);
                     if (b == null || !IsProducer(b)) return false;
+                    // Count: 0 = una sola classe di continuo (Arg; -1 spegne), 1 = accende vuota, 2 = aggiunge Arg alla sequenza, 3 = toglie la voce Arg
+                    switch (c.Count)
+                    {
+                        case 1:
+                            b.AutoOn = true; b.AutoPattern.Clear(); b.AutoIndex = 0;
+                            return true;
+                        case 3:
+                            if (c.Arg < 0 || c.Arg >= b.AutoPattern.Count) return false;
+                            int cur = b.AutoIndex % b.AutoPattern.Count;
+                            b.AutoPattern.RemoveAt(c.Arg);
+                            if (c.Arg < cur) cur--;
+                            b.AutoIndex = b.AutoPattern.Count > 0 ? cur % b.AutoPattern.Count : 0;
+                            return true;
+                    }
                     if (c.Arg >= 0 && (c.Arg >= UnitClasses.Count || td.Civ.Stats((UnitClass)c.Arg).Tier > td.Tier || !GameRules.CanTrain(b.Kind, (UnitClass)c.Arg))) return false;
-                    b.AutoClass = c.Arg;
+                    if (c.Count == 2)
+                    {
+                        if (c.Arg < 0 || b.AutoPattern.Count >= GameRules.MaxAutoPattern) return false;
+                        b.AutoOn = true; b.AutoPattern.Add((UnitClass)c.Arg);
+                        return true;
+                    }
+                    b.AutoPattern.Clear(); b.AutoIndex = 0;
+                    b.AutoOn = c.Arg >= 0;
+                    if (c.Arg >= 0) b.AutoPattern.Add((UnitClass)c.Arg);
                     return true;
                 }
                 case CommandType.Train:
@@ -328,7 +356,29 @@ namespace Vexillum.Core.Sim
             return true;
         }
 
-        /// <summary>Annulla l'addestramento: prima le unità in coda (non ancora pagate), poi quella in corso, rimborsata per intero.</summary>
+        /// <summary>Unità in corso annullata: rende tutto ciò che se n'è già consumato (il costo si paga man mano che avanza).</summary>
+        void RefundTraining(int team, SimBuilding b)
+        {
+            var td = Teams[team];
+            GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
+            float paid = TrainPaidFraction(b);
+            td.Food += f * paid; td.Wood += w * paid; td.Gold += g * paid; WoodSpent[team, SpentUnits] -= w * paid;
+            b.Training = -1; b.TrainLeft = 0f; b.TrainTotal = 0f;
+        }
+
+        /// <summary>Frazione già pagata (e già fatta) dell'unità in addestramento.</summary>
+        public static float TrainPaidFraction(SimBuilding b)
+        {
+            return b.Training < 0 || b.TrainTotal <= 0f ? 0f : Math.Clamp(1f - b.TrainLeft / b.TrainTotal, 0f, 1f);
+        }
+
+        /// <summary>Frazione già costruita (e già pagata) di un cantiere.</summary>
+        public static float BuildPaidFraction(SimBuilding b)
+        {
+            return b.Complete || b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
+        }
+
+        /// <summary>Annulla l'addestramento: prima le unità in coda (non ancora pagate), poi quella in corso, che rende quanto già consumato.</summary>
         public bool TryCancelTrain(int team, ushort building, int count)
         {
             var b = Buildings.Find(x => x.Id == building && x.Team == team && !x.Destroyed);
@@ -337,10 +387,7 @@ namespace Vexillum.Core.Sim
             while (n > 0 && b.TrainQueue.Count > 0) { b.TrainQueue.RemoveAt(b.TrainQueue.Count - 1); n--; }
             if (n > 0 && b.Training >= 0)
             {
-                var td = Teams[team];
-                GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
-                td.Food += f; td.Wood += w; td.Gold += g; WoodSpent[team, SpentUnits] -= w;
-                b.Training = -1; b.TrainLeft = 0f;
+                RefundTraining(team, b);
             }
             return true;
         }
@@ -353,10 +400,7 @@ namespace Vexillum.Core.Sim
             if (slot == 0)
             {
                 if (b.Training < 0) return false;
-                var td = Teams[team];
-                GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
-                td.Food += f; td.Wood += w; td.Gold += g; WoodSpent[team, SpentUnits] -= w;
-                b.Training = -1; b.TrainLeft = 0f;
+                RefundTraining(team, b);
                 return true;
             }
             if (slot - 1 >= b.TrainQueue.Count) return false;
@@ -371,9 +415,10 @@ namespace Vexillum.Core.Sim
             if (b == null || b.Kind == BuildingKind.Municipio || b.Demolished) return false;
             if (!b.Complete)
             {
-                GameRules.BuildingCostFull(b.Kind, out float wood, out float gold, out float seconds);
-                Teams[team].Wood += wood * GameRules.DemolishRefund; Teams[team].Gold += gold * GameRules.DemolishRefund;
-                WoodSpent[team, (int)b.Kind] -= wood * GameRules.DemolishRefund;
+                // Si rende parte di ciò che il cantiere ha già consumato
+                float paid = BuildPaidFraction(b) * GameRules.DemolishRefund;
+                Teams[team].Wood += b.CostWood * paid; Teams[team].Gold += b.CostGold * paid;
+                WoodSpent[team, (int)b.Kind] -= b.CostWood * paid;
             }
             b.Demolished = true;
             b.Hp = 0f; // la rimozione avviene al prossimo aggiornamento dell'economia, come per gli edifici abbattuti

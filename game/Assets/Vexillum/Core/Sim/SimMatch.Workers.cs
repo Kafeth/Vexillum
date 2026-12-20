@@ -81,7 +81,7 @@ namespace Vexillum.Core.Sim
                 if (td.WorkerQueue == 0) td.WorkerLeft = 0f;
                 return true;
             }
-            // Nessun limite al numero di lavoratori: solo la coda al Municipio è limitata
+            // Nessun limite al numero di lavoratori (il limite vale per giacimento, vedi GatherCapOf): solo la coda al Municipio è limitata
             int room = GameRules.MaxWorkerQueue - td.WorkerQueue;
             int add = Math.Min(count, Math.Min(room, (int)Math.Floor(td.Food / GameRules.WorkerCostFood + 1e-4f)));
             if (add <= 0) return false;
@@ -133,7 +133,7 @@ namespace Vexillum.Core.Sim
 
         /// <summary>
         /// Moltiplicatore della resa di un giacimento con n lavoratori: il primo aggiunge <see cref="GameRules.GatherFirst"/> della resa
-        /// di base, ogni altro <see cref="GameRules.GatherDecay"/> volte il precedente (rendimenti decrescenti, nessun limite di numero).
+        /// di base, ogni altro <see cref="GameRules.GatherDecay"/> volte il precedente (rendimenti decrescenti; il numero è limitato da GatherCapOf).
         /// </summary>
         public static float GatherMul(int n)
         {
@@ -141,12 +141,32 @@ namespace Vexillum.Core.Sim
             return 1f + GameRules.GatherFirst * (1f - (float)Math.Pow(GameRules.GatherDecay, n)) / (1f - GameRules.GatherDecay);
         }
 
-        /// <summary>Manda i lavoratori a un edificio proprio da costruire o riparare.</summary>
+        /// <summary>
+        /// Limite di lavoratori di un giacimento finito: 5 in segheria e miniera, 10 in quelle avanzate (livello 2 e 3), 1 in fattoria.
+        /// Un cantiere non ha limite (il limite vale per chi raccoglie, non per chi costruisce).
+        /// </summary>
+        public static int GatherCapOf(SimBuilding b)
+        {
+            if (!IsGatherSite(b)) return int.MaxValue;
+            return b.Kind == BuildingKind.Fattoria ? 1 : GameRules.GatherCapFor(b.Level);
+        }
+
+        /// <summary>true se il giacimento ha già tutti i lavoratori che può tenere (contando quelli in cammino).</summary>
+        public bool GatherFull(SimBuilding b) { return IsGatherSite(b) && WorkersAssigned(b) >= GatherCapOf(b); }
+
+        /// <summary>Manda i lavoratori a un edificio proprio da costruire o riparare; a un giacimento finito solo fino al suo limite.</summary>
         public bool AssignWorkers(int team, IEnumerable<SimWorker> workers, SimBuilding b)
         {
             if (b == null || b.Team != team || !NeedsWork(b)) return false;
+            bool gather = IsGatherSite(b) && b.Kind != BuildingKind.Fattoria && b.Hp >= b.MaxHp - 0.5f;
+            int room = gather ? GatherCapOf(b) - WorkersAssigned(b) : int.MaxValue;
             bool any = false;
-            foreach (var w in workers) { SendWorker(w, WorkSpot(w, b), b.Id); any = true; }
+            foreach (var w in workers)
+            {
+                if (w.Site == b.Id) { any = true; continue; } // già assegnato: non conta due volte
+                if (room <= 0) break;
+                SendWorker(w, WorkSpot(w, b), b.Id); any = true; room--;
+            }
             return any;
         }
 
@@ -167,7 +187,7 @@ namespace Vexillum.Core.Sim
         bool ApplyBuild(GameCommand c)
         {
             if (WorkerCount(c.Team) == 0) return false;
-            var b = TryPlace(c.Team, (BuildingKind)c.Arg, c.Pos);
+            var b = TryPlace(c.Team, (BuildingKind)c.Arg, c.Pos, Math.Max(1, c.Count));
             if (b == null) return false;
             var list = new List<SimWorker>(CommandWorkers(c));
             if (list.Count == 0)
@@ -251,6 +271,13 @@ namespace Vexillum.Core.Sim
                     bool first = true;
                     foreach (var o in Workers) if (!o.Dead && o != w && o.Site == site.Id && o.Id < w.Id) { first = false; break; }
                     if (!first) { w.Site = 0; w.State = WorkerState.Idle; w.Path.Clear(); site = null; }
+                }
+                // Segheria o miniera piena (per esempio finita la costruzione con molti lavoratori): restano i primi arrivati, gli altri si liberano
+                if (site != null && site.Kind != BuildingKind.Fattoria && IsGatherSite(site) && (StepCount + w.Id) % 5 == 0 && site.Hp >= site.MaxHp - 0.5f)
+                {
+                    int before = 0, cap = GatherCapOf(site);
+                    foreach (var o in Workers) if (!o.Dead && o != w && o.Site == site.Id && o.Id < w.Id) before++;
+                    if (before >= cap) { w.Site = 0; w.State = WorkerState.Idle; w.Path.Clear(); site = null; }
                 }
                 // IA: chi lavora a un giacimento lascia il posto per un cantiere che nessuno sta costruendo
                 if (w.State == WorkerState.Building && site != null && IsGatherSite(site) && (StepCount + w.Id) % 20 == 0 && Settings.AiControls(w.Team) && !Settings.NoAi)
@@ -359,7 +386,7 @@ namespace Vexillum.Core.Sim
             {
                 if (b.Team != w.Team || !IsGatherSite(b) || AiSiteDangerous(b)) continue;
                 int had = WorkersAssigned(b);
-                if (b.Kind == BuildingKind.Fattoria && had > 0) continue; // una fattoria vuole un solo lavoratore
+                if (had >= GatherCapOf(b)) continue; // pieno (una fattoria vuole un solo lavoratore)
                 // Prima le fattorie scoperte: un lavoratore ne raddoppia la resa
                 float d = Vec2.DistanceSq(b.Pos, w.Pos) * (b.Kind == BuildingKind.Fattoria ? 0.3f : 1f + had * 3f) * NeedWeight(w.Team, b.Kind);
                 if (d < bd) { bd = d; best = b; }

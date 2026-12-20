@@ -86,6 +86,7 @@ namespace Vexillum.Core.Sim
                 if (b.Team != t || !IsGatherSite(b) || !Serves(b.Kind, n) || AiSiteDangerous(b)) continue;
                 int had = WorkersAssigned(b);
                 if (b.Kind == BuildingKind.Fattoria) { if (had > 0) continue; had = -1; }
+                else if (had >= GatherCapOf(b)) continue;
                 if (had < destHad) { destHad = had; dest = b; }
             }
             if (dest == null) return;

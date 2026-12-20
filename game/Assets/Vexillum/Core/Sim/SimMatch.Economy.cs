@@ -85,9 +85,7 @@ namespace Vexillum.Core.Sim
             if (kind == BuildingKind.Fattoria && FindFarmSlot(team, pos, out var fslot, out _)) pos = fslot;
             var td = Teams[team];
             if (td.Tier < GameRules.BuildingTier(kind)) return "Richiede il tier " + GameRules.BuildingTier(kind) + " (" + GameRules.TierName(GameRules.BuildingTier(kind)) + ")";
-            GameRules.BuildingCostFull(kind, out float wood, out float gold, out _);
-            if (td.Wood < wood) return "Legno insufficiente (" + wood.ToString("0") + ")";
-            if (td.Gold < gold) return "Oro insufficiente (" + gold.ToString("0") + ")";
+            // Nessun controllo delle scorte: il costo si consuma mentre si costruisce (stile Planetary Annihilation)
             if (WorkerCount(team) == 0) return "Nessun lavoratore: addestralo dal Municipio";
             if (CanPlace(team, kind, pos, out _)) return null;
             if (kind == BuildingKind.Segheria || kind == BuildingKind.Miniera) return kind == BuildingKind.Segheria ? "Va su un giacimento di legno libero" : "Va su un giacimento d'oro libero";
@@ -193,19 +191,105 @@ namespace Vexillum.Core.Sim
             }
         }
 
-        /// <summary>Piazza un edificio pagando il legno. Parte da un terzo dei punti vita e avanza solo con un cantiere servito.</summary>
-        public SimBuilding TryPlace(int team, BuildingKind kind, Vec2 pos)
+        /// <summary>
+        /// Piazza un cantiere. Non si paga nulla subito (dicembre 2026, stile Planetary Annihilation): il costo si consuma man mano che
+        /// i lavoratori costruiscono, e senza risorse il cantiere rallenta fino a fermarsi. L'IA però non posa un cantiere che le sue scorte
+        /// libere (tolto quanto già impegnato negli altri cantieri) non coprono. <paramref name="level"/> 2 = Segheria o Miniera avanzata
+        /// (dal tier 2), con il costo e il tempo dei miglioramenti in più.
+        /// </summary>
+        public SimBuilding TryPlace(int team, BuildingKind kind, Vec2 pos, int level = 1)
         {
             if (kind == BuildingKind.Fattoria && FindFarmSlot(team, pos, out var fs, out _)) pos = fs; // nel posto della griglia
+            if (level < 1 || level > 2 || (level > 1 && (!GameRules.HasAdvanced(kind) || Teams[team].Tier < level))) return null;
             if (!CanPlace(team, kind, pos, out int deposit)) return null;
             var td = Teams[team];
-            GameRules.BuildingCostFull(kind, out float wood, out float gold, out float seconds);
-            if (td.Wood < wood || td.Gold < gold) return null;
-            td.Wood -= wood; WoodSpent[team, (int)kind] += wood;
-            td.Gold -= gold;
+            GameRules.BuildingCostAt(kind, level, out float wood, out float gold, out float seconds);
+            if (_aiViewTeam == team)
+            {
+                if (td.Wood < wood || td.Gold < gold) return null;
+                // Le scorte che l'IA vede scendono subito, come prima: così non impegna due volte le stesse risorse
+                td.Wood -= wood; td.Gold -= gold; _aiViewWood += wood; _aiViewGold += gold;
+            }
             if (deposit >= 0) pos = new Vec2(Map.Deposits[deposit].X, Map.Deposits[deposit].Z);
-            return AddBuilding(team, kind, pos, false, deposit);
+            return AddBuilding(team, kind, pos, false, deposit, level);
         }
+
+        // ───────────────────────── Consumo graduale (stile Planetary Annihilation) ─────────────────────────
+
+        /// <summary>Squadra per cui l'IA sta decidendo (−1 nessuna) e risorse impegnate nei cantieri posati in questa decisione.</summary>
+        int _aiViewTeam = -1;
+        float _aiViewWood, _aiViewGold;
+        float _aiRealFood, _aiRealWood, _aiRealGold, _aiShownFood, _aiShownWood, _aiShownGold;
+
+        /// <summary>Risorse ancora da consumare per cantieri e unità in addestramento della squadra.</summary>
+        public void Committed(int team, out float food, out float wood, out float gold)
+        {
+            food = wood = gold = 0f;
+            var civ = Teams[team].Civ;
+            foreach (var b in Buildings)
+            {
+                if (b.Team != team || b.Destroyed || b.Demolished) continue;
+                if (!b.Complete)
+                {
+                    float left = 1f - BuildPaidFraction(b);
+                    wood += b.CostWood * left; gold += b.CostGold * left;
+                }
+                if (b.Training >= 0)
+                {
+                    GameRules.UnitCost(civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
+                    float left = 1f - TrainPaidFraction(b);
+                    food += f * left; wood += w * left; gold += g * left;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Prima di una decisione dell'IA: le scorte che vede sono quelle libere (tolto quanto resta da consumare nei cantieri e
+        /// nell'addestramento in corso), cioè quelle che vedeva quando tutto si pagava subito. <see cref="EndAiView"/> rimette le scorte vere,
+        /// con le spese fatte nella decisione.
+        /// </summary>
+        void BeginAiView(int team)
+        {
+            var td = Teams[team];
+            Committed(team, out float f, out float w, out float g);
+            _aiViewTeam = team; _aiViewWood = _aiViewGold = 0f;
+            _aiRealFood = td.Food; _aiRealWood = td.Wood; _aiRealGold = td.Gold;
+            td.Food = _aiShownFood = Math.Max(0f, td.Food - f);
+            td.Wood = _aiShownWood = Math.Max(0f, td.Wood - w);
+            td.Gold = _aiShownGold = Math.Max(0f, td.Gold - g);
+        }
+
+        void EndAiView(int team)
+        {
+            if (_aiViewTeam != team) return;
+            var td = Teams[team];
+            td.Food = _aiRealFood + (td.Food - _aiShownFood);
+            td.Wood = _aiRealWood + (td.Wood - _aiShownWood) + _aiViewWood;
+            td.Gold = _aiRealGold + (td.Gold - _aiShownGold) + _aiViewGold;
+            if (td.Food < 0f) td.Food = 0f;
+            if (td.Wood < 0f) td.Wood = 0f;
+            if (td.Gold < 0f) td.Gold = 0f;
+            _aiViewTeam = -1;
+        }
+
+        /// <summary>
+        /// Quota di avanzamento possibile per ogni risorsa quando la domanda supera le scorte: tutti i lavori della squadra rallentano
+        /// insieme, in proporzione (come in Planetary Annihilation), invece di fermarne alcuni e servirne altri per intero.
+        /// </summary>
+        static float Share(float have, float demand) { return demand <= 1e-6f ? 1f : Math.Min(1f, Math.Max(0f, have) / demand); }
+
+        /// <summary>Quota con cui avanza un lavoro che consuma le risorse indicate (1 = a piena velocità, 0 = fermo).</summary>
+        static float WorkShare(float f, float w, float g, float sf, float sw, float sg)
+        {
+            float e = 1f;
+            if (f > 0f) e = Math.Min(e, sf);
+            if (w > 0f) e = Math.Min(e, sw);
+            if (g > 0f) e = Math.Min(e, sg);
+            return e;
+        }
+
+        /// <summary>Ultima quota di avanzamento dei cantieri e dell'addestramento, per squadra (1 = nessuna penuria): la mostra l'interfaccia.</summary>
+        public float[] BuildShare = PerPlayer(1f), TrainShare = PerPlayer(1f);
 
         /// <summary>Cantiere servito: entro il raggio sicuro dal proprio Municipio o da un proprio Castello completato, oppure truppe amiche (almeno 20 soldati) entro il raggio.</summary>
         bool IsSupported(SimBuilding b)
@@ -488,6 +572,17 @@ namespace Vexillum.Core.Sim
 
         // ───────────────────────── Economia (5 volte al secondo) ─────────────────────────
 
+        readonly float[] _buildDemW = new float[SimSettings.MaxPlayers], _buildDemG = new float[SimSettings.MaxPlayers];
+        readonly float[] _buildShareW = PerPlayer(1f), _buildShareG = PerPlayer(1f);
+
+        /// <summary>Secondi di lavoro che i lavoratori al cantiere fanno in questo passo, a risorse piene.</summary>
+        float NominalBuildStep(SimBuilding b, float step)
+        {
+            int workers = WorkersAt(b);
+            if (workers == 0) return 0f;
+            return (Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step) * BuildRate(workers);
+        }
+
         void EconomyUpdate(float dt)
         {
             _economyAccum += dt;
@@ -497,6 +592,23 @@ namespace Vexillum.Core.Sim
             // Prezzi del commercio: tornano verso il valore base
             foreach (var tp in Teams)
                 for (int r = 0; r < 3; r++) tp.Price[r] += (1f - tp.Price[r]) * Math.Min(1f, GameRules.TradeRecover * step);
+
+            // Domanda dei cantieri in questo passo, per squadra: se supera le scorte, tutti avanzano in proporzione
+            for (int t = 0; t < N; t++) { _buildDemW[t] = 0f; _buildDemG[t] = 0f; }
+            foreach (var b in Buildings)
+            {
+                if (b.Destroyed || b.Demolished || b.Complete || b.BuildTime <= 0f) continue;
+                float ns = Math.Min(NominalBuildStep(b, step), b.BuildLeft);
+                if (ns <= 0f) continue;
+                _buildDemW[b.Team] += b.CostWood * ns / b.BuildTime;
+                _buildDemG[b.Team] += b.CostGold * ns / b.BuildTime;
+            }
+            for (int t = 0; t < N; t++)
+            {
+                _buildShareW[t] = Share(Teams[t].Wood, _buildDemW[t]);
+                _buildShareG[t] = Share(Teams[t].Gold, _buildDemG[t]);
+                BuildShare[t] = Math.Min(_buildDemW[t] > 0f ? _buildShareW[t] : 1f, _buildDemG[t] > 0f ? _buildShareG[t] : 1f);
+            }
 
             // Costruzione: avanza solo con lavoratori al cantiere (più lavoratori, più veloce); i punti vita crescono fino al massimo.
             // Gli edifici finiti ma danneggiati vengono riparati dai lavoratori che ci lavorano.
@@ -510,9 +622,19 @@ namespace Vexillum.Core.Sim
                     if (rn > 0) b.Hp = Math.Min(b.MaxHp, b.Hp + rn * GameRules.WorkerRepairRate * b.MaxHp / Math.Max(10f, b.BuildTime) * step);
                     continue;
                 }
-                int workers = WorkersAt(b);
-                if (workers == 0) continue;
-                float bstep = (Teams[b.Team].Techs[GameRules.TechArgano] ? step * GameRules.CraneBuildMul : step) * BuildRate(workers);
+                float bstep = NominalBuildStep(b, step);
+                if (bstep <= 0f) continue;
+                // Il costo si consuma con l'avanzamento; con poche risorse tutti i cantieri della squadra rallentano insieme
+                float share = WorkShare(0f, b.CostWood, b.CostGold, 1f, _buildShareW[b.Team], _buildShareG[b.Team]);
+                bstep = Math.Min(bstep * share, b.BuildLeft);
+                if (bstep <= 0f) continue;
+                if (b.BuildTime > 0f)
+                {
+                    var bt = Teams[b.Team];
+                    float pw = b.CostWood * bstep / b.BuildTime, pg = b.CostGold * bstep / b.BuildTime;
+                    bt.Wood = Math.Max(0f, bt.Wood - pw); bt.Gold = Math.Max(0f, bt.Gold - pg);
+                    WoodSpent[b.Team, (int)b.Kind] += pw;
+                }
                 b.BuildLeft -= bstep;
                 b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * (1f - GameRules.BuildingStartHpFraction) * bstep / b.BuildTime);
                 if (b.BuildLeft <= 0f)
@@ -624,8 +746,8 @@ namespace Vexillum.Core.Sim
                     switch (b.Kind)
                     {
                         case BuildingKind.Fattoria: if (b.Granary != null) pf += GameRules.FarmFood * FarmMul(b) * (1f + (td.Techs[GameRules.TechRotazione] ? GameRules.FarmTechBonus : 0f) + (td.Techs[GameRules.TechAratro] ? GameRules.FarmTechBonus : 0f)); break;
-                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
-                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level) * GatherMul(WorkersAt(b)); break;
+                        case BuildingKind.Segheria: pw += GameRules.SawmillWood * GameRules.ExtractorYield(b.Level) * GatherMul(Math.Min(WorkersAt(b), GatherCapOf(b))); break;
+                        case BuildingKind.Miniera: pg += GameRules.MineGold * GameRules.ExtractorYield(b.Level) * GatherMul(Math.Min(WorkersAt(b), GatherCapOf(b))); break;
                     }
                 }
                 pf *= civ.FoodProduction; pw *= civ.WoodProduction; pg *= civ.GoldProduction;
@@ -884,29 +1006,48 @@ namespace Vexillum.Core.Sim
                 var td = Teams[t];
                 if (td.Eliminated) continue;
                 for (int c = 0; c < UnitClasses.Count; c++) SyncForming(td, c);
+                // Avvio: ogni edificio libero prende la prossima unità dalla coda, altrimenti dall'autoproduzione (in ordine di sequenza).
+                // Non si paga nulla all'avvio: il costo si consuma mentre l'unità si addestra.
                 foreach (var b in Buildings)
                 {
-                    if (b.Team != t || !IsUnitTrainer(b)) continue;
+                    if (b.Team != t || !IsUnitTrainer(b) || b.Training >= 0) continue;
+                    StartNextTraining(t, td, b);
+                }
+                // Domanda di questo passo e quota possibile per risorsa (oltre la riserva che l'IA tiene per l'evoluzione)
+                float df = 0f, dw = 0f, dg = 0f;
+                foreach (var b in Buildings)
+                {
+                    if (b.Team != t || !IsUnitTrainer(b) || b.Training < 0 || b.TrainTotal <= 0f) continue;
+                    GameRules.UnitCost(td.Civ.Stats((UnitClass)b.Training), out float f, out float w, out float g);
+                    float k = Math.Min(dt, b.TrainLeft) / b.TrainTotal;
+                    df += f * k; dw += w * k; dg += g * k;
+                }
+                float sf = Share(td.Food - td.ReserveFood, df), sw = Share(td.Wood - td.ReserveWood, dw), sg = Share(td.Gold - td.ReserveGold, dg);
+                TrainShare[t] = Math.Min(df > 0f ? sf : 1f, Math.Min(dw > 0f ? sw : 1f, dg > 0f ? sg : 1f));
+                foreach (var b in Buildings)
+                {
+                    if (b.Team != t || !IsUnitTrainer(b) || b.Training < 0) continue;
                     // Più unità nello stesso passo se il tempo per unità è inferiore al passo (il tempo residuo si riporta)
-                    float time = dt;
-                    for (int guard = 0; guard < 40; guard++)
+                    float rem = dt;
+                    for (int guard = 0; guard < 40 && b.Training >= 0 && rem > 1e-6f; guard++)
                     {
-                        if (b.Training >= 0)
+                        var cls = (UnitClass)b.Training;
+                        GameRules.UnitCost(td.Civ.Stats(cls), out float f, out float w, out float g);
+                        float share = WorkShare(f, w, g, sf, sw, sg);
+                        if (share <= 0f) break;
+                        float adv = Math.Min(rem * share, b.TrainLeft);
+                        if (b.TrainTotal > 0f && adv > 0f)
                         {
-                            if (b.TrainLeft > time) { b.TrainLeft -= time; break; }
-                            time -= b.TrainLeft; AddRecruit(t, (UnitClass)b.Training, b.Pos, b.Radius, b); b.Training = -1;
+                            float k = adv / b.TrainTotal;
+                            td.Food = Math.Max(0f, td.Food - f * k); td.Wood = Math.Max(0f, td.Wood - w * k); td.Gold = Math.Max(0f, td.Gold - g * k);
+                            WoodSpent[t, SpentUnits] += w * k;
                         }
-                        // Prossima unità: dalla coda, altrimenti l'autoproduzione (una alla volta)
-                        int next = b.TrainQueue.Count > 0 ? (int)b.TrainQueue[0] : b.AutoClass;
-                        if (next < 0) break;
-                        var st = td.Civ.Stats((UnitClass)next);
-                        if (st.Tier > td.Tier) break;
-                        GameRules.UnitCost(st, out float f, out float w, out float g);
-                        if (td.Food < f || td.Wood < w || td.Gold < g) break;
-                        if ((f > 0f && td.Food - f < td.ReserveFood) || (w > 0f && td.Wood - w < td.ReserveWood) || (g > 0f && td.Gold - g < td.ReserveGold)) break;
-                        td.Food -= f; td.Wood -= w; td.Gold -= g; WoodSpent[t, SpentUnits] += w;
-                        if (b.TrainQueue.Count > 0) b.TrainQueue.RemoveAt(0);
-                        b.Training = next; b.TrainLeft = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
+                        b.TrainLeft -= adv;
+                        rem -= adv / share;
+                        if (b.TrainLeft > 1e-5f) break;
+                        AddRecruit(t, cls, b.Pos, b.Radius, b); b.Training = -1; b.TrainLeft = 0f; b.TrainTotal = 0f;
+                        // La prossima parte subito, nello stesso passo
+                        StartNextTraining(t, td, b);
                     }
                 }
                 // Raggruppamento automatico: le unità radunate diventano un reggimento quando sono almeno MinGroup
@@ -918,6 +1059,21 @@ namespace Vexillum.Core.Sim
                             TryGroup(t, (UnitClass)c, 0);
                 }
             }
+        }
+
+        /// <summary>Avvia la prossima unità dell'edificio: prima la coda, poi la sequenza dell'autoproduzione. false se non c'è nulla da fare.</summary>
+        bool StartNextTraining(int t, SimTeam td, SimBuilding b)
+        {
+            bool fromQueue = b.TrainQueue.Count > 0;
+            int next = fromQueue ? (int)b.TrainQueue[0] : b.AutoClass;
+            if (next < 0) return false;
+            var st = td.Civ.Stats((UnitClass)next);
+            if (st.Tier > td.Tier) return false;
+            if (fromQueue) b.TrainQueue.RemoveAt(0);
+            else b.AutoIndex = (b.AutoIndex + 1) % b.AutoPattern.Count;
+            b.Training = next;
+            b.TrainLeft = b.TrainTotal = GameRules.UnitTrainTime(st) * TrainTimeMul(t, (UnitClass)next);
+            return true;
         }
 
         bool CanAffordAny(SimTeam td)

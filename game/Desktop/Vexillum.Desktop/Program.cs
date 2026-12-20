@@ -182,8 +182,24 @@ namespace Vexillum.Desktop
                     var td = session.Match.Teams[Session.PlayerTeam];
                     td.Wood = td.Gold = td.Food = 99999f; td.Tier = 3;
                     controls.ClearSelection();
-                    foreach (var wk in session.Match.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
-                    if (pageArg != "worker") hud.ShotPage = pageArg;
+                    if (pageArg == "auto")
+                    {
+                        // Caserma con la produzione automatica a sequenza (2 fanti leggeri, 1 pesante) e un cantiere che aspetta il legno
+                        var cp = td.CapitalPos;
+                        var cz = session.Match.AddBuildingForTest(Session.PlayerTeam, BuildingKind.Caserma, cp + new Vec2(cp.X < 0f ? 30f : -30f, -50f));
+                        session.Match.Apply(GameCommand.AutoStart(Session.PlayerTeam, cz.Id));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaLeggera));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaLeggera));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaPesante));
+                        for (int k = 0; k < 30; k++) session.Match.Step();
+                        controls.SelectedBuilding = cz.Id;
+                        view.CenterOn(cz.Pos);
+                    }
+                    else
+                    {
+                        foreach (var wk in session.Match.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
+                        if (pageArg != "worker") hud.ShotPage = pageArg;
+                    }
                 }
                 view.ClampCamera();
             }

@@ -24,6 +24,8 @@ namespace Vexillum.Desktop
         /// <summary>Reggimento nemico sotto ispezione (solo informazioni).</summary>
         public ushort Inspected;
         public int PlaceKind = -1;
+        /// <summary>Livello dell'edificio da posare: 2 = Segheria o Miniera avanzata.</summary>
+        public int PlaceLevel = 1;
         /// <summary>Perché l'edificio non si può posare sotto il puntatore (null se si può).</summary>
         public string PlaceProblemText;
         /// <summary>Menu di costruzione aperto col clic destro: punto della finestra (pixel reali) dove compare; null se chiuso.</summary>
@@ -635,7 +637,7 @@ namespace Vexillum.Desktop
             if (Raylib.IsMouseButtonPressed(MouseButton.Left) && !overUi && !Ui.ClickUsed)
             {
                 if (!valid) { session.Notify(problem); return; }
-                session.Issue(GameCommand.Build(team, kind, pos, OwnWorkers(match)));
+                session.Issue(GameCommand.Build(team, kind, pos, OwnWorkers(match), GameRules.HasAdvanced(kind) ? PlaceLevel : 1));
                 Audio.Play(Sfx.Place, 0.8f);
                 if (!(Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift))) { PlaceKind = -1; view.GhostKind = -1; }
             }

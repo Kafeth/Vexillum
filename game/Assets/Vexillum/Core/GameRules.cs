@@ -95,6 +95,8 @@ namespace Vexillum.Core
         /// </summary>
         public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 30f;
         public const int StartWorkers = 3, MaxWorkerQueue = 20;
+        /// <summary>Voci massime nella sequenza dell'autoproduzione di un edificio.</summary>
+        public const int MaxAutoPattern = 12;
 
         // ───────── Visione (dicembre 2026) ─────────
         // Raggi bassi per soldati ed edifici, alti per esploratori e torri. L'altezza conta: chi sta in alto vede più lontano
@@ -116,6 +118,10 @@ namespace Vexillum.Core
         public const float HeightRangeGain = 0.012f;
         /// <summary>Non c'è più un limite ai lavoratori (dicembre 2026): resta solo per i testi, come valore molto alto.</summary>
         public const int MaxWorkers = 9999;
+        /// <summary>Lavoratori al massimo su un giacimento (segheria o miniera, dicembre 2026: prima nessun limite); negli edifici avanzati (livello 2 e oltre) il doppio.</summary>
+        public const int GatherCap = 5, GatherCapAdvanced = 10;
+        /// <summary>Limite di lavoratori su un giacimento al livello indicato.</summary>
+        public static int GatherCapFor(int level) { return level >= 2 ? GatherCapAdvanced : GatherCap; }
         /// <summary>Lavoratori ai giacimenti: il primo aggiunge il 50% della resa di base, ogni altro l'80% del precedente (tetto teorico ×3,5).</summary>
         public const float GatherFirst = 0.5f, GatherDecay = 0.8f;
         public const float WorkerExtraRate = 0.6f;
@@ -620,7 +626,39 @@ namespace Vexillum.Core
         }
 
         /// <summary>Costo completo (legno, oro) e durata di costruzione.</summary>
+        /// <summary>
+        /// Costruzione e addestramento più lenti (dicembre 2026, "stile Planetary Annihilation"): i tempi di base si moltiplicano per questi
+        /// fattori, e il costo non si paga più tutto subito ma si consuma poco a poco mentre il lavoro avanza (vedi SimMatch.Economy).
+        /// </summary>
+        public const float BuildTimeScale = 2f, TrainTimeScale = 1.5f;
+
+        /// <summary>Costo (legno, oro) e tempo di lavoro di un edificio, già con <see cref="BuildTimeScale"/>.</summary>
         public static void BuildingCostFull(BuildingKind k, out float wood, out float gold, out float seconds)
+        {
+            BuildingCostBase(k, out wood, out gold, out seconds);
+            seconds *= BuildTimeScale;
+        }
+
+        /// <summary>Edifici avanzati costruibili direttamente: Segheria e Miniera di livello 2 dal tier 2.</summary>
+        public static bool HasAdvanced(BuildingKind k) { return k == BuildingKind.Segheria || k == BuildingKind.Miniera; }
+
+        /// <summary>Costo e tempo di un edificio costruito direttamente al livello indicato (base più i miglioramenti fino a quel livello).</summary>
+        public static void BuildingCostAt(BuildingKind k, int level, out float wood, out float gold, out float seconds)
+        {
+            BuildingCostFull(k, out wood, out gold, out seconds);
+            if (!HasAdvanced(k)) return;
+            for (int l = 2; l <= level; l++)
+                if (ExtractorUpgrade(l, out float uw, out float ug, out float us)) { wood += uw; gold += ug; seconds += us * BuildTimeScale; }
+        }
+
+        /// <summary>Nome dell'estrattore al livello indicato (dal 2: avanzato).</summary>
+        public static string ExtractorName(BuildingKind k, int level)
+        {
+            string n = k == BuildingKind.Segheria ? "segheria" : "miniera d'oro";
+            return level >= 3 ? n + " avanzata (liv. 3)" : level == 2 ? n + " avanzata" : n;
+        }
+
+        static void BuildingCostBase(BuildingKind k, out float wood, out float gold, out float seconds)
         {
             gold = 0f;
             switch (k)
@@ -771,7 +809,7 @@ namespace Vexillum.Core
         public static float UnitTrainTime(UnitStats st)
         {
             float t = st.RecruitTime / System.Math.Max(1, st.RegimentSize) * (IsSiegeStats(st) ? SiegeTimeScale : UnitTimeScale);
-            return System.Math.Clamp(t, MinUnitTrainTime, MaxUnitTrainTime);
+            return System.Math.Clamp(t, MinUnitTrainTime, MaxUnitTrainTime) * TrainTimeScale;
         }
 
         /// <summary>Armi d'assedio: arieti, mangani e baliste.</summary>
