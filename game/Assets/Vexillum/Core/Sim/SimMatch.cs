@@ -219,7 +219,8 @@ namespace Vexillum.Core.Sim
         readonly double[] _statWhy = new double[3];
         int _statSamples, _statPeakUnits;
         readonly float[,] _tierAt = TierAtInit();
-        readonly float[] _townHitAt = PerPlayer(-1f), _townHalfAt = PerPlayer(-1f);
+        readonly float[] _townHitAt = PerPlayer(-1f), _townHalfAt = PerPlayer(-1f), _firstHitAt = PerPlayer(-1f);
+        readonly int[] _buildingsLost = new int[SimSettings.MaxPlayers];
         static float[,] TierAtInit() { var a = new float[SimSettings.MaxPlayers, 5]; for (int t = 0; t < SimSettings.MaxPlayers; t++) for (int k = 2; k < 5; k++) a[t, k] = -1f; return a; }
 
         void SampleStats()
@@ -273,7 +274,8 @@ namespace Vexillum.Core.Sim
         {
             var res = new SimResult(N) { Winner = Winner, Time = Time, Reason = EndReason };
             res.PeakUnits = _statPeakUnits;
-            for (int t = 0; t < N; t++) { for (int k = 0; k < 5; k++) res.TierAt[t, k] = _tierAt[t, k]; res.TownHitAt[t] = _townHitAt[t]; res.TownHalfAt[t] = _townHalfAt[t]; }
+            for (int t = 0; t < N; t++) { for (int k = 0; k < 5; k++) res.TierAt[t, k] = _tierAt[t, k]; res.TownHitAt[t] = _townHitAt[t]; res.TownHalfAt[t] = _townHalfAt[t]; res.FirstHitAt[t] = _firstHitAt[t]; res.WorkersLost[t] = Teams[t].WorkersLost; }
+            for (int t = 0; t < N; t++) res.BuildingsLost[t] = _buildingsLost[t];
             for (int t = 0; t < N; t++) res.Traded[t] = Teams[t].Traded[0] + Teams[t].Traded[1] + Teams[t].Traded[2];
             for (int t = 0; t < N && _statSamples > 0; t++)
             {

@@ -200,6 +200,7 @@ namespace VexillumTool
         {
             var st = new SimSettings { Seed = int.Parse(Arg(args, "--seed", "7"), Ci), MapId = Arg(args, "--map", "anello"), CivA = Arg(args, "--civs", "comuni,selvascura").Split(',')[0], CivB = Arg(args, "--civs", "comuni,selvascura").Split(',')[1], LevelA = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : AiLevel.Media, LevelB = Arg(args, "--level", "media") == "difficile" ? AiLevel.Difficile : AiLevel.Media, MaxSeconds = float.Parse(Arg(args, "--duration", "3000"), Ci) };
             st.ClassicA = Arg(args, "--classic", "") == "0"; st.ClassicB = Arg(args, "--classic", "") == "1";
+            st.CalmA = Arg(args, "--calm", "") == "0" || Arg(args, "--calm", "") == "both"; st.CalmB = Arg(args, "--calm", "") == "1" || Arg(args, "--calm", "") == "both";
             var m = new SimMatch(st);
             if (Arg(args, "--deaths", null) != null) m.DebugWorkerDeaths = new List<string>();
             float next = 0f;
