@@ -205,14 +205,24 @@ namespace Vexillum.Desktop
             Raylib.DrawRectangleRec(r, bg);
             Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
             var col = enabled ? Text : new Color(110, 112, 122, 255);
-            if (glyph.StartsWith("@") && Icons.Draw(glyph.Substring(1), new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8), enabled)) { }
+            float pad = glyph.StartsWith("@") && Icons.IsPortrait(glyph.Substring(1)) ? 1f : 4f;
+            if (glyph.StartsWith("@") && Icons.Draw(glyph.Substring(1), new Rectangle(r.X + pad, r.Y + pad, r.Width - 2 * pad, r.Height - 2 * pad), enabled))
+            {
+                if (pad < 2f) Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
+            }
             else
             {
                 float size = 17f;
                 while (size > 10f && Measure(glyph, size) > r.Width - 6f) size -= 1f;
                 LabelCenter(glyph, r.X + r.Width * 0.5f, r.Y + (r.Height - size) * 0.5f - (badge != null ? 3f : 1f), size, col);
             }
-            if (badge != null) LabelRight(badge, r.X + r.Width - 3f, r.Y + r.Height - 13f, 10f, enabled ? Dim : new Color(100, 102, 112, 255));
+            if (badge != null)
+            {
+                // targhetta scura sotto il numero, leggibile anche sui ritratti chiari
+                float bw = Measure(badge, 10f) + 5f;
+                Raylib.DrawRectangleRec(new Rectangle(r.X + r.Width - bw - 1f, r.Y + r.Height - 14f, bw, 13f), new Color(16, 18, 24, 190));
+                LabelRight(badge, r.X + r.Width - 3f, r.Y + r.Height - 13f, 10f, enabled ? Text : new Color(100, 102, 112, 255));
+            }
             if (hover && tip != null) Tooltip = tip;
             if (hover && enabled && LeftPressed && !ClickUsed) { ClickUsed = true; Audio.Play(Sfx.Click); return true; }
             return false;
