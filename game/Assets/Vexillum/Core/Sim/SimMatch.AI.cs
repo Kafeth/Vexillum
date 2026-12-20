@@ -154,6 +154,16 @@ namespace Vexillum.Core.Sim
                 if (td.Eliminated || !Settings.AiControls(t)) continue;
                 if (_aiTimers[t] < _ai[t].Tick) continue;
                 _aiTimers[t] = 0f;
+                // L'IA ragiona sulle scorte libere: tolto ciò che cantieri e addestramenti in corso devono ancora consumare
+                BeginAiView(t);
+                try { AITurn(t, td); }
+                finally { EndAiView(t); }
+            }
+        }
+
+        void AITurn(int t, SimTeam td)
+        {
+            {
                 var own = new List<SimRegiment>();
                 // Si vede solo ciò che sta nel raggio di visione (vedi SimMatch.Intel.cs)
                 var enemies = new List<SimRegiment>(_visibleEnemies[t]);
@@ -174,9 +184,9 @@ namespace Vexillum.Core.Sim
                     AITrade(t, td);
                     AIMerge(t, own);
                 }
-                if (own.Count == 0) continue;
+                if (own.Count == 0) return;
                 if (!Settings.BattleMode) AIScout(t, own);
-                if (own.Count == 0) continue;
+                if (own.Count == 0) return;
 
                 // 1) Difesa del Municipio
                 var threats = enemies.FindAll(e => Vec2.Distance(e.Centroid, td.CapitalPos) < 300f);
@@ -198,7 +208,7 @@ namespace Vexillum.Core.Sim
                 {
                     AIRaid(t, own, threats.Count > 0);
                     own.RemoveAll(r => _aiRaiders[t].Contains(r.Id));
-                    if (own.Count == 0) continue;
+                    if (own.Count == 0) return;
                 }
 
                 // 2) Obiettivo strategico

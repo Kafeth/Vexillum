@@ -154,13 +154,13 @@ namespace Vexillum.Core.Sim
             }
         }
 
-        SimBuilding AddBuilding(int team, BuildingKind kind, Vec2 pos, bool complete, int deposit)
+        SimBuilding AddBuilding(int team, BuildingKind kind, Vec2 pos, bool complete, int deposit, int level = 1)
         {
-            GameRules.BuildingCostFull(kind, out float wood, out float goldCost, out float seconds);
-            float maxHp = BuildingMaxHpFor(team, kind, 1);
+            GameRules.BuildingCostAt(kind, level, out float wood, out float goldCost, out float seconds);
+            float maxHp = BuildingMaxHpFor(team, kind, level);
             var b = new SimBuilding
             {
-                Id = _nextBuildingId++, Team = team, Kind = kind, Pos = pos, MaxHp = maxHp,
+                Id = _nextBuildingId++, Team = team, Kind = kind, Pos = pos, MaxHp = maxHp, Level = level, CostWood = wood, CostGold = goldCost,
                 Radius = GameRules.BuildingRadiusOf(kind), Complete = complete, Deposit = deposit,
                 BuildTime = seconds, BuildLeft = complete ? 0f : seconds,
                 Hp = complete ? maxHp : maxHp * GameRules.BuildingStartHpFraction,

@@ -212,6 +212,19 @@ namespace Vexillum.Desktop
                                 session.Issue(GameCommand.Train(Session.PlayerTeam, bb.Id, uc, 1));
                         view.CenterOn(bb.Pos);
                     }
+                    else if (pageArg == "auto")
+                    {
+                        // Caserma con la produzione automatica a sequenza (2 fanti leggeri, 1 pesante) e un cantiere che aspetta il legno
+                        var cp = td.CapitalPos;
+                        var cz = session.Match.AddBuildingForTest(Session.PlayerTeam, BuildingKind.Caserma, cp + new Vec2(cp.X < 0f ? 30f : -30f, -50f));
+                        session.Match.Apply(GameCommand.AutoStart(Session.PlayerTeam, cz.Id));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaLeggera));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaLeggera));
+                        session.Match.Apply(GameCommand.AutoAdd(Session.PlayerTeam, cz.Id, (int)UnitClass.FanteriaPesante));
+                        for (int k = 0; k < 30; k++) session.Match.Step();
+                        controls.SelectedBuilding = cz.Id;
+                        view.CenterOn(cz.Pos);
+                    }
                     else
                     {
                         foreach (var wk in m.Workers) if (wk.Team == Session.PlayerTeam && !wk.Dead) { controls.SelectedWorkers.Add(wk.Id); break; }
