@@ -712,6 +712,7 @@ namespace Vexillum.Core.Sim
                 b.Destroyed = true;
                 removed = true;
                 if (b.Deposit >= 0) DepositOwner[b.Deposit] = null;
+                if (!b.Demolished && b.Team >= 0 && b.Team < N) _buildingsLost[b.Team]++;
                 if (b.Kind == BuildingKind.Muro) { _walls[b.Team].Remove(b); WallsChanged(); }
                 if (Settings.RecordEvents)
                     Events.Add(ReplayEvent.BuildingDestroyed(Time, b.Id, (byte)b.Team, (byte)b.Kind, (byte)(b.Demolished ? b.Team : PrimaryFoe(b.Team))));

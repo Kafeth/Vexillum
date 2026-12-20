@@ -345,6 +345,7 @@ namespace Vexillum.Core.Sim
             if (src != null && GameRules.IsSiegeClass(src.Class) && Teams[src.Team].Techs[GameRules.TechIngegneria]) amount *= GameRules.EngineeringMul;
             if (b.Kind == BuildingKind.Muro && (src == null || !GameRules.IsSiegeClass(src.Class))) amount *= GameRules.WallNonSiegeDamageMul;
             if (src != null) src.DamageDealt += Math.Min(b.Hp, amount);
+            if (src != null && _firstHitAt[b.Team] < 0f) _firstHitAt[b.Team] = Time;
             b.Hp -= amount;
         }
 

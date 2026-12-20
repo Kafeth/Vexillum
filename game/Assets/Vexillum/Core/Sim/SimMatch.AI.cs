@@ -172,6 +172,7 @@ namespace Vexillum.Core.Sim
                 foreach (var r in Regiments)
                     if (r.Alive > 0 && r.Team == t && !r.Forming) (r.Class == UnitClass.Esploratore ? scouts : own).Add(r);
 
+                if (!Settings.BattleMode && Aggressive(t)) _aiTrade[t] = EvaluateTrade(t);
                 if (!Settings.BattleMode)
                 {
                     UpdateNeeds(t, td, _ai[t].Tick);
@@ -206,7 +207,7 @@ namespace Vexillum.Core.Sim
                 // 1b) Incursioni: reggimenti veloci vanno a distruggere granai e fattorie nemici noti (il cibo è il tetto dell'esercito)
                 if (!Settings.BattleMode)
                 {
-                    AIRaid(t, own, threats.Count > 0);
+                    if (Aggressive(t)) AIHarass(t, own, threats.Count > 0); else AIRaid(t, own, threats.Count > 0);
                     own.RemoveAll(r => _aiRaiders[t].Contains(r.Id));
                     if (own.Count == 0) return;
                 }
@@ -229,10 +230,10 @@ namespace Vexillum.Core.Sim
                 // Difese statiche: nell'assalto al Municipio si abbattono prima torri e castelli che lo proteggono (entro 200 m), con
                 // l'assedio; il resto dell'ondata aspetta fuori portata. Prima tutti marciavano sul Municipio sotto il loro tiro.
                 SimBuilding defTarget = null;
+                bool haveSiege = false;
                 if (tg == -2 && !Settings.BattleMode)
                 {
                     var etown = Teams[PrimaryFoe(t)].Municipio;
-                    bool haveSiege = false;
                     foreach (var o in own) if (GameRules.IsSiegeClass(o.Class) && o.Class != UnitClass.Balista && (!_aiWave[t] || _aiWaveSet[t].Contains(o.Id))) { haveSiege = true; break; }
                     if (haveSiege && !etown.Destroyed)
                     {
@@ -267,7 +268,9 @@ namespace Vexillum.Core.Sim
                     if (!_aiWave[t])
                     {
                         if (_aiWaitSince[t] < 0f) _aiWaitSince[t] = Time;
-                        if (atStage >= (finish ? 0.4f : 0.7f) * total || Time - _aiWaitSince[t] > (finish ? 60f : 150f))
+                        // IA aggressiva (SimMatch.Aggro.cs): si parte con meno forze radunate e si aspetta meno
+                        float stFrac = Aggressive(t) ? Ag(t).StageFrac : 0.7f, stWait = Aggressive(t) ? Ag(t).StageWait : 150f;
+                        if (atStage >= (finish ? 0.4f : stFrac) * total || Time - _aiWaitSince[t] > (finish ? 60f : stWait))
                         {
                             _aiWave[t] = true; _aiWaveSize[t] = total; _aiWaitSince[t] = -1f; _aiSiegeTarget[t] = 0; _aiSiegeReleased[t].Clear();
                             _aiWaveStart[t] = Time; _aiWaveHp[t] = Teams[PrimaryFoe(t)].Municipio.Hp;
@@ -295,7 +298,8 @@ namespace Vexillum.Core.Sim
                             if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f) waiting += r.Alive;
                         if (waiting <= 0f) _aiReinfSince[t] = -1f;
                         else if (_aiReinfSince[t] < 0f) _aiReinfSince[t] = Time;
-                        if (waiting > 0f && (waiting >= 0.3f * committed || Time - _aiReinfSince[t] > 90f))
+                        float rfFrac = Aggressive(t) ? Ag(t).ReinfFrac : 0.3f, rfWait = Aggressive(t) ? Ag(t).ReinfWait : 90f;
+                        if (waiting > 0f && (waiting >= rfFrac * committed || Time - _aiReinfSince[t] > rfWait))
                         {
                             foreach (var r in own)
                                 if (!_aiWaveSet[t].Contains(r.Id) && Vec2.Distance(r.Centroid, stage) < 110f)
@@ -304,7 +308,9 @@ namespace Vexillum.Core.Sim
                         }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
                         bool stale = !dominant && Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
-                        if (committed < 0.2f * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
+                        // Scambio favorevole (rimpiazziamo più in fretta): l'ondata insiste fino al 10% invece di tornare al 20%
+                        float keep = Aggressive(t) && _aiTrade[t] >= 1.3f ? 0.1f : 0.2f;
+                        if (committed < keep * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
                     }
                     launch = _aiWave[t];
                 }
@@ -435,7 +441,7 @@ namespace Vexillum.Core.Sim
                         {
                             float ownForce = LocalForce(own, near.Centroid, 250f);
                             float enemyForce = LocalForce(enemies, near.Centroid, 250f);
-                            if (ownForce >= enemyForce * 0.8f)
+                            if (ownForce >= enemyForce * EngageRatio(t))
                             {
                                 if (!(r.Order.Active && (r.Order.Target != null || r.Order.TargetBuilding != null))) Attack(r, near);
                                 continue;
@@ -459,6 +465,16 @@ namespace Vexillum.Core.Sim
                             if (Vec2.Distance(r.Centroid, wp) > 40f && !(r.Order.Active && r.Order.TargetBuilding == null && Vec2.Distance(r.Order.Destination, wp) < 15f))
                                 r.Order = new SimOrder { Active = true, Destination = wp, SpeedLimit = _aiWaveSpeed[t] };
                             continue;
+                        }
+                        // IA aggressiva: senza macchine d'assedio nell'ondata le unità normali (4% sul Municipio) distruggono l'economia attorno
+                        if (!Settings.BattleMode && !haveSiege && Aggressive(t) && !EnemyTownFinishing(t) && !GameRules.IsSiegeClass(r.Class))
+                        {
+                            var eco = WaveEconomyTarget(t, r.Centroid);
+                            if (eco != null)
+                            {
+                                if (r.Order.TargetBuilding != eco) r.Order = new SimOrder { Active = true, Destination = eco.Pos, TargetBuilding = eco };
+                                continue;
+                            }
                         }
                         if (!m.Destroyed && r.Order.TargetBuilding != m)
                             r.Order = new SimOrder { Active = true, Destination = m.Pos, TargetBuilding = m, SpeedLimit = Settings.BattleMode ? 0f : _aiWaveSpeed[t] };
@@ -842,7 +858,11 @@ namespace Vexillum.Core.Sim
             // La soglia di superiorità cala col tempo: dopo PressureStart l'IA si accontenta di forze pari (fino a 0,9×) e prova l'assedio
             var ai = _ai[team];
             float relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / AiPressureRamp));
-            float need = (ai.Assault - relax * (ai.Assault - 0.9f)) * _aiAssaultMul[team];
+            // IA aggressiva (SimMatch.Aggro.cs): superiorità di partenza minore e rampa dimezzata
+            bool aggro = Aggressive(team);
+            float assault0 = aggro ? Ag(team).Assault : ai.Assault;
+            if (aggro) relax = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart) / (AiPressureRamp * 0.5f)));
+            float need = (assault0 - relax * (assault0 - (aggro ? 0.8f : 0.9f))) * _aiAssaultMul[team];
             // Senza limite di tempo la partita deve finire: dopo la fase di pressione la soglia continua a calare (fino a 0,1×) e anche la forza minima
             float late = Math.Min(1f, Math.Max(0f, (Time - ai.PressureStart - AiPressureRamp) / AiPressureRamp));
             need -= late * 0.5f;
@@ -853,12 +873,15 @@ namespace Vexillum.Core.Sim
                 if (!Allied(kb.Team, team) && !kb.Destroyed && kb.Complete && IsBuildingKnown(team, kb) && Vec2.Distance(kb.Pos, Teams[PrimaryFoe(team)].CapitalPos) < 150f)
                     fort += kb.Kind == BuildingKind.Castello ? 0.5f : (kb.Kind == BuildingKind.Torre ? 0.1f : 0f);
             need += fort;
+            // Scambio di unità (SimMatch.Aggro.cs): chi rimpiazza le perdite più in fretta attacca anche alla pari, per consumare
+            // l'esercito nemico; chi le rimpiazza più lentamente chiede un po' più di superiorità
+            if (aggro && !Settings.BattleMode) need = Math.Max(Math.Min(need, 0.5f), need / Math.Max(0.8f, Math.Min(1.6f, _aiTrade[team])));
             // Colpo di grazia: un Municipio nemico visto sotto il 30% dei punti vita si attacca anche in leggera inferiorità
             // (prima un Municipio a 200 punti vita su 20.000 restava in piedi per 10 minuti mentre l'esercito si radunava)
             bool finishing = EnemyTownFinishing(team);
             if (finishing) { need = Math.Min(need, 0.6f); minForce *= 0.5f; }
             // L'assalto al Municipio parte solo dal tier 2 (o a partita molto avanzata): prima si costruisce l'esercito vero
-            bool ready = Teams[team].Tier >= 2 || Time > ai.PressureStart + 600f;
+            bool ready = Teams[team].Tier >= 2 || Time > ai.PressureStart + (aggro ? Ag(team).NoTierDelay : 600f);
             // Tregua per i principianti: Facile non assalta il Municipio prima di Grace secondi (contro un giocatore fermo il primo
             // assalto arrivava in mediana a 19 minuti ma a volte già a 11,7)
             if (Time < ai.Grace) ready = false;
@@ -1366,7 +1389,7 @@ namespace Vexillum.Core.Sim
         {
             var steps = _aiOrder[team] ?? BuildOrderFor(Teams[team].Civ.Id, _aiStyle[team]);
             string step = _aiBo[team] < steps.Length ? steps[_aiBo[team]].Kind + ":" + steps[_aiBo[team]].Class + "/" + steps[_aiBo[team]].Building + "x" + steps[_aiBo[team]].N : "-";
-            return "bo " + _aiBo[team] + "/" + steps.Length + " " + step + (_aiBoActive[team] ? " attivo" : "") + (_aiSaving[team] ? " risparmio" : "") + " coda " + RegimentBacklog(team).ToString("F2");
+            return "scambio " + _aiTrade[team].ToString("F2") + " bo " + _aiBo[team] + "/" + steps.Length + " " + step + (_aiBoActive[team] ? " attivo" : "") + (_aiSaving[team] ? " risparmio" : "") + " coda " + RegimentBacklog(team).ToString("F2");
         }
 
         bool AIBuildOrder(int team, SimTeam td)

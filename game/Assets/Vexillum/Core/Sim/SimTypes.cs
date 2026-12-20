@@ -20,6 +20,8 @@ namespace Vexillum.Core.Sim
         public bool Legacy;
         /// <summary>IA com'era prima delle correzioni di dicembre 2026 (espansione, lavoratori al sicuro, assedio): solo per le misure A/B.</summary>
         public bool Classic;
+        /// <summary>IA com'era prima della spinta all'aggressività (incursioni precoci, ondate continue): solo per le misure A/B.</summary>
+        public bool Calm;
     }
 
     /// <summary>Parametri di una partita simulata senza interfaccia.</summary>
@@ -64,6 +66,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Se true l'IA della squadra gioca com'era prima delle correzioni di dicembre 2026 (vedi SimMatch.Expand.cs): serve alle misure A/B.</summary>
         public bool ClassicA, ClassicB;
         public bool Classic(int team) { return Legacy(team) || (Players != null ? Players[team].Classic : (team == 0 ? ClassicA : ClassicB)); }
+        /// <summary>Se true l'IA della squadra gioca com'era prima della spinta all'aggressività (vedi SimMatch.Aggro.cs): serve alle misure A/B.</summary>
+        public bool CalmA, CalmB;
+        public bool Calm(int team) { return Classic(team) || (Players != null ? Players[team].Calm : (team == 0 ? CalmA : CalmB)); }
         /// <summary>L'IA comanda questa squadra?</summary>
         public bool AiControls(int team) { return !NoAi && !HumanOf(team); }
         public int BattleRegiments = 24;
@@ -274,7 +279,8 @@ namespace Vexillum.Core.Sim
             Damage = new float[n, UnitClasses.Count]; Kills = new int[n, UnitClasses.Count]; SoldiersLost = new int[n, UnitClasses.Count]; RegimentsRaised = new int[n, UnitClasses.Count];
             AvgStock = new float[n]; IdleProducers = new float[n]; IdleAfford = new float[n]; Traded = new float[n]; TierAt = new float[n, 5];
             TownHitAt = new float[n]; TownHalfAt = new float[n];
-            for (int i = 0; i < n; i++) { TownHitAt[i] = -1f; TownHalfAt[i] = -1f; }
+            FirstHitAt = new float[n]; WorkersLost = new int[n]; BuildingsLost = new int[n];
+            for (int i = 0; i < n; i++) { TownHitAt[i] = -1f; TownHalfAt[i] = -1f; FirstHitAt[i] = -1f; }
         }
         /// <summary>Lato vincitore (nel 1 contro 1 coincide con la squadra), -1 per pareggio.</summary>
         public int Winner = -1;
@@ -316,5 +322,8 @@ namespace Vexillum.Core.Sim
         /// <summary>Ritmo della partita, per squadra (s; -1 = mai): arrivo ai tier 2–4, primo danno al Municipio (sotto il 98%), Municipio sotto metà vita.</summary>
         public float[,] TierAt;
         public float[] TownHitAt, TownHalfAt;
+        /// <summary>Pressione subita, per squadra: primo danno nemico a un suo edificio qualsiasi (s; -1 = mai), lavoratori ed edifici persi.</summary>
+        public float[] FirstHitAt;
+        public int[] WorkersLost, BuildingsLost;
     }
 }

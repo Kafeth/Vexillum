@@ -310,6 +310,7 @@ namespace VexillumTool
             string mapArg = Arg(args, "--map", "all");
             bool ab = Flag(args, "--ab"); // x = IA con diagnosi dei bisogni, y = senza (stesso livello)
             bool vsClassic = Flag(args, "--classic"); // x = IA corretta, y = IA precedente (SimSettings.Classic)
+            bool vsCalm = Flag(args, "--calm"); // x = IA aggressiva, y = IA di prima della spinta all'aggressività (SimSettings.Calm)
             var all = Civilizations.All;
             var games = new List<(Game g, bool xFirst)>();
             foreach (var mp in MapLibrary.All)
@@ -332,6 +333,7 @@ namespace VexillumTool
                     Seed = p.g.Seed, MapId = p.g.MapId, CivA = all[p.g.CivA].Id, CivB = all[p.g.CivB].Id,
                     MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x, LegacyA = ab && !p.xFirst, LegacyB = ab && p.xFirst,
                     ClassicA = (vsClassic && !p.xFirst) || Flag(args, "--both-classic"), ClassicB = (vsClassic && p.xFirst) || Flag(args, "--both-classic"),
+                    CalmA = (vsCalm && !p.xFirst) || Flag(args, "--both-calm"), CalmB = (vsCalm && p.xFirst) || Flag(args, "--both-calm"),
                 };
                 p.g.Result = new SimMatch(st).Run();
             });
@@ -339,6 +341,8 @@ namespace VexillumTool
             var tot = new Tally(); var byCiv = new Tally[all.Length]; var byMap = new Dictionary<string, Tally>();
             for (int i = 0; i < all.Length; i++) byCiv[i] = new Tally();
             double sumT = 0, sumTx = 0; int nx = 0;
+            // Pressione: quando x colpisce per primo un edificio nemico, lavoratori ed edifici distrutti da x e da y
+            double hitX = 0, hitY = 0; int nhX = 0, nhY = 0; double wkX = 0, wkY = 0, bdX = 0, bdY = 0;
             foreach (var (g, xFirst) in games)
             {
                 var r = g.Result; int xt = xFirst ? 0 : 1;
@@ -348,10 +352,17 @@ namespace VexillumTool
                 if (!byMap.TryGetValue(g.MapId, out var tm)) byMap[g.MapId] = tm = new Tally();
                 Add(tm, o); sumT += r.Time;
                 if (o != 0) { sumTx += r.Time; nx++; }
+                int yt = 1 - xt;
+                if (r.FirstHitAt[yt] >= 0f) { hitX += r.FirstHitAt[yt]; nhX++; }
+                if (r.FirstHitAt[xt] >= 0f) { hitY += r.FirstHitAt[xt]; nhY++; }
+                wkX += r.WorkersLost[yt]; wkY += r.WorkersLost[xt]; bdX += r.BuildingsLost[yt]; bdY += r.BuildingsLost[xt];
             }
             Wilson(tot.Wins, tot.Wins + tot.Losses, out double lo, out double hi);
             Console.WriteLine($"{lv[0]} vince {Pct(tot.Wins, tot.Wins + tot.Losses)} delle partite decise [{100 * lo:F1}–{100 * hi:F1}%]: {tot.Wins} vinte, {tot.Losses} perse, {tot.Draws} pari ({100.0 * tot.Draws / Math.Max(1, tot.Games):F1}%)");
             Console.WriteLine($"Durata media {sumT / Math.Max(1, games.Count):F0} s (partite decise {sumTx / Math.Max(1, nx):F0} s)");
+            int ng = Math.Max(1, games.Count);
+            Console.WriteLine($"Primo edificio nemico colpito: {lv[0]} {(nhX > 0 ? (hitX / nhX).ToString("F0", Ci) : "-")} s ({nhX}/{games.Count}), {lv[1]} {(nhY > 0 ? (hitY / nhY).ToString("F0", Ci) : "-")} s ({nhY}/{games.Count})");
+            Console.WriteLine($"Per partita, uccisi/distrutti da {lv[0]}: lavoratori {wkX / ng:F1}, edifici {bdX / ng:F1}; da {lv[1]}: lavoratori {wkY / ng:F1}, edifici {bdY / ng:F1}");
             for (int i = 0; i < all.Length; i++) Console.WriteLine($"  {lv[0]} con {all[i].Id,-12} {Pct(byCiv[i].Wins, byCiv[i].Wins + byCiv[i].Losses),7}   ({byCiv[i].Wins}-{byCiv[i].Losses}-{byCiv[i].Draws})");
             foreach (var kv in byMap) Console.WriteLine($"  {kv.Key,-16} {Pct(kv.Value.Wins, kv.Value.Wins + kv.Value.Losses),7}   ({kv.Value.Wins}-{kv.Value.Losses}-{kv.Value.Draws})");
             return 0;
