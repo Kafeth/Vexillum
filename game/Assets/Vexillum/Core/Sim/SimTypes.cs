@@ -22,6 +22,8 @@ namespace Vexillum.Core.Sim
         public bool Classic;
         /// <summary>IA com'era prima della spinta all'aggressività (incursioni precoci, ondate continue): solo per le misure A/B.</summary>
         public bool Calm;
+        /// <summary>IA senza formazioni (come prima di dicembre 2026): solo per le misure A/B.</summary>
+        public bool NoForm;
     }
 
     /// <summary>Parametri di una partita simulata senza interfaccia.</summary>
@@ -69,6 +71,9 @@ namespace Vexillum.Core.Sim
         /// <summary>Se true l'IA della squadra gioca com'era prima della spinta all'aggressività (vedi SimMatch.Aggro.cs): serve alle misure A/B.</summary>
         public bool CalmA, CalmB;
         public bool Calm(int team) { return Classic(team) || (Players != null ? Players[team].Calm : (team == 0 ? CalmA : CalmB)); }
+        /// <summary>Se true l'IA della squadra non cambia formazione (come prima di dicembre 2026): serve alle misure A/B (<c>levels --noform</c>).</summary>
+        public bool NoFormA, NoFormB;
+        public bool NoForm(int team) { return Classic(team) || (Players != null ? Players[team].NoForm : (team == 0 ? NoFormA : NoFormB)); }
         /// <summary>L'IA comanda questa squadra?</summary>
         public bool AiControls(int team) { return !NoAi && !HumanOf(team); }
         public int BattleRegiments = 24;
@@ -248,6 +253,8 @@ namespace Vexillum.Core.Sim
         public bool Patrol, PatrolToB, Hold;
         /// <summary>Reggimento in formazione (le unità addestrate si aggiungono una a una); l'IA non lo comanda finché non è raggruppato.</summary>
         public bool Forming;
+        /// <summary>Istante dell'ultimo cambio di formazione deciso dall'IA (isteresi).</summary>
+        public float FormChangedAt = -1000f;
         /// <summary>Transitorio: il reggimento si cura in questo passo economico (medicina).</summary>
         public bool Healing;
         public Vec2 PatrolA, PatrolB, HoldPos;
