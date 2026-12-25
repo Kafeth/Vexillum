@@ -185,6 +185,7 @@ namespace Vexillum.Core.Sim
                     AITrade(t, td);
                     AIMerge(t, own);
                 }
+                AIFormations(t, own, enemies);
                 if (own.Count == 0) return;
                 if (!Settings.BattleMode) AIScout(t, own);
                 if (own.Count == 0) return;
