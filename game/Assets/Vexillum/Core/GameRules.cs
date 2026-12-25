@@ -246,6 +246,18 @@ namespace Vexillum.Core
         /// <summary>Ordine sparso: spaziatura (le frecce colpiscono chi trovano, quindi colpiscono meno) e danno subito in mischia.</summary>
         public const float LooseSpacingMul = 1.6f, LooseMeleeTakenMul = 1.3f;
 
+        // ── Formazioni usate dall'IA (Media e Difficile; vedi SimMatch.Formations.cs). Distanze in metri dal reggimento al nemico avvistato ──
+        /// <summary>Colonna di marcia: si assume se nessun nemico avvistato è entro <see cref="AiColumnEnemyOut"/> e la meta è oltre <see cref="AiColumnMinTravel"/>; si torna in linea quando un nemico entra in <see cref="AiColumnEnemyIn"/>.</summary>
+        public const float AiColumnMinTravel = 80f, AiColumnEnemyOut = 220f, AiColumnEnemyIn = 160f;
+        /// <summary>Quadrato: fanteria e picchieri con cavalleria nemica avvistata entro questa distanza; si scioglie oltre <see cref="AiSquareCavalryOut"/>.</summary>
+        public const float AiSquareCavalryIn = 110f, AiSquareCavalryOut = 170f;
+        /// <summary>Ordine sparso: tiratori con tiratori nemici entro <see cref="AiLooseRangedIn"/> e nessuna mischia nemica entro <see cref="AiLooseMeleeClear"/>.</summary>
+        public const float AiLooseRangedIn = 120f, AiLooseMeleeClear = 60f;
+        /// <summary>Cuneo: cavalleria pesante con un bersaglio d'ordine a meno di <see cref="AiWedgeNear"/> m; in combattimento torna in linea.</summary>
+        public const float AiWedgeNear = 120f;
+        /// <summary>Secondi minimi tra due cambi di formazione dello stesso reggimento (isteresi).</summary>
+        public const float AiFormationDwell = 8f;
+
         public static string FormationName(FormationKind k)
         {
             switch (k)
