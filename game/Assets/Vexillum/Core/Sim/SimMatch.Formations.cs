@@ -49,7 +49,7 @@ namespace Vexillum.Core.Sim
                 else if (d < dMelee) dMelee = d;
             }
 
-            if (GameRules.FormationAllowed(r.Class, r.Archetype, FormationKind.Quadrato)
+            if (GameRules.AiUseSquare && GameRules.FormationAllowed(r.Class, r.Archetype, FormationKind.Quadrato)
                 && dCav < (r.Kind == FormationKind.Quadrato ? GameRules.AiSquareCavalryOut : GameRules.AiSquareCavalryIn))
                 return FormationKind.Quadrato;
 
@@ -64,7 +64,7 @@ namespace Vexillum.Core.Sim
                 if (d < GameRules.AiWedgeNear && d > 15f) return FormationKind.Cuneo;
             }
 
-            if (GameRules.FormationAllowed(r.Class, r.Archetype, FormationKind.Colonna)
+            if (GameRules.AiUseColumn && GameRules.FormationAllowed(r.Class, r.Archetype, FormationKind.Colonna)
                 && r.Mode == RegimentMode.Marcia && r.Order.Active
                 && Vec2.Distance(r.Centroid, r.Order.Destination) > GameRules.AiColumnMinTravel
                 && dAny > (r.Kind == FormationKind.Colonna ? GameRules.AiColumnEnemyIn : GameRules.AiColumnEnemyOut))

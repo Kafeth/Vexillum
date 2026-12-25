@@ -248,6 +248,8 @@ namespace Vexillum.Core
 
         // ── Formazioni usate dall'IA (Media e Difficile; vedi SimMatch.Formations.cs). Distanze in metri dal reggimento al nemico avvistato ──
         /// <summary>Colonna di marcia: si assume se nessun nemico avvistato è entro <see cref="AiColumnEnemyOut"/> e la meta è oltre <see cref="AiColumnMinTravel"/>; si torna in linea quando un nemico entra in <see cref="AiColumnEnemyIn"/>.</summary>
+        /// <summary>Interruttori di taratura (dicembre 2026): colonna e quadrato dell'IA sono spenti perché nelle misure A/B facevano calare le partite decise (Valle del Falco, Difficile contro Media, 6.000 s: 14 decise senza formazioni, 4 con tutte, 8 senza colonna, 10 anche senza quadrato). Restano disponibili al giocatore.</summary>
+        public const bool AiUseColumn = false, AiUseSquare = false;
         public const float AiColumnMinTravel = 80f, AiColumnEnemyOut = 220f, AiColumnEnemyIn = 160f;
         /// <summary>Quadrato: fanteria e picchieri con cavalleria nemica avvistata entro questa distanza; si scioglie oltre <see cref="AiSquareCavalryOut"/>.</summary>
         public const float AiSquareCavalryIn = 110f, AiSquareCavalryOut = 170f;

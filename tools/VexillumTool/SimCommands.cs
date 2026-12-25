@@ -652,20 +652,23 @@ namespace VexillumTool
                 while (m.Time < end && !m.Over) { m.Step(); if (r.Kind == k) return true; }
                 return r.Kind == k;
             }
-            // Quadrato: fanteria dell'IA con cavalleria nemica a 70 m
+            // Quadrato e colonna sono spenti per l'IA (GameRules.AiUseSquare/AiUseColumn): la fanteria resta in linea
             {
                 var m = AiField(AiLevel.Media, false, out var c);
                 var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
                 m.SpawnRegiment(1, UnitClass.CavalleriaPesante, c + new Vec2(70f, 0f), -east);
-                check(Seen(m, inf, FormationKind.Quadrato, 6f), "IA formazioni: la fanteria si mette in quadrato con la cavalleria nemica vicina");
+                check(!Seen(m, inf, FormationKind.Quadrato, 6f), "IA formazioni: il quadrato è spento per l'IA (taratura di dicembre 2026)");
+            }
+            // NoForm e Facile: arcieri con arcieri nemici vicini restano in linea
+            {
                 var m2 = AiField(AiLevel.Media, true, out var c2);
-                var inf2 = m2.SpawnRegiment(0, UnitClass.FanteriaPesante, c2, east);
-                m2.SpawnRegiment(1, UnitClass.CavalleriaPesante, c2 + new Vec2(70f, 0f), -east);
-                check(!Seen(m2, inf2, FormationKind.Quadrato, 6f), "IA formazioni: con NoForm l'IA resta in linea");
+                var a2 = m2.SpawnRegiment(0, UnitClass.Arcieri, c2, east);
+                m2.SpawnRegiment(1, UnitClass.Arcieri, c2 + new Vec2(90f, 0f), -east);
+                check(!Seen(m2, a2, FormationKind.Sparso, 6f), "IA formazioni: con NoForm l'IA resta in linea");
                 var m3 = AiField(AiLevel.Facile, false, out var c3);
-                var inf3 = m3.SpawnRegiment(0, UnitClass.FanteriaPesante, c3, east);
-                m3.SpawnRegiment(1, UnitClass.CavalleriaPesante, c3 + new Vec2(70f, 0f), -east);
-                check(!Seen(m3, inf3, FormationKind.Quadrato, 6f), "IA formazioni: Facile resta in linea");
+                var a3 = m3.SpawnRegiment(0, UnitClass.Arcieri, c3, east);
+                m3.SpawnRegiment(1, UnitClass.Arcieri, c3 + new Vec2(90f, 0f), -east);
+                check(!Seen(m3, a3, FormationKind.Sparso, 6f), "IA formazioni: Facile resta in linea");
             }
             // Ordine sparso: arcieri con arcieri nemici a 90 m e nessuna mischia vicina
             {
@@ -691,13 +694,13 @@ namespace VexillumTool
                 while (m.Time < end) { m.Step(); if (inf.Kind != last) { changes++; last = inf.Kind; } }
                 check(changes <= 4, $"IA formazioni: l'isteresi limita i cambi ({changes} in 30 s)");
             }
-            // Uso reale in partita: colonna in marcia e almeno un'altra formazione di combattimento in 900 s
+            // Uso reale in partita: il cuneo della cavalleria viene usato in 900 s
             {
                 var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, MapId = "valle-del-falco", MaxSeconds = 900f, LevelA = AiLevel.Difficile, LevelB = AiLevel.Media });
                 var seen = new HashSet<FormationKind>();
                 while (m.Time < 900f && !m.Over) { m.Step(); if (m.StepCount % 10 == 0) foreach (var r in m.Regiments) if (r.Alive > 0 && r.Team == 0) seen.Add(r.Kind); }
                 Console.WriteLine("  [IA formazioni in partita] " + string.Join(",", seen));
-                check(seen.Contains(FormationKind.Colonna), "IA formazioni: in partita la colonna di marcia viene usata");
+                check(seen.Contains(FormationKind.Cuneo) && !seen.Contains(FormationKind.Colonna) && !seen.Contains(FormationKind.Quadrato), "IA formazioni: in partita il cuneo viene usato e colonna e quadrato restano spenti");
             }
             // Determinismo: stesso seme, stessa impronta con le formazioni attive
             {
