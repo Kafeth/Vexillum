@@ -912,66 +912,116 @@ def g_mangano():
 
 
 def g_balista():
-    """Balista a torsione: affusto di travi su ruote, colonna con forcella, fusto con scanalatura, telaio a matasse
-    di corda ritorta con rondelle di ferro, bracci e corda, argano col fermo; traverse del telaio nel colore della squadra."""
+    """Carroballista: carro di tavole su quattro ruote; sopra una colonna controventata regge la balista a torsione.
+    Testata alta con due matasse di corda ritorta, rondelle e leve di ferro, scudo frontale di bronzo nel colore della
+    squadra; bracci curvi ferrati, corda tesa fino all'artiglio del carrello, cremagliere, argano a raggi, dardo impennato."""
+    import random
+    rnd = random.Random(11)
     WL = shade(WOOD, 1.08)
-    ROPE = (0.72, 0.62, 0.44)
-    for sx_ in (-0.92, 0.92):
-        wheel((sx_, -0.75, 0.4), 0.4, 0.2)
-        wheel((sx_, 0.75, 0.4), 0.4, 0.2)
-    for sx_ in (-0.68, 0.68):                                          # affusto
-        timber((sx_, -1.3, 0.55), (sx_, 1.25, 0.55), 0.18, 0.22, DWOOD)
-    for sy in (-0.75, 0.75):
-        timber((-1.04, sy, 0.4), (1.04, sy, 0.4), 0.09, 0.09, DSTEEL)
-    for sy in (-1.15, 0.0, 1.1):
-        timber((-0.78, sy, 0.6), (0.78, sy, 0.6), 0.15, 0.15, DWOOD)
-    timber((0, -0.2, 0.62), (0, -0.2, 1.12), 0.26, 0.26, WL)           # colonna
+    ROPE = (0.74, 0.64, 0.45)
+    BRONZE = (0.72, 0.5, 0.22)
+    # ── carro ──
+    for sx_ in (-0.98, 0.98):
+        wheel((sx_, -0.85, 0.45), 0.45, 0.2)
+        wheel((sx_, 0.85, 0.45), 0.45, 0.2)
+    for sy in (-0.85, 0.85):
+        timber((-1.1, sy, 0.45), (1.1, sy, 0.45), 0.09, 0.09, DSTEEL)
+    for sx_ in (-0.72, 0.72):
+        timber((sx_, -1.45, 0.62), (sx_, 1.35, 0.62), 0.16, 0.2, DWOOD)
+    for i in range(10):                                               # pianale di tavole
+        y = -1.45 + 2.8 * (i + 0.5) / 10
+        box((0, y, 0.75), (1.62, 2.8 / 10 - 0.02, 0.05), shade(WOOD, 0.8 + 0.25 * rnd.random()), 0.006, rough=0.9)
+    for ex in (-1, 1):                                                # sponde basse
+        timber((ex * 0.8, -1.45, 0.86), (ex * 0.8, 1.35, 0.86), 0.06, 0.18, WL)
+        for y in (-1.3, -0.3, 0.7):
+            timber((ex * 0.8, y, 0.75), (ex * 0.8, y, 0.98), 0.07, 0.07, DWOOD)
+    timber((0, -1.45, 0.66), (0, -2.05, 0.5), 0.14, 0.14, DWOOD)       # timone corto
+    # rastrelliera con i dardi di scorta e secchio
+    for k in range(5):
+        y = -0.95 + 0.06 * k
+        beam((0.62, y, 0.83 + 0.04 * (k % 2)), (0.62, y + 1.5, 0.83 + 0.04 * (k % 2)), 0.05, DWOOD, 6)
+        cone((0.62, y + 1.6, 0.83 + 0.04 * (k % 2)), 0.035, 0.16, STEEL, 6, rot=(-PI / 2, 0, 0), metal=0.8)
+    for y in (-0.5, 0.3):
+        box((0.62, y, 0.88), (0.18, 0.05, 0.14), LEATHER, 0)
+    cyl((-0.55, -1.1, 0.92), 0.13, 0.28, shade(WOOD, 0.9), 10, r2=0.15)
+    cyl((-0.55, -1.1, 1.05), 0.155, 0.03, DSTEEL, 10, metal=0.6)
+    # colonna con controventi e forcella
+    timber((0, 0.2, 0.78), (0, 0.2, 1.14), 0.3, 0.3, WL)
     for ex in (-1, 1):
-        timber((ex * 0.6, -0.2, 0.62), (ex * 0.08, -0.2, 1.0), 0.09, 0.1, DWOOD)
-        timber((0, -0.2 + ex * 0.9, 0.62), (0, -0.2 + ex * 0.12, 1.0), 0.09, 0.1, DWOOD)
-    for ex in (-0.12, 0.12):
-        timber((ex, 0.2, 1.08), (ex, 0.2, 1.3), 0.05, 0.16, DSTEEL)    # forcella
-    # telaio con archi, corda e dardo: si inclina per mirare e rincula (parte 16)
+        timber((ex * 0.62, 0.2, 0.78), (ex * 0.1, 0.2, 1.08), 0.08, 0.09, DWOOD)
+        timber((0, 0.2 + ex * 0.75, 0.78), (0, 0.2 + ex * 0.12, 1.08), 0.08, 0.09, DWOOD)
+    box((0, 0.2, 1.16), (0.36, 0.36, 0.05), DSTEEL, 0.01, metal=0.6)
+    for ex in (-0.15, 0.15):
+        timber((ex, 0.2, 1.16), (ex, 0.2, 1.32), 0.05, 0.2, DSTEEL)
+    # ── balista: si inclina per mirare e rincula (parte 16) ──
     with part(ARM, (0, 0.2, 1.3)):
-        timber((0, -1.15, 1.32), (0, 1.75, 1.32), 0.26, 0.22, WL)      # fusto
-        timber((0, -1.1, 1.445), (0, 1.75, 1.445), 0.08, 0.03, DWOOD)  # scanalatura
+        s0, s1 = (0, -1.65, 1.32), (0, 1.95, 1.32)
+        timber(s0, s1, 0.24, 0.2, WL)                                    # fusto
+        bands(s0, s1, (0.08, 0.3, 0.62, 0.93), 0.24, 0.2)
+        for ex in (-1, 1):                                               # cremagliere dentate
+            timber((ex * 0.135, -1.5, 1.4), (ex * 0.135, 0.5, 1.4), 0.03, 0.06, DSTEEL)
+            for k in range(14):
+                box((ex * 0.135, -1.45 + 0.14 * k, 1.44), (0.03, 0.05, 0.03), DSTEEL, 0, metal=0.7)
+        # carrello scorrevole con artiglio e scanalatura
+        box((0, -0.15, 1.47), (0.2, 1.3, 0.1), shade(WOOD, 0.95), 0.015)
+        box((0, -0.15, 1.53), (0.06, 1.3, 0.025), DWOOD, 0)
+        box((0, -0.82, 1.53), (0.16, 0.1, 0.12), DSTEEL, 0.02, metal=0.75)
+        cone((0, -0.82, 1.62), 0.04, 0.08, DSTEEL, 6, metal=0.75)
+        # argano a raggi in fondo
+        cyl((0, -1.45, 1.32), 0.1, 0.72, WOOD, 10, rot=(0, PI / 2, 0))
+        for ex in (-0.38, 0.38):
+            cyl((ex, -1.45, 1.32), 0.12, 0.05, DSTEEL, 10, rot=(0, PI / 2, 0), metal=0.7)
+            for k in range(3):
+                a = k * PI / 3 + 0.3
+                beam((ex, -1.45 + 0.32 * math.cos(a), 1.32 + 0.32 * math.sin(a)),
+                     (ex, -1.45 - 0.32 * math.cos(a), 1.32 - 0.32 * math.sin(a)), 0.045, DWOOD, 6)
+        # testata: telaio con quattro ritti, due matasse e scudo frontale
+        fy = 1.5
+        for z in (0.98, 1.86):
+            timber((-0.72, fy, z), (0.72, fy, z), 0.26, 0.14, DWOOD)
+            for ex in (-1, 1):
+                box((ex * 0.73, fy, z), (0.04, 0.28, 0.16), DSTEEL, 0, metal=0.6)
+        for ex in (-0.7, -0.16, 0.16, 0.7):
+            timber((ex, fy, 0.98), (ex, fy, 1.86), 0.12, 0.22, WL)
         for ex in (-1, 1):
-            timber((ex * 0.16, -1.0, 1.47), (ex * 0.16, 1.2, 1.47), 0.05, 0.06, DWOOD)  # guide
-        bands((0, -1.15, 1.32), (0, 1.75, 1.32), (0.12, 0.5, 0.85), 0.26, 0.22)
-        # telaio delle matasse
-        fy = 1.3
-        for z in (1.08, 1.68):                                         # traverse dipinte coi colori della squadra
-            timber((-0.72, fy, z), (0.72, fy, z), 0.24, 0.12, BLUE)
-            timber((-0.74, fy + 0.125, z), (0.74, fy + 0.125, z), 0.02, 0.13, DWOOD, 0)
-        for ex in (-0.72, -0.2, 0.2, 0.72):
-            timber((ex, fy, 1.08), (ex, fy, 1.68), 0.12, 0.2, DWOOD)
+            cx = ex * 0.43
+            cyl((cx, fy, 1.42), 0.14, 1.06, ROPE, 12, rough=0.95)                  # matassa
+            for k in range(6):
+                cyl((cx, fy, 1.08 + 0.135 * k), 0.148, 0.035, shade(ROPE, 0.78), 12, rough=0.95)
+            for z, sg in ((1.98, 1), (0.86, -1)):
+                cyl((cx, fy, z), 0.19, 0.06, BRONZE, 14, rough=0.35, metal=0.8)        # rondella
+                timber((cx - 0.24, fy, z + sg * 0.06), (cx + 0.24, fy, z + sg * 0.06), 0.045, 0.045, DSTEEL)  # leva
+                for kk in (-1, 1):
+                    cyl((cx + kk * 0.13, fy, z + sg * 0.04), 0.025, 0.05, DSTEEL, 6, metal=0.7)  # caviglie
+            # braccio curvo che esce dalla matassa e piega indietro, con la punta ferrata
+            pts = [(cx + ex * 0.02, fy, 1.42), (ex * 0.95, 1.33, 1.42), (ex * 1.35, 1.05, 1.42), (ex * 1.6, 0.68, 1.42)]
+            for k, (p0, p1) in enumerate(zip(pts, pts[1:])):
+                th = 0.13 - 0.025 * k
+                timber(p0, p1, th, th * 1.15, DWOOD, 0.01)
+                sphere(p1, th * 0.58, DWOOD)
+            bands(pts[1], pts[2], (0.1, 0.9), 0.1, 0.11, 0.03)
+            cyl(pts[-1], 0.06, 0.18, DSTEEL, 8, metal=0.75)
+            beam(pts[-1], (0, -0.82, 1.6), 0.05, ROPE, 6)                              # corda tesa
+        # scudo di bronzo dipinto: due ante ai lati del passaggio del dardo, borchie e bordo di ferro
         for ex in (-1, 1):
-            cx = ex * 0.46
-            cyl((cx, fy, 1.38), 0.12, 0.62, ROPE, 10, rough=0.95)                     # matassa ritorta
-            for k in range(4):
-                cyl((cx, fy, 1.16 + 0.15 * k), 0.13, 0.03, shade(ROPE, 0.8), 10)
-            for z in (1.17, 1.6):
-                cyl((cx, fy, z + (0.06 if z > 1.4 else -0.06)), 0.17, 0.05, DSTEEL, 12, metal=0.75)  # rondelle
-                timber((cx - 0.2, fy, z + (0.1 if z > 1.4 else -0.1)), (cx + 0.2, fy, z + (0.1 if z > 1.4 else -0.1)),
-                       0.035, 0.035, DSTEEL)                                             # leve di carica
-            tip = (ex * 1.45, 1.0, 1.4)
-            timber((cx + ex * 0.05, fy, 1.38), tip, 0.09, 0.1, DWOOD, 0.01)                # braccio
-            bands((cx, fy, 1.38), tip, (0.5, 0.92), 0.09, 0.1, 0.03)
-            beam(tip, (0, -0.55, 1.47), 0.035, ROPE, 5)                                  # corda
-        # fermo, argano e dardo
-        box((0, -0.6, 1.5), (0.18, 0.18, 0.12), DSTEEL, 0.02, metal=0.7)
-        cyl((0, -1.0, 1.32), 0.1, 0.62, WOOD, 10, rot=(0, PI / 2, 0))
-        for ex in (-0.34, 0.34):
-            for k in range(2):
-                a = k * PI / 2 + PI / 4
-                beam((ex, -1.0 + 0.26 * math.cos(a), 1.32 + 0.26 * math.sin(a)),
-                     (ex, -1.0 - 0.26 * math.cos(a), 1.32 - 0.26 * math.sin(a)), 0.04, DWOOD, 6)
-        beam((0, -0.5, 1.53), (0, 2.0, 1.53), 0.07, DWOOD, 8)
-        cone((0, 2.18, 1.53), 0.07, 0.36, STEEL, 8, rot=(-PI / 2, 0, 0), rough=0.3, metal=0.85)
-        for ex in (-1, 1):
-            box((ex * 0.05, -0.38, 1.53), (0.07, 0.22, 0.005), WHITE, 0)
-            box((0, -0.38, 1.53 + ex * 0.05), (0.005, 0.22, 0.07), RED, 0)
-    crew((0.0, -1.85, 0.0))
+            box((ex * 0.45, fy + 0.16, 1.42), (0.5, 0.04, 0.82), BLUE, 0.01, rough=0.45)
+            box((ex * 0.45, fy + 0.185, 1.42), (0.54, 0.02, 0.06), BRONZE, 0, metal=0.8)
+            box((ex * 0.7, fy + 0.185, 1.42), (0.04, 0.02, 0.86), BRONZE, 0, metal=0.8)
+            box((ex * 0.2, fy + 0.185, 1.42), (0.03, 0.02, 0.86), BRONZE, 0, metal=0.8)
+            for z in (1.12, 1.72):
+                for xx in (0.3, 0.6):
+                    sphere((ex * xx, fy + 0.19, z), 0.03, BRONZE, rough=0.3, metal=0.85)
+        box((0, fy + 0.16, 1.9), (1.44, 0.05, 0.12), BRONZE, 0.01, metal=0.8)       # architrave
+        cone((0, fy + 0.16, 2.08), 0.16, 0.24, BRONZE, 4, metal=0.8)                  # puntale
+        # dardo impennato sul carrello, punta che sporge dallo scudo
+        beam((0, -0.8, 1.6), (0, 2.1, 1.6), 0.075, shade(WOOD, 1.15), 8)
+        cone((0, 2.3, 1.6), 0.075, 0.42, STEEL, 8, rot=(-PI / 2, 0, 0), rough=0.3, metal=0.85)
+        for k in range(3):
+            a = k * 2 * PI / 3 + PI / 2
+            box((0.07 * math.cos(a), -0.62, 1.6 + 0.07 * math.sin(a)), (0.004 + 0.08 * abs(math.cos(a)), 0.28,
+                0.004 + 0.08 * abs(math.sin(a))), WHITE if k else RED, 0)
+    crew((0.0, -2.1, 0.0))
+    crew((1.25, -1.35, 0.0))
 
 
 UNITS = {
