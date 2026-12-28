@@ -29,3 +29,7 @@ Thumbs.db
 game/Desktop/**/bin/
 game/Desktop/**/obj/
 game/Desktop/dist/
+
+# Python
+__pycache__/
+*.pyc
