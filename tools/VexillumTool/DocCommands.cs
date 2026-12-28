@@ -23,7 +23,7 @@ namespace VexillumTool
             sb.AppendLine();
             sb.AppendLine("## Come leggere le schede");
             sb.AppendLine();
-            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale " + GameRules.SoldierScale + " uomini dei valori di progetto: vita e danno sono già moltiplicati); ordini, selezione e formazione valgono per l'intero reggimento. Nessun tetto di popolazione: l'esercito è limitato dal reddito e dal mantenimento.");
+            sb.AppendLine("- **Reggimento**: l'unità che comandi. Ha un numero fisso di unità simulate una per una (ognuna vale " + GameRules.SoldierScale + " uomini; vita e danno sono per uomo, quindi un'unità ha circa i punti di un soldato ma ne rappresenta " + GameRules.SoldierScale + ", e un reggimento ha meno unità); ordini, selezione e formazione valgono per l'intero reggimento. Nessun tetto di popolazione: l'esercito è limitato dal reddito e dal mantenimento.");
             sb.AppendLine("- **Tier**: livello del Municipio richiesto. Si sale evolvendo il Municipio (costo e tempo in fondo al documento).");
             sb.AppendLine("- **Danno mischia / intervallo**: danno per colpo e secondi tra due colpi di ogni unità. Il danno al secondo è il rapporto.");
             sb.AppendLine("- **Mantenimento**: cibo al secondo consumato da ogni unità viva; l'esercito intero consuma la somma.");
@@ -119,8 +119,8 @@ namespace VexillumTool
                     case BuildingKind.Fattoria: prod = F(GameRules.FarmFood) + " cibo/s, solo se entro " + F(GameRules.GranaryReach, "0") + " m da un granaio o dal Municipio che ne serve al massimo " + GameRules.GranaryCapacity; break;
                     case BuildingKind.Granaio: prod = "centro del cibo: serve fino a " + GameRules.GranaryCapacity + " fattorie entro " + F(GameRules.GranaryReach, "0") + " m (massimo " + GameRules.MaxGranaries + " granai)"; break;
                     case BuildingKind.Segheria: prod = F(GameRules.SawmillWood) + " legno/s (su un giacimento di legno)"; break;
-                    case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da 12 ogni 1,5 s fino a 75 m"; break;
-                    case BuildingKind.Castello: prod = "8 dardi da 12 ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
+                    case BuildingKind.Torre: prod = "tiro diretto, 3 dardi da " + F(GameRules.TowerDartDamage, "0.##") + " ogni 1,5 s fino a 75 m"; break;
+                    case BuildingKind.Castello: prod = "8 dardi da " + F(GameRules.TowerDartDamage, "0.##") + " ogni 1,5 s fino a 95 m; rende serviti i cantieri entro " + F(GameRules.CastleSupportRadius, "0") + " m"; break;
                     case BuildingKind.Caserma: prod = "addestra fanteria leggera, fanteria pesante e picchieri (una unità alla volta, con coda e autoproduzione)"; break;
                     case BuildingKind.TiroConArco: prod = "addestra arcieri e balestrieri"; break;
                     case BuildingKind.Scuderia: prod = "addestra cavalleria leggera, cavalleria pesante e arcieri a cavallo"; break;

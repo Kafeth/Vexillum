@@ -260,7 +260,7 @@ namespace Vexillum.Desktop
             {
                 if (b.Team != team) continue;
                 if (b.Destroyed) { if (_bHp.Remove(b.Id) && !b.Demolished) hits.Add(b.Pos); continue; }
-                if (_bHp.TryGetValue(b.Id, out float hp) && b.Hp < hp - 0.5f) hits.Add(b.Pos);
+                if (_bHp.TryGetValue(b.Id, out float hp) && b.Hp < hp - 0.5f / GameRules.PointScale) hits.Add(b.Pos);
                 _bHp[b.Id] = b.Hp;
             }
             foreach (var r in m.Regiments)
@@ -274,7 +274,7 @@ namespace Vexillum.Desktop
             {
                 if (w.Team != team) continue;
                 seen.Add(w.Id);
-                if (_wHp.TryGetValue(w.Id, out float hp) && w.Hp < hp - 0.1f) hits.Add(w.Pos);
+                if (_wHp.TryGetValue(w.Id, out float hp) && w.Hp < hp - 0.1f / GameRules.PointScale) hits.Add(w.Pos);
                 _wHp[w.Id] = w.Hp; _wPos[w.Id] = w.Pos;
             }
             var lost = m.Teams[team].WorkersLost;

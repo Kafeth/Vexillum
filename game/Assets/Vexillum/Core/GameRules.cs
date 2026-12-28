@@ -198,6 +198,8 @@ namespace Vexillum.Core
         /// fattore, potenza di due, quindi la simulazione resta identica bit per bit: cambia solo la scala di ciò che si legge.
         /// </summary>
         public const float PointScale = 16f;
+        /// <summary>Danno di un dardo di torre o castello: 12 per uomo diviso <see cref="PointScale"/> (0,75).</summary>
+        public const float TowerDartDamage = 12f / PointScale;
         public const float SpacingScale = 4f;
         public const float SoldierSpacing = 1.4f * SpacingScale;
         public const float CavalrySpacing = 2.6f * SpacingScale;
@@ -630,9 +632,9 @@ namespace Vexillum.Core
             {
                 // Danno per freccia invariato con la scala: le torri non si dividono per 4 come i reggimenti, e il fuoco è
                 // concentrato su un bersaglio (stesso danno al secondo di prima su un'unità che vale 4 uomini)
-                case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f / PointScale; interval = 1.5f; return true;
+                case BuildingKind.Torre: range = 75f; shots = 3; damage = TowerDartDamage; interval = 1.5f; return true;
                 // gittata misurata dal centro: cresce con il raggio del Castello ingrandito, così dalle mura si tira come prima
-                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = 12f / PointScale; interval = 1.5f; return true;
+                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = TowerDartDamage; interval = 1.5f; return true;
                 default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
             }
         }
