@@ -685,7 +685,7 @@ namespace Vexillum.Core.Sim
                 {
                     if (b.Team != t || b.Destroyed) continue;
                     float mx = BuildingMaxHpFor(b);
-                    if (Math.Abs(mx - b.MaxHp) < 0.01f) continue;
+                    if (Math.Abs(mx - b.MaxHp) < 0.01f / GameRules.PointScale) continue;
                     b.Hp *= mx / b.MaxHp;
                     b.MaxHp = mx;
                 }

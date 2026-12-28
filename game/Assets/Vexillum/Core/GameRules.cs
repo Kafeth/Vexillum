@@ -58,7 +58,7 @@ namespace Vexillum.Core
         public const float UpkeepScale = 3f;
 
         // ───────── Edifici ─────────
-        public const float MunicipioHp = 10000f, FattoriaHp = 800f, SegheriaHp = 1500f, MineHp = 1500f;
+        public const float MunicipioHp = 10000f / PointScale, FattoriaHp = 800f / PointScale, SegheriaHp = 1500f / PointScale, MineHp = 1500f / PointScale;
         public const float MunicipioRadius = 14f, BuildingRadius = 5f;
         public const float FarmCostWood = 60f, FarmBuildTime = 30f, FarmFood = 1.0f;
         /// <summary>
@@ -82,7 +82,7 @@ namespace Vexillum.Core
         /// lascia una fattoria libera dall'altra e dal granaio.
         /// </summary>
         public static float FarmSlotPitch(BuildingKind host) { return System.Math.Max(2f * BuildingRadiusOf(BuildingKind.Fattoria) + 6f, BuildingRadiusOf(host) + BuildingRadiusOf(BuildingKind.Fattoria) + 3f); }
-        public const float GranaryHp = 2500f, GranaryRadius = 7f;
+        public const float GranaryHp = 2500f / PointScale, GranaryRadius = 7f;
         /// <summary>Distanza minima tra i centri di due edifici (m).</summary>
         public const float BuildingSpacing = 11f;
         /// <summary>Per costruire un edificio e portarlo avanti serve un reggimento amico entro questo raggio (m), con almeno <see cref="BuilderMinSoldiers"/> soldati.</summary>
@@ -93,7 +93,7 @@ namespace Vexillum.Core
         /// Lavoratori: si addestrano al Municipio e sono gli unici che costruiscono. Un cantiere avanza solo se almeno un lavoratore
         /// ci sta lavorando; ogni lavoratore in più aggiunge <see cref="WorkerExtraRate"/> della velocità di uno solo.
         /// </summary>
-        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f, WorkerSpeed = 5f, WorkerVision = 30f;
+        public const float WorkerCostFood = 50f, WorkerTrainTime = 12f, WorkerHp = 60f / PointScale, WorkerSpeed = 5f, WorkerVision = 30f;
         public const int StartWorkers = 3, MaxWorkerQueue = 20;
         /// <summary>Voci massime nella sequenza dell'autoproduzione di un edificio.</summary>
         public const int MaxAutoPattern = 12;
@@ -130,7 +130,7 @@ namespace Vexillum.Core
         /// <summary>Un lavoratore libero cerca da solo un cantiere proprio non finito entro questo raggio (m); per l'IA il raggio è illimitato.</summary>
         public const float WorkerAutoSeek = 70f;
         /// <summary>Un reggimento nemico entro questo raggio (m) ferisce il lavoratore di <see cref="WorkerDamagePerSecond"/> punti al secondo.</summary>
-        public const float WorkerDangerRadius = 14f, WorkerDamagePerSecond = 30f;
+        public const float WorkerDangerRadius = 14f, WorkerDamagePerSecond = 30f / PointScale;
         /// <summary>
         /// Un reggimento in marcia (ordine di movimento, nessun nemico a contatto) non fa danni: né ai lavoratori che incrocia né ai soldati
         /// o agli edifici. Fino a dicembre 2026 una sola unità veloce uccideva un lavoratore in 4 s semplicemente passandogli accanto.
@@ -192,6 +192,12 @@ namespace Vexillum.Core
         /// limitato dal reddito e dal mantenimento in cibo.
         /// </summary>
         public const int SoldierScale = 16;
+        /// <summary>
+        /// Numeri piccoli (dicembre 2026): punti vita e danni sono espressi per uomo, non per unità da <see cref="SoldierScale"/> uomini
+        /// (fante 100 PV e 12 di danno, non 1.600 e 192). Tutti i valori di combattimento, edifici compresi, sono divisi per questo
+        /// fattore, potenza di due, quindi la simulazione resta identica bit per bit: cambia solo la scala di ciò che si legge.
+        /// </summary>
+        public const float PointScale = 16f;
         public const float SpacingScale = 4f;
         public const float SoldierSpacing = 1.4f * SpacingScale;
         public const float CavalrySpacing = 2.6f * SpacingScale;
@@ -309,7 +315,7 @@ namespace Vexillum.Core
         /// <summary>Le armi non d'assedio fanno ai muri solo questa frazione del danno (spade e frecce scalfiscono appena la pietra).</summary>
         public const float WallNonSiegeDamageMul = 0.4f;
         /// <summary>Mura merlate (livello 3): arcieri sui camminamenti. Portata (m), frecce per raffica, danno per freccia, secondi tra raffiche.</summary>
-        public const float WallArcherRange = 45f, WallArcherDamage = 12f, WallArcherInterval = 2f;
+        public const float WallArcherRange = 45f, WallArcherDamage = 12f / PointScale, WallArcherInterval = 2f;
         public const int WallArcherShots = 1;
 
         public static string WallLevelName(int level)
@@ -365,7 +371,7 @@ namespace Vexillum.Core
         }
 
         // ── Fortificazioni ──
-        public const float TorreHp = 1800f, CastelloHp = 9000f, MuroHp = 4500f, FabbroHp = 2500f, CasermaHp = 3000f;
+        public const float TorreHp = 1800f / PointScale, CastelloHp = 9000f / PointScale, MuroHp = 4500f / PointScale, FabbroHp = 2500f / PointScale, CasermaHp = 3000f / PointScale;
         public const float TorreRadius = 5f, CastelloRadius = 12f, MuroRadius = 4f, FabbroRadius = 6f, CasermaRadius = 7f;
         /// <summary>Un Castello rende servito il cantiere di ogni edificio entro questo raggio (m), senza truppe vicine.</summary>
         public const float CastleSupportRadius = 110f;
@@ -624,9 +630,9 @@ namespace Vexillum.Core
             {
                 // Danno per freccia invariato con la scala: le torri non si dividono per 4 come i reggimenti, e il fuoco è
                 // concentrato su un bersaglio (stesso danno al secondo di prima su un'unità che vale 4 uomini)
-                case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f; interval = 1.5f; return true;
+                case BuildingKind.Torre: range = 75f; shots = 3; damage = 12f / PointScale; interval = 1.5f; return true;
                 // gittata misurata dal centro: cresce con il raggio del Castello ingrandito, così dalle mura si tira come prima
-                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = 12f; interval = 1.5f; return true;
+                case BuildingKind.Castello: range = 95f + CastelloRadius * (BuildingSizeMul(BuildingKind.Castello) - 1.3f); shots = 8; damage = 12f / PointScale; interval = 1.5f; return true;
                 default: range = 0f; shots = 0; damage = 0f; interval = 0f; return false;
             }
         }
@@ -696,7 +702,7 @@ namespace Vexillum.Core
                 case BuildingKind.TiroConArco:
                 case BuildingKind.Scuderia:
                 case BuildingKind.LaboratorioAssedio: return CasermaHp;
-                case BuildingKind.Universita: return 3500f;
+                case BuildingKind.Universita: return 3500f / PointScale;
                 case BuildingKind.Municipio: return MunicipioHp;
                 case BuildingKind.Fattoria: return FattoriaHp;
                 case BuildingKind.Segheria: return SegheriaHp;

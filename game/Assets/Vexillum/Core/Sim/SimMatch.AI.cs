@@ -307,7 +307,7 @@ namespace Vexillum.Core.Sim
                             _aiReinfSince[t] = -1f;
                         }
                         // Un'ondata che dopo 10 minuti non ha scalfito il Municipio nemico si chiude: ci si raduna e si riparte
-                        bool stale = !dominant && Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f;
+                        bool stale = !dominant && Time - _aiWaveStart[t] > 600f && Teams[PrimaryFoe(t)].Municipio.Hp >= _aiWaveHp[t] - 1f / GameRules.PointScale;
                         // Scambio favorevole (rimpiazziamo più in fretta): l'ondata insiste fino al 10% invece di tornare al 20%
                         float keep = Aggressive(t) && _aiTrade[t] >= 1.3f ? 0.1f : 0.2f;
                         if (committed < keep * _aiWaveSize[t] || stale) { _aiLaneOn[t] = false; _aiWave[t] = false; _aiWaitSince[t] = -1f; _aiWaveSet[t].Clear(); }
