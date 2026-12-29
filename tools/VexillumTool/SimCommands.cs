@@ -311,6 +311,7 @@ namespace VexillumTool
             bool ab = Flag(args, "--ab"); // x = IA con diagnosi dei bisogni, y = senza (stesso livello)
             bool vsClassic = Flag(args, "--classic"); // x = IA corretta, y = IA precedente (SimSettings.Classic)
             bool vsCalm = Flag(args, "--calm"); // x = IA aggressiva, y = IA di prima della spinta all'aggressività (SimSettings.Calm)
+            bool vsNoForm = Flag(args, "--noform"); // x = IA con formazioni, y = IA senza (SimSettings.NoForm)
             var all = Civilizations.All;
             var games = new List<(Game g, bool xFirst)>();
             foreach (var mp in MapLibrary.All)
@@ -334,6 +335,7 @@ namespace VexillumTool
                     MaxSeconds = cap, LevelA = p.xFirst ? x : y, LevelB = p.xFirst ? y : x, LegacyA = ab && !p.xFirst, LegacyB = ab && p.xFirst,
                     ClassicA = (vsClassic && !p.xFirst) || Flag(args, "--both-classic"), ClassicB = (vsClassic && p.xFirst) || Flag(args, "--both-classic"),
                     CalmA = (vsCalm && !p.xFirst) || Flag(args, "--both-calm"), CalmB = (vsCalm && p.xFirst) || Flag(args, "--both-calm"),
+                    NoFormA = (vsNoForm && !p.xFirst) || Flag(args, "--both-noform"), NoFormB = (vsNoForm && p.xFirst) || Flag(args, "--both-noform"),
                 };
                 p.g.Result = new SimMatch(st).Run();
             });
@@ -631,6 +633,85 @@ namespace VexillumTool
             float end = m.Time + seconds;
             while (m.Time < end - 1e-4f && !m.Over) m.Step();
             return m.Time;
+        }
+
+        /// <summary>Partita con IA che comanda la squadra 0 (dicembre 2026): serve a provare le formazioni scelte dall'IA. Tutti vedono tutto.</summary>
+        static SimMatch AiField(AiLevel level, bool noForm, out Vec2 center)
+        {
+            var m = new SimMatch(new SimSettings { Seed = 7, CivA = Civilizations.Aldria, CivB = Civilizations.Aldria, MaxSeconds = 900f, LevelA = level, RevealAll = true, NoFormA = noForm });
+            center = new Vec2(m.Map.StartX[0] + 220f, m.Map.StartZ[0] + 40f);
+            return m;
+        }
+
+        static void FormationAiTests(Action<bool, string> check)
+        {
+            var east = new Vec2(1f, 0f);
+            bool Seen(SimMatch m, SimRegiment r, FormationKind k, float seconds)
+            {
+                float end = m.Time + seconds;
+                while (m.Time < end && !m.Over) { m.Step(); if (r.Kind == k) return true; }
+                return r.Kind == k;
+            }
+            // Quadrato e colonna sono spenti per l'IA (GameRules.AiUseSquare/AiUseColumn): la fanteria resta in linea
+            {
+                var m = AiField(AiLevel.Media, false, out var c);
+                var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
+                m.SpawnRegiment(1, UnitClass.CavalleriaPesante, c + new Vec2(70f, 0f), -east);
+                check(!Seen(m, inf, FormationKind.Quadrato, 6f), "IA formazioni: il quadrato è spento per l'IA (taratura di dicembre 2026)");
+            }
+            // NoForm e Facile: arcieri con arcieri nemici vicini restano in linea
+            {
+                var m2 = AiField(AiLevel.Media, true, out var c2);
+                var a2 = m2.SpawnRegiment(0, UnitClass.Arcieri, c2, east);
+                m2.SpawnRegiment(1, UnitClass.Arcieri, c2 + new Vec2(90f, 0f), -east);
+                check(!Seen(m2, a2, FormationKind.Sparso, 6f), "IA formazioni: con NoForm l'IA resta in linea");
+                var m3 = AiField(AiLevel.Facile, false, out var c3);
+                var a3 = m3.SpawnRegiment(0, UnitClass.Arcieri, c3, east);
+                m3.SpawnRegiment(1, UnitClass.Arcieri, c3 + new Vec2(90f, 0f), -east);
+                check(!Seen(m3, a3, FormationKind.Sparso, 6f), "IA formazioni: Facile resta in linea");
+            }
+            // Ordine sparso: arcieri con arcieri nemici a 90 m e nessuna mischia vicina
+            {
+                var m = AiField(AiLevel.Difficile, false, out var c);
+                var arc = m.SpawnRegiment(0, UnitClass.Arcieri, c, east);
+                m.SpawnRegiment(1, UnitClass.Arcieri, c + new Vec2(90f, 0f), -east);
+                check(Seen(m, arc, FormationKind.Sparso, 6f), "IA formazioni: gli arcieri si disperdono sotto il tiro di altri arcieri");
+            }
+            // Senza nemici avvistati nessun cambio e nessun quadrato/cuneo/sparso
+            {
+                var m = AiField(AiLevel.Media, false, out var c);
+                var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
+                bool odd = false; float end = m.Time + 20f;
+                while (m.Time < end) { m.Step(); if (inf.Kind == FormationKind.Quadrato || inf.Kind == FormationKind.Cuneo || inf.Kind == FormationKind.Sparso) odd = true; }
+                check(!odd, "IA formazioni: senza nemici vicini niente quadrato, cuneo o ordine sparso");
+            }
+            // Isteresi: in 30 s con la cavalleria nemica sempre vicina il reggimento non cambia più di 4 volte
+            {
+                var m = AiField(AiLevel.Media, false, out var c);
+                var inf = m.SpawnRegiment(0, UnitClass.FanteriaPesante, c, east);
+                m.SpawnRegiment(1, UnitClass.CavalleriaPesante, c + new Vec2(100f, 0f), -east);
+                int changes = 0; var last = inf.Kind; float end = m.Time + 30f;
+                while (m.Time < end) { m.Step(); if (inf.Kind != last) { changes++; last = inf.Kind; } }
+                check(changes <= 4, $"IA formazioni: l'isteresi limita i cambi ({changes} in 30 s)");
+            }
+            // Uso reale in partita: il cuneo della cavalleria viene usato in 900 s
+            {
+                var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, MapId = "valle-del-falco", MaxSeconds = 900f, LevelA = AiLevel.Difficile, LevelB = AiLevel.Media });
+                var seen = new HashSet<FormationKind>();
+                while (m.Time < 900f && !m.Over) { m.Step(); if (m.StepCount % 10 == 0) foreach (var r in m.Regiments) if (r.Alive > 0 && r.Team == 0) seen.Add(r.Kind); }
+                Console.WriteLine("  [IA formazioni in partita] " + string.Join(",", seen));
+                check(seen.Contains(FormationKind.Cuneo) && !seen.Contains(FormationKind.Colonna) && !seen.Contains(FormationKind.Quadrato), "IA formazioni: in partita il cuneo viene usato e colonna e quadrato restano spenti");
+            }
+            // Determinismo: stesso seme, stessa impronta con le formazioni attive
+            {
+                ulong Run()
+                {
+                    var m = new SimMatch(new SimSettings { Seed = 11, CivA = Civilizations.Grifone, CivB = Civilizations.Comuni, MapId = "valle-del-falco", MaxSeconds = 600f, LevelA = AiLevel.Difficile, LevelB = AiLevel.Media });
+                    while (m.Time < 400f && !m.Over) m.Step();
+                    return m.StateHash();
+                }
+                check(Run() == Run(), "IA formazioni: stesso seme e stessi ordini, stessa impronta dopo 400 s");
+            }
         }
 
         static void FormationTests(Action<bool, string> check)
@@ -1918,6 +1999,7 @@ namespace VexillumTool
             PlayerTests(check);
             RosterTests(check);
             FormationTests(check);
+            FormationAiTests(check);
 
             // Replay del simulatore: scrittura e rilettura
             var settings = new SimSettings { Seed = 2, CivA = Civilizations.Aldria, CivB = Civilizations.Selvascura, BattleMode = true, BattleRegiments = 6, RecordEvents = true };
