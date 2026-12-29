@@ -567,7 +567,7 @@ namespace Vexillum.Desktop
             {
                 // Lavoratori: clic destro su un proprio edificio da finire o da riparare, o su una segheria o miniera (raccolta) = ci lavorano; altrove = vanno lì
                 var tb = PickBuilding(match, view, mouse);
-                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f || SimMatch.IsGatherSite(tb)))
+                if (tb != null && tb.Team == team && (!tb.Complete || tb.Hp < tb.MaxHp - 0.5f / GameRules.PointScale || SimMatch.IsGatherSite(tb)))
                 {
                     session.Issue(GameCommand.WorkerBuild(team, ws, tb.Id));
                     Mark(tb.Pos, false);

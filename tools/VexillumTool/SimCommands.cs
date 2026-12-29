@@ -836,7 +836,7 @@ namespace VexillumTool
                 if (withTower) Complete(m.TryPlace(0, BuildingKind.Torre, pos));
                 var e = m.SpawnRegiment(1, UnitClass.FanteriaPesante, pos + new Vec2(40f, 0f), new Vec2(-1f, 0f));
                 int before = e.Alive;
-                for (int i = 0; i < 1000; i++) m.Step(); // 100 s: un'unità vale SoldierScale uomini (circa 1.500 punti vita), la torre ne toglie 24 al secondo
+                for (int i = 0; i < 1000; i++) m.Step(); // 100 s: un'unità vale SoldierScale uomini (circa 96 punti vita per unità: 1.500 / PointScale), la torre ne toglie 1,5 al secondo
                 int lost = before - AliveOf(m, 1);
                 if (withTower) { lostWith = lost; check(lost > 0, "torre: colpisce i nemici a portata (perdite " + lost + ")"); }
                 else { lostWithout = lost; check(lost == 0, "senza torre nessuna perdita"); }
@@ -1273,7 +1273,7 @@ namespace VexillumTool
             // Scala delle unità: il reggimento conserva vita e danno totali di progetto
             {
                 var fp = Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.FanteriaPesante);
-                check(fp.RegimentSize * fp.Health == 200f * 100f && fp.RegimentSize * fp.MeleeDamage == 200f * 12f, "scala: reggimento con vita e danno totali di progetto (" + fp.RegimentSize + " unità da " + fp.Health + ")");
+                check(Math.Abs(fp.RegimentSize * fp.Health * GameRules.PointScale - 200f * 100f) < 1e-2f && Math.Abs(fp.RegimentSize * fp.MeleeDamage * GameRules.PointScale - 200f * 12f) < 1e-2f, "scala: reggimento con vita e danno totali di progetto, per uomo (" + fp.RegimentSize + " unità da " + fp.Health + ")");
                 check(GameRules.MinGroupFor(Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.Mangano)) <= Civilizations.Get(Civilizations.Aldria).Stats(UnitClass.Mangano).RegimentSize, "scala: gruppo minimo dell'assedio non oltre il reggimento");
             }
 

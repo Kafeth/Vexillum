@@ -735,7 +735,7 @@ namespace Vexillum.Desktop
             {
                 if (w.Dead || !IsWorkerVisible(w)) continue;
                 bool sel = controls.SelectedWorkers.Contains(w.Id);
-                if (!sel && w.Hp >= GameRules.WorkerHp - 0.1f) continue;
+                if (!sel && w.Hp >= GameRules.WorkerHp - 0.1f / GameRules.PointScale) continue;
                 var p = ToScreenUp(w.Pos.X, w.Pos.Y, 4.2f);
                 if (p.X < -40 || p.Y < -40 || p.X > Raylib.GetScreenWidth() + 40 || p.Y > Raylib.GetScreenHeight() + 40) continue;
                 float f = w.Hp / GameRules.WorkerHp;
@@ -1081,7 +1081,7 @@ namespace Vexillum.Desktop
                     float progress = b.BuildTime <= 0f ? 1f : Math.Clamp(1f - b.BuildLeft / b.BuildTime, 0f, 1f);
                     Ui.Bar(new Rectangle(p.X - bw * 0.5f, p.Y, bw, 5f), progress, new Color(240, 200, 80, 255));
                 }
-                else if (b.Hp < b.MaxHp - 0.5f || controls.SelectedBuilding == b.Id)
+                else if (b.Hp < b.MaxHp - 0.5f / GameRules.PointScale || controls.SelectedBuilding == b.Id)
                 {
                     float f = b.MaxHp > 0f ? b.Hp / b.MaxHp : 0f;
                     Ui.Bar(new Rectangle(p.X - bw * 0.5f, p.Y, bw, 5f), f, f > 0.5f ? new Color(110, 210, 110, 255) : f > 0.25f ? new Color(236, 200, 70, 255) : new Color(230, 90, 70, 255));

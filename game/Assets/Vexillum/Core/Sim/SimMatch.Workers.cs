@@ -119,7 +119,7 @@ namespace Vexillum.Core.Sim
 
         bool NeedsWork(SimBuilding b)
         {
-            return !b.Destroyed && !b.Demolished && (!b.Complete || b.Hp < b.MaxHp - 0.5f || IsGatherSite(b));
+            return !b.Destroyed && !b.Demolished && (!b.Complete || b.Hp < b.MaxHp - 0.5f / GameRules.PointScale || IsGatherSite(b));
         }
 
         /// <summary>Segheria o miniera finita: i lavoratori assegnati ne aumentano la resa (<see cref="GatherMul"/>).</summary>
@@ -158,7 +158,7 @@ namespace Vexillum.Core.Sim
         public bool AssignWorkers(int team, IEnumerable<SimWorker> workers, SimBuilding b)
         {
             if (b == null || b.Team != team || !NeedsWork(b)) return false;
-            bool gather = IsGatherSite(b) && b.Kind != BuildingKind.Fattoria && b.Hp >= b.MaxHp - 0.5f;
+            bool gather = IsGatherSite(b) && b.Kind != BuildingKind.Fattoria && b.Hp >= b.MaxHp - 0.5f / GameRules.PointScale;
             int room = gather ? GatherCapOf(b) - WorkersAssigned(b) : int.MaxValue;
             bool any = false;
             foreach (var w in workers)
@@ -273,7 +273,7 @@ namespace Vexillum.Core.Sim
                     if (!first) { w.Site = 0; w.State = WorkerState.Idle; w.Path.Clear(); site = null; }
                 }
                 // Segheria o miniera piena (per esempio finita la costruzione con molti lavoratori): restano i primi arrivati, gli altri si liberano
-                if (site != null && site.Kind != BuildingKind.Fattoria && IsGatherSite(site) && (StepCount + w.Id) % 5 == 0 && site.Hp >= site.MaxHp - 0.5f)
+                if (site != null && site.Kind != BuildingKind.Fattoria && IsGatherSite(site) && (StepCount + w.Id) % 5 == 0 && site.Hp >= site.MaxHp - 0.5f / GameRules.PointScale)
                 {
                     int before = 0, cap = GatherCapOf(site);
                     foreach (var o in Workers) if (!o.Dead && o != w && o.Site == site.Id && o.Id < w.Id) before++;

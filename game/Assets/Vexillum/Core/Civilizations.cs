@@ -428,7 +428,7 @@ namespace Vexillum.Core
                 int size = Math.Max(1, (int)Math.Round(old / (float)GameRules.SoldierScale, MidpointRounding.AwayFromZero));
                 float f = old / (float)size;
                 u.RegimentSize = size;
-                u.Health *= f; u.MeleeDamage *= f; u.RangedDamage *= f; u.UpkeepFood *= f;
+                u.Health *= f / GameRules.PointScale; u.MeleeDamage *= f / GameRules.PointScale; u.RangedDamage *= f / GameRules.PointScale; u.UpkeepFood *= f;
                 cv.Units[i] = u;
             }
         }

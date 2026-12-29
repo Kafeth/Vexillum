@@ -564,7 +564,7 @@ namespace Vexillum.Desktop
                 if (w.State == WorkerState.Idle) idle++; else if (w.State == WorkerState.Building) building++; else moving++;
             }
             Lbl(ws.Length == 1 ? "Lavoratore" : ws.Length + " lavoratori", box.X + 10, y, 17, Ui.Accent); y += 22;
-            string st = ws.Length == 1 ? (idle > 0 ? "libero" : building > 0 ? "al lavoro" : "in cammino") + " · vita " + hp.ToString("0") + " / " + GameRules.WorkerHp.ToString("0")
+            string st = ws.Length == 1 ? (idle > 0 ? "libero" : building > 0 ? "al lavoro" : "in cammino") + " · vita " + hp.ToString("0.##") + " / " + GameRules.WorkerHp.ToString("0.##")
                                        : idle + " liberi · " + building + " al lavoro · " + moving + " in cammino";
             Lbl(Fit(st, box.Width - 20, 13), box.X + 10, y, 13, Ui.Text); y += 18;
             Lbl(Fit("Clic destro su un cantiere, un edificio danneggiato o una segheria/miniera: ci lavorano", box.Width - 20, 11), box.X + 10, y, 11, Ui.Dim); y += 16;
