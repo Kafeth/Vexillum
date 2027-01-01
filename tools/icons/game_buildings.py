@@ -126,16 +126,18 @@ def door(hs, side, u, a=0.8, b=1.25, col=DWOOD, frame=STONE_L, step=True, z=None
 
 def quoins(hs, col=STONE_L, n=None):
     """Pietre d'angolo sfalsate sui quattro spigoli."""
-    n = n or max(3, int(hs.h / 0.38))
+    n = n or max(4, int(hs.h / 0.3))
     sz = hs.h / n
+    rnd = random.Random(int(hs.w * 53 + hs.h * 7))
     for i in range(n):
         z = hs.z0 + (i + 0.5) * sz
-        big = 0.36 if i % 2 == 0 else 0.22
+        big = 0.32 if i % 2 == 0 else 0.2
         for sx in (-1, 1):
             for sy in (-1, 1):
                 cx, cy = hs.x + sx * hs.w / 2, hs.y + sy * hs.l / 2
-                box((cx - sx * (big / 2 - 0.05), cy + sy * 0.04, z), (big, 0.1, sz * 0.86), col, 0)
-                box((cx + sx * 0.04, cy - sy * (0.29 - big / 2 + 0.05), z), (0.1, 0.58 - big, sz * 0.86), col, 0)
+                c = shade(col, 0.84 + rnd.random() * 0.18)   # ogni concio ha il suo tono
+                box((cx - sx * (big / 2 - 0.04), cy + sy * 0.03, z), (big, 0.07, sz * 0.88), c, 0)
+                box((cx + sx * 0.03, cy - sy * (0.26 - big / 2 + 0.04), z), (0.07, 0.52 - big, sz * 0.88), c, 0)
 
 
 def stone_courses(hs, col, sides="fblr", rows=None, rnd=None):
@@ -150,6 +152,28 @@ def stone_courses(hs, col, sides="fblr", rows=None, rnd=None):
                 if rnd.random() < 0.45:
                     u = (rnd.random() - 0.5) * (L - 0.7)
                     face(hs, s, u, z, 0.3 + rnd.random() * 0.35, hs.h / rows * 0.7, 0.03, shade(col, 0.9 + rnd.random() * 0.2))
+
+
+def ashlar(hs, col, sides="fblr", bh=0.3, bw=0.62, skip=None, rnd=None):
+    """Paramento in conci squadrati a corsi sfalsati che copre tutta la faccia, con tono diverso per ogni concio.
+    skip(side, u, z) -> True lascia il posto libero (porte, finestre)."""
+    rnd = rnd or random.Random(int(hs.w * 71 + hs.h * 17 + hs.l))
+    rows = max(2, int(round(hs.h / bh)))
+    rh = hs.h / rows
+    for s in sides:
+        L = face_len(hs, s)
+        for r in range(rows):
+            z = hs.z0 + (r + 0.5) * rh
+            u = -L / 2
+            if r % 2:
+                u += bw * 0.5   # mezzo concio in testa ai corsi dispari
+                face(hs, s, -L / 2 + bw * 0.25, z, bw * 0.5 - 0.04, rh - 0.045, 0.025, shade(col, 0.86 + rnd.random() * 0.2))
+            while u < L / 2 - 0.05:
+                w = min(bw * (0.75 + rnd.random() * 0.5), L / 2 - u)
+                cu = u + w / 2
+                if not (skip and skip(s, cu, z)):
+                    face(hs, s, cu, z, w - 0.045, rh - 0.045, 0.025, shade(col, 0.86 + rnd.random() * 0.2))
+                u += w
 
 
 def timber_frame(hs, col=TIMBER, sides="fblr", braces=True, posts=2.0):
@@ -193,14 +217,31 @@ def roof(c, w, l, h, cols, over=0.3, rows=6, ridge=TIMBER, along="y", wood=None)
     hw = w / 2 + over
     th = math.atan2(h, hw)
     sl = math.hypot(h, hw)
+    L = l + 2 * over + 0.06
+    thatch = cols[0] == THATCH
+    rnd = random.Random(int(w * 97 + l * 31 + h * 13))
+    # file fitte di tegole/scandole sovrapposte (passo ~0.32): ogni fila è spezzata in pezzi sfalsati di mezzo passo
+    # rispetto alla fila sopra, con tono e inclinazione appena diversi, così la falda non sembra una tavola unica
+    rows = max(rows, int(round(sl / (0.42 if thatch else 0.32))))
+    seg = 9.0 if thatch else 0.62
     for side in (1, -1):
         nx, nz = side * math.sin(th), math.cos(th)
         for i in range(rows):
             t = (i + 0.5) / rows
             px = c[0] + side * hw * t
             pz = c[2] + h * (1 - t)
-            col = cols[i % len(cols)]
-            box((px + nx * 0.17, c[1], pz + nz * 0.17 - 0.0), (sl / rows * 0.9, l + 2 * over + 0.06, 0.09), col, 0, rot=(0, side * th, 0))
+            base = cols[i % len(cols)]
+            n = max(1, int(round(L / seg)))
+            off = (0.5 if i % 2 else 0.0) * L / n
+            ys = [c[1] - L / 2] + [c[1] - L / 2 + off + k * L / n for k in range(1 if off else 1, n + (1 if off else 0))] + [c[1] + L / 2]
+            ys = sorted(set(y for y in ys if c[1] - L / 2 <= y <= c[1] + L / 2 + 1e-6))
+            for y0, y1 in zip(ys, ys[1:]):
+                if y1 - y0 < 0.05:
+                    continue
+                col = shade(base, 0.9 + rnd.random() * 0.2)
+                tilt = side * (th + 0.07)
+                d = 0.15 + 0.03 * (1 - t)
+                box((px + nx * d, (y0 + y1) / 2, pz + nz * d), (sl / rows * 1.12, (y1 - y0) - (0.0 if thatch else 0.035), 0.08 if not thatch else 0.13), col, 0, rot=(0, tilt, 0))
     box((c[0], c[1], c[2] + h + 0.12), (0.22, l + 2 * over + 0.12, 0.2), ridge, 0)
     # tavole di testata sotto le falde (sui due timpani)
     for sy in (1, -1):
@@ -217,10 +258,9 @@ def roof_wood(c, l, h, hw, th, sl, over, wood):
     n = max(2, int(round(L / 1.25)))
     for side in (1, -1):
         nx, nz = side * math.sin(th), math.cos(th)
-        # listelli che scendono lungo la falda, sopra le tegole
-        for i in range(n):
-            y = c[1] - L / 2 + (i + 0.5) * L / n
-            box((c[0] + side * hw / 2 + nx * 0.25, y, c[2] + h / 2 + nz * 0.25), (sl * 0.98, 0.09, 0.07), dark, 0, rot=(0, side * th, 0))
+        # tavole di bordo lungo le due testate della falda (i vecchi listelli sopra le tegole sono tolti: sembravano tavole)
+        for y in (c[1] - L / 2 - 0.02, c[1] + L / 2 + 0.02):
+            box((c[0] + side * hw / 2 + nx * 0.2, y, c[2] + h / 2 + nz * 0.2), (sl * 0.98, 0.08, 0.14), dark, 0, rot=(0, side * th, 0))
         # tavola di gronda
         box((c[0] + side * (hw + 0.02), c[1], c[2] + 0.06), (0.07, L + 0.04, 0.2), wood, 0, rot=(0, side * th, 0))
         # teste delle travi che sporgono sotto la gronda
@@ -257,14 +297,18 @@ def plinth(x, y, w, l, h=0.3, col=DSTONE, top=None):
 def paving(x, y, w, l, z=0.0, col=COBBLE, rnd=None, density=1.0):
     """Lastricato: lastre di pietra di tono variabile."""
     rnd = rnd or random.Random(int(w * 37 + l * 11))
-    nx, ny = max(1, int(w / 0.55)), max(1, int(l / 0.55))
-    for i in range(nx):
-        for j in range(ny):
-            if rnd.random() > density:
-                continue
-            px = x - w / 2 + (i + 0.5) * w / nx + (rnd.random() - 0.5) * 0.06
-            py = y - l / 2 + (j + 0.5) * l / ny + (rnd.random() - 0.5) * 0.06
-            box((px, py, z + 0.025), (w / nx * 0.86, l / ny * 0.86, 0.05), shade(col, 0.88 + rnd.random() * 0.24), 0)
+    # file di lastre di lunghezza variabile, a giunti sfalsati (come un lastricato vero, non una scacchiera)
+    ny = max(1, int(l / 0.42))
+    rl = l / ny
+    for j in range(ny):
+        py = y - l / 2 + (j + 0.5) * rl
+        u = x - w / 2
+        while u < x + w / 2 - 0.05:
+            sw = min(0.3 + rnd.random() * 0.55, x + w / 2 - u)
+            if rnd.random() <= density:
+                box((u + sw / 2, py + (rnd.random() - 0.5) * 0.03, z + 0.02 + rnd.random() * 0.012),
+                    (sw - 0.05, rl - 0.05, 0.045), shade(col, 0.86 + rnd.random() * 0.2), 0)
+            u += sw
 
 
 # ───────────── Oggetti di scena ─────────────
@@ -709,21 +753,21 @@ def b_castello():
     for (cx, cy, w, l) in ((0, -2.7, 4.2, 0.7), (0, 2.7, 4.2, 0.7), (-2.7, 0, 0.7, 4.2), (2.7, 0, 0.7, 4.2)):
         hs = H(cx, cy, 0.38, w, l, 2.3)
         box((cx, cy, hs.z0 + hs.h / 2), (w, l, hs.h), STONE, 0)
-        stone_courses(hs, STONE, "fblr", 4)
+        ashlar(hs, STONE, "fb" if w > l else "lr", 0.29, 0.6)
         box((cx, cy, hs.z0 + hs.h + 0.06), (w + 0.12, l + 0.12, 0.12), DSTONE, 0)
-        merlons(cx, cy, w, l, hs.z0 + hs.h + 0.1, DSTONE, 0.34, 0.4, 0.62)
+        merlons(cx, cy, w, l, hs.z0 + hs.h + 0.1, DSTONE, 0.26, 0.34, 0.46)
     # mastio al centro, a due livelli
     k = H(0, 0, 0.38, 2.5, 2.5, 3.9)
     box((0, 0, k.z0 + k.h / 2), (k.w, k.l, k.h), STONE_L, 0)
+    ashlar(k, STONE_L, "fblr", 0.3, 0.62, skip=lambda s, u, z: (abs(abs(u) - 0.5) < 0.3 and abs(z - (k.z0 + 2.4)) < 0.4) or (abs(u) < 0.3 and abs(z - (k.z0 + 3.3)) < 0.4) or (s == "f" and abs(u) < 0.6 and abs(z - (k.z0 + 1.6)) < 0.7))
     quoins(k, DSTONE)
-    stone_courses(k, STONE_L, "fblr", 6)
     for s in "fblr":
         arch_window(k, s, -0.5, k.z0 + 2.4, 0.26, 0.5, DSTONE)
         arch_window(k, s, 0.5, k.z0 + 2.4, 0.26, 0.5, DSTONE)
         arch_window(k, s, 0, k.z0 + 3.3, 0.3, 0.5, DSTONE)
     wall_banner(k, "f", 0, k.z0 + 1.6, 1.0, 0.5)
     box((0, 0, k.z0 + k.h + 0.1), (k.w + 0.3, k.l + 0.3, 0.2), DSTONE, 0)
-    merlons(0, 0, k.w + 0.3, k.l + 0.3, k.z0 + k.h + 0.2, DSTONE, 0.34, 0.42, 0.6)
+    merlons(0, 0, k.w + 0.3, k.l + 0.3, k.z0 + k.h + 0.2, DSTONE, 0.26, 0.36, 0.45)
     roof((0, 0, k.z0 + k.h + 0.2), 1.9, 1.9, 1.2, (SLATE, SLATE_D), 0.12, 4, BLUE_D, "y", DSTONE)
     pole(0, 0, k.z0 + k.h + 1.4, 1.5)
     chimney(0.85, -0.85, k.z0 + k.h, 0.8, DSTONE, w=0.36)
@@ -733,6 +777,13 @@ def b_castello():
             cyl((sx, sy, 2.1), 1.0, 3.5, STONE, 8, smooth=False)
             for z in (1.0, 2.2):
                 cyl((sx, sy, z), 1.04, 0.1, STONE_L, 8, smooth=False)
+            # corsi di conci sulle torri: anelli sottili sfalsati a toni diversi
+            rr = random.Random(int(sx * 10 + sy))
+            for j in range(11):
+                z = 0.55 + j * 0.3
+                if abs(z - 1.0) < 0.12 or abs(z - 2.2) < 0.12:
+                    continue
+                cyl((sx, sy, z), 1.015, 0.25, shade(STONE, 0.88 + rr.random() * 0.16), 8, smooth=False, rot=(0, 0, (j % 2) * PI / 8))
             arrow_slits(sx, sy, 0.98, 2.6, 4, 0.55, PI / 4)
             cyl((sx, sy, 3.98), 1.2, 0.26, DSTONE, 8, smooth=False)
             round_merlons(sx, sy, 1.1, 4.1, 8, DSTONE, 0.36)
