@@ -206,8 +206,13 @@ def composite(fg, role):
 
 
 def save_png(a, path, px=OUT_PX):
-    from PIL import Image
     a8 = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+    try:
+        from PIL import Image
+    except ImportError:
+        # Python di Blender senza Pillow: salva i pixel grezzi, li converte finish_png.py con il Python di sistema
+        np.save(path + ".npy", a8)
+        return
     im = Image.fromarray(a8, "RGBA")
     if im.size[0] != px:
         im = im.resize((px, px), Image.LANCZOS)
