@@ -145,13 +145,96 @@ namespace Vexillum.Desktop
 
         public static void LabelCenter(string s, float xCenter, float y, float size, Color c) { Label(s, xCenter - Measure(s, size) * 0.5f, y, size, c); }
 
+        // ───────────── Pelle dell'interfaccia (Assets/ui, resa in Blender da tools/icons/ui_skin.py) ─────────────
+
+        static readonly Dictionary<string, Texture2D> _skin = new Dictionary<string, Texture2D>();
+        static readonly HashSet<string> _noSkin = new HashSet<string>();
+        /// <summary>Bordo fisso in pixel di ogni immagine a 9 sezioni (come in ui_skin.py).</summary>
+        static int SkinBorder(string name)
+        {
+            if (name.StartsWith("panel")) return 24;
+            if (name.StartsWith("topbar")) return 16;
+            if (name.StartsWith("button")) return 12;
+            return 11;
+        }
+
+        static float SkinScale(string name) { return name.StartsWith("panel") ? 0.5f : name.StartsWith("topbar") ? 0.62f : name.StartsWith("button") ? 0.6f : 0.5f; }
+
+        static bool Skin(string name, out Texture2D tex)
+        {
+            if (_skin.TryGetValue(name, out tex)) return true;
+            tex = default;
+            if (_noSkin.Contains(name) || Environment.GetEnvironmentVariable("VEXILLUM_FLAT_UI") == "1") return false;
+            using (var st = typeof(Ui).Assembly.GetManifestResourceStream("ui/" + name + ".png"))
+            {
+                if (st == null) { _noSkin.Add(name); return false; }
+                var ms = new MemoryStream(); st.CopyTo(ms);
+                var img = Raylib.LoadImageFromMemory(".png", ms.ToArray());
+                tex = Raylib.LoadTextureFromImage(img);
+                Raylib.UnloadImage(img);
+                Raylib.SetTextureFilter(tex, TextureFilter.Bilinear);
+                _skin[name] = tex;
+                return true;
+            }
+        }
+
+        /// <summary>Disegna l'immagine a 9 sezioni <paramref name="name"/> su <paramref name="r"/>; il bordo si riduce se il riquadro è piccolo. Falso se manca.</summary>
+        public static bool SkinRect(Rectangle r, string name, Color? tint = null)
+        {
+            if (!Skin(name, out var tex)) return false;
+            int bd = SkinBorder(name);
+            // le immagini sono rese al doppio della risoluzione: i bordi a schermo sono la metà (più nitidi)
+            float k = Math.Min(SkinScale(name), Math.Min(r.Width, r.Height) / (bd * 2.6f));
+            var dst = r;
+            if (k < 1f)
+            {
+                // riquadro più piccolo dei bordi: si disegna in scala ridotta dentro una matrice
+                Rlgl.PushMatrix();
+                Rlgl.Translatef(r.X, r.Y, 0); Rlgl.Scalef(k, k, 1f);
+                dst = new Rectangle(0, 0, r.Width / k, r.Height / k);
+            }
+            var info = new NPatchInfo { Source = new Rectangle(0, 0, tex.Width, tex.Height), Left = bd, Top = bd, Right = bd, Bottom = bd, Layout = NPatchLayout.NinePatch };
+            Raylib.DrawTextureNPatch(tex, info, dst, Vector2.Zero, 0f, tint ?? Color.White);
+            if (k < 1f) Rlgl.PopMatrix();
+            return true;
+        }
+
+        /// <summary>Cornice di pannello (legno e ferro), senza registrarla come area d'interfaccia.</summary>
+        public static void Frame(Rectangle r)
+        {
+            if (SkinRect(r, "panel")) return;
+            Raylib.DrawRectangleRec(r, PanelBg);
+            Raylib.DrawRectangleLinesEx(r, 1f, PanelEdge);
+        }
+
         /// <summary>Riquadro scuro con bordo, registrato come area d'interfaccia.</summary>
         public static Rectangle Panel(Rectangle r)
         {
             _cur.Add(r);
-            Raylib.DrawRectangleRec(r, PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, PanelEdge);
+            Frame(r);
             return r;
+        }
+
+        /// <summary>Barra in alto: listello lungo di legno chiodato.</summary>
+        public static Rectangle Bar(Rectangle r)
+        {
+            _cur.Add(r);
+            if (!SkinRect(r, "topbar")) { Raylib.DrawRectangleRec(r, PanelBg); Raylib.DrawRectangleLinesEx(r, 1f, PanelEdge); }
+            return r;
+        }
+
+        /// <summary>Fondo di un pulsante nello stato dato; una tinta facoltativa si stende sopra a velo.</summary>
+        static void ButtonBg(Rectangle r, bool enabled, bool hover, Color? tint, bool slot, bool active = false)
+        {
+            string n = slot ? (active ? "slot_active" : hover && enabled ? "slot_hover" : "slot") : (!enabled ? "button_off" : hover ? "button_hover" : "button");
+            if (SkinRect(r, n))
+            {
+                if (slot && !enabled) Raylib.DrawRectangleRec(r, new Color(0, 0, 0, 110));
+                if (tint.HasValue && enabled) { var c = tint.Value; Raylib.DrawRectangleRec(new Rectangle(r.X + 3, r.Y + 3, r.Width - 6, r.Height - 6), new Color(c.R, c.G, c.B, (byte)80)); }
+                return;
+            }
+            Raylib.DrawRectangleRec(r, !enabled ? BtnOff : hover ? BtnHover : (tint ?? BtnBg));
+            Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
         }
 
         public static void Register(Rectangle r) { _cur.Add(r); }
@@ -159,9 +242,7 @@ namespace Vexillum.Desktop
         public static bool Button(Rectangle r, string label, bool enabled = true, string tip = null, float size = 15f, Color? tint = null)
         {
             bool hover = Contains(r, Mouse);
-            var bg = !enabled ? BtnOff : hover ? BtnHover : (tint ?? BtnBg);
-            Raylib.DrawRectangleRec(r, bg);
-            Raylib.DrawRectangleLinesEx(r, 1f, enabled ? PanelEdge : new Color(52, 54, 62, 255));
+            ButtonBg(r, enabled, hover, tint, false);
             var col = enabled ? Text : new Color(110, 112, 122, 255);
             // Due righe: la seconda, dopo '\n', è più piccola e attenuata
             int nl = label.IndexOf('\n');
@@ -201,14 +282,14 @@ namespace Vexillum.Desktop
         public static bool Icon(Rectangle r, string glyph, bool enabled, string tip, Color? tint = null, bool active = false, string badge = null)
         {
             bool hover = Contains(r, Mouse);
-            var bg = !enabled ? BtnOff : hover ? BtnHover : (tint ?? BtnBg);
-            Raylib.DrawRectangleRec(r, bg);
-            Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
+            ButtonBg(r, enabled, hover, tint, true, active);
             var col = enabled ? Text : new Color(110, 112, 122, 255);
-            float pad = glyph.StartsWith("@") && Icons.IsPortrait(glyph.Substring(1)) ? 1f : 4f;
+            bool skinned = Skin("slot", out _);
+            float pad = glyph.StartsWith("@") && Icons.IsPortrait(glyph.Substring(1)) ? (skinned ? 4f : 1f) : (skinned ? 5f : 4f);
             if (glyph.StartsWith("@") && Icons.Draw(glyph.Substring(1), new Rectangle(r.X + pad, r.Y + pad, r.Width - 2 * pad, r.Height - 2 * pad), enabled))
             {
                 if (pad < 2f) Raylib.DrawRectangleLinesEx(r, active ? 2f : 1f, active ? Accent : enabled ? PanelEdge : new Color(52, 54, 62, 255));
+                else if (active && skinned) Raylib.DrawRectangleLinesEx(new Rectangle(r.X + pad - 1, r.Y + pad - 1, r.Width - 2 * pad + 2, r.Height - 2 * pad + 2), 2f, Accent);
             }
             else
             {

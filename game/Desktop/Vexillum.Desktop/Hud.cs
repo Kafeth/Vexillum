@@ -108,14 +108,14 @@ namespace Vexillum.Desktop
         {
             var td = match.Teams[Session.PlayerTeam];
             int w = Ui.W;
-            Ui.Panel(new Rectangle(0, 0, w, BarH));
+            Ui.Bar(new Rectangle(0, 0, w, BarH));
             float x = 8;
             string tier = GameRules.TierName(td.Tier) + (td.TierTimeLeft > 0f ? " → " + GameRules.TierName(td.Tier + 1) + " " + Pct(1f - td.TierTimeLeft / Math.Max(1f, td.TierTotalTime)) : "");
             // Ogni voce: icona, valore grande, ritmo piccolo; il nome della risorsa va nel suggerimento al passaggio del mouse
             void Item(string icon, string title, string value, string rate, Color rateColor)
             {
                 float x0 = x;
-                if (icon != null) { Raylib.DrawRectangleRec(new Rectangle(x, 6, 30, 30), new Color(40, 44, 56, 255)); Icons.Draw(icon, new Rectangle(x + 2, 8, 26, 26), true); x += 36; }
+                if (icon != null) { Ui.SkinRect(new Rectangle(x - 2, 4, 34, 34), "slot"); Icons.Draw(icon, new Rectangle(x + 2, 8, 26, 26), true); x += 36; }
                 else { Ui.Label(title, x, 12, 15, Ui.Dim); x += Ui.Measure(title, 15) + 6; }
                 Ui.Label(value, x, 9, 21, Ui.Text); x += Ui.Measure(value, 21) + 5;
                 if (rate != null) { Ui.Label(rate, x, 14, 14, rateColor); x += Ui.Measure(rate, 14) + 4; }
@@ -1150,8 +1150,7 @@ namespace Vexillum.Desktop
             Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 140));
             var r = new Rectangle(w * 0.5f - 160, h * 0.5f - 165, 320, 330);
             Ui.Register(new Rectangle(0, 0, w, h)); // blocca il mouse sul mondo
-            Raylib.DrawRectangleRec(r, Ui.PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             Ui.LabelCenter(session.Online ? "Menu (la partita online continua)" : "Pausa", r.X + r.Width * 0.5f, r.Y + 14, session.Online ? 17 : 22, Ui.Accent);
             var res = HudExit.None;
             if (Ui.Button(new Rectangle(r.X + 30, r.Y + 56, 260, 40), "Riprendi", true, null, 17)) MenuOpen = false;
@@ -1170,8 +1169,7 @@ namespace Vexillum.Desktop
             Raylib.DrawRectangle(0, 0, w, h, new Color(0, 0, 0, 110));
             Ui.Register(new Rectangle(0, 0, w, h));
             var r = new Rectangle(w * 0.5f - 230, h * 0.5f - 110, 460, 220);
-            Raylib.DrawRectangleRec(r, Ui.PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             bool desync = session.Lock.Status == Vexillum.Desktop.Net.NetStatus.Desync;
             Ui.LabelCenter(desync ? "Partita desincronizzata" : "Connessione interrotta", r.X + r.Width * 0.5f, r.Y + 16, 24, Ui.Bad);
             float y = r.Y + 60;
@@ -1202,8 +1200,7 @@ namespace Vexillum.Desktop
             int n = match.N;
             float pw = Math.Min(w - 40, 760), ph = 196 + n * 24;
             var r = new Rectangle(w * 0.5f - pw * 0.5f, h * 0.5f - ph * 0.5f, pw, ph);
-            Raylib.DrawRectangleRec(r, Ui.PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             bool human = Session.Human(match);
             int mySide = Session.PlayerSide(match);
             string sideName = match.Winner == 0 ? (match.TeamGame ? "Vince il lato ovest" : "Vince la squadra blu") : (match.TeamGame ? "Vince il lato est" : "Vince la squadra rossa");
@@ -1353,8 +1350,7 @@ namespace Vexillum.Desktop
             }
             var r = new Rectangle(w * 0.5f - 230, h * 0.5f - 90, 460, 180);
             Ui.Register(r);
-            Raylib.DrawRectangleRec(r, Ui.PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             Ui.LabelCenter("Il tuo Municipio è caduto", r.X + r.Width * 0.5f, r.Y + 16, 24, Ui.Bad);
             Ui.LabelCenter("Sei fuori dalla partita, ma i tuoi alleati combattono ancora.", r.X + r.Width * 0.5f, r.Y + 54, 14, Ui.Text);
             Ui.LabelCenter("Se vincono loro, vince anche il tuo lato.", r.X + r.Width * 0.5f, r.Y + 74, 14, Ui.Dim);
@@ -1396,8 +1392,7 @@ namespace Vexillum.Desktop
         {
             Ui.Register(new Rectangle(0, 0, w, h));
             var r = new Rectangle(w * 0.5f - 170, h * 0.5f - 60, 340, 120);
-            Raylib.DrawRectangleRec(r, Ui.PanelBg);
-            Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             var b = Controls.FindBuilding(match, _confirmDemolish);
             if (b == null) { _confirmDemolish = 0; return; }
             Ui.LabelCenter("Demolire " + GameRules.BuildingName(b.Kind) + "?", r.X + r.Width * 0.5f, r.Y + 16, 17, Ui.Text);

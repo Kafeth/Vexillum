@@ -157,7 +157,7 @@ namespace Vexillum.Desktop
 
             float pw = 440, x0 = w * 0.5f - pw - 20, y0 = 124;
             var left = new Rectangle(x0, y0, pw, 432);
-            Raylib.DrawRectangleRec(left, Ui.PanelBg); Raylib.DrawRectangleLinesEx(left, 1f, Ui.PanelEdge);
+            Ui.Frame(left);
             float cx = left.X + 24, cw = left.Width - 48;
             float y = left.Y + 18;
             if (Selector(new Rectangle(cx, y, cw, 50), "Mappa", _mapInfo[_mapIndex].Name, ref _mapIndex, _maps.Length)) Sync(); y += 62;
@@ -188,7 +188,7 @@ namespace Vexillum.Desktop
 
             // Descrizioni
             var right = new Rectangle(w * 0.5f + 20, y0, pw, 432);
-            Raylib.DrawRectangleRec(right, Ui.PanelBg); Raylib.DrawRectangleLinesEx(right, 1f, Ui.PanelEdge);
+            Ui.Frame(right);
             if (Config.PerSide > 1) TeamTable(right);
             else
             {

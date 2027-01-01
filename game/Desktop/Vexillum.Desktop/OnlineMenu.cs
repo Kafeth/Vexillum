@@ -68,7 +68,7 @@ namespace Vexillum.Desktop
             Ui.LabelCenter("MULTIGIOCATORE", w * 0.5f, 40, 40, Ui.Accent);
             Ui.LabelCenter("Due giocatori: connessione diretta (uno fa da host) o link Cloudflare", w * 0.5f, 92, 16, Ui.Dim);
             var r = new Rectangle(w * 0.5f - 350, 124, 700, Math.Min(560, h - 140));
-            Raylib.DrawRectangleRec(r, Ui.PanelBg); Raylib.DrawRectangleLinesEx(r, 1f, Ui.PanelEdge);
+            Ui.Frame(r);
             var res = OnlineResult.None;
             switch (_mode)
             {
