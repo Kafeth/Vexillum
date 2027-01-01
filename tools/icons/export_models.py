@@ -23,6 +23,7 @@ import make_icons as mi
 import game_buildings as gb
 import humans
 import nature
+import props
 
 # Dettaglio basso: ogni soldato del gioco è una piccola mesh, ce ne sono centinaia a schermo.
 lib.SEG, lib.RING, lib.MAXV, lib.BEVEL = 8, 5, 8, False
@@ -341,6 +342,8 @@ for i in range(4):
 for i in range(3):
     SPECS.append(("worker_%d" % i, (lambda i=i: humans.g_lavoratore(i)), ("k", 1.3)))
 SPECS.append(("banner", w_banner, ("k", 1.0)))
+# oggetti di scena: impalcatura dei cantieri e proiettili (centrati sull'origine)
+SPECS += [("prop_scaffold", props.scaffold, ("k", 1.0)), ("fx_arrow", props.arrow, ("k", 1.0)), ("fx_stone", props.stone, ("k", 1.0))]
 # decorazioni del terreno (sparse dal gioco sul prato, sui pendii e vicino all'acqua)
 for i in range(3):
     SPECS.append(("decor_grass_%d" % i, (lambda i=i: d_grass(i)), ("k", 1.0)))
@@ -391,7 +394,7 @@ def main():
         # unità e lavoratori stanno con i piedi (z = 0 in Blender) a terra anche se scudi o armi scendono più in basso:
         # le animazioni posano i piedi calcolando dall'anca a z = 1
         ground = name.startswith("unit_") or name.startswith("worker_")
-        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS), list(PARTS), zmin0=ground)
+        write_vxm(os.path.join(out, name + ".vxm"), v, sc, list(gb.ANCHORS), list(PARTS), zmin0=ground or name.startswith("fx_") or name.startswith("prop_"))
         total += len(v) // 3
         print("ok %-26s %5d triangoli  scala %.2f  ingombro x %.2f..%.2f y %.2f..%.2f  agganci %d"
               % (name, len(v) // 3, sc[0], x0, x1, y0, y1, len(gb.ANCHORS)), flush=True)

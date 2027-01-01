@@ -724,15 +724,25 @@ void main()
             }
             BuildingFx.Init();
             _farmField = BuildFarmField();
-            _scaffold = BuildScaffold();
-            _arrow = BuildArrow();
-            var sb = new MeshBuilder(); sb.Sphere(0, 0, 0, 1.3f, new Color(96, 92, 86, 255), 3, 6); _stone = sb.Build();
+            _scaffold = PropBlender("prop_scaffold") ?? BuildScaffold();
+            _arrow = PropBlender("fx_arrow") ?? BuildArrow();
+            _stone = PropBlender("fx_stone") ?? BuildStone();
         }
 
         /// <summary>
         /// Freccia lungo +Z, centrata nell'origine: asta di legno, punta d'acciaio a foglia, legatura, tre penne (una rossa) e cocca.
         /// Proporzioni ingrandite come le figure, perché si legga dall'alto (prima era un'asticella chiara di sezione quadrata).
         /// </summary>
+        /// <summary>Oggetto di scena da Blender (impalcatura, proiettili), senza colore di squadra; null se manca il .vxm.</summary>
+        static Mesh? PropBlender(string name)
+        {
+            var m = LoadVxm(name);
+            if (m == null) return null;
+            var b = new MeshBuilder(); Add(b, m, Color.White); return b.Build();
+        }
+
+        static Mesh BuildStone() { var sb = new MeshBuilder(); sb.Sphere(0, 0, 0, 1.3f, new Color(96, 92, 86, 255), 3, 6); return sb.Build(); }
+
         static Mesh BuildArrow()
         {
             var b = new MeshBuilder();
